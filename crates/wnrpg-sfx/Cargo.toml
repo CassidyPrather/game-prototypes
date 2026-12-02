@@ -12,7 +12,15 @@ keywords = ["game", "tactics", "hex", "wnrpg"]
 categories = ["games"]
 publish = false
 
+[[bin]]
+name = "wnrpg-sfx"
+path = "src/main.rs"
+
 [dependencies]
+# Readers for the source samples: Ogg Vorbis and PCM WAV. Pure Rust, so the
+# bake is the same on every machine that builds it.
+lewton = "0.10"
+hound = "3.5"
 
 [lints]
 workspace = true
