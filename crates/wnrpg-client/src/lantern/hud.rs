@@ -611,7 +611,19 @@ impl LanternLine {
     /// Cards over everything: the lesson, a hover card, settings, the
     /// log, and the night's end.
     pub(super) fn draw_cards(&self) {
-        if let Some((lesson, _)) = self.lessons.current {
+        let finished = self.view.finished && self.stage.is_none();
+        let card = if finished {
+            Some(Rect::new(70.0, 46.0, 260.0, 180.0))
+        } else if self.panel == Panel::None {
+            None
+        } else {
+            Some(layout::CARD)
+        };
+        if let Some(r) = card {
+            self.text.occlude(r);
+        }
+        if let Some((lesson, _)) = self.lessons.current.filter(|_| card.is_none()) {
+            self.text.occlude(self.lesson_rect());
             let r = self.lesson_rect();
             self.chrome.panel(r, BANANA, self.clock);
             let lines = self.text.wrap(lesson.text(), 5.2, r.w - 12.0);
@@ -665,6 +677,7 @@ impl LanternLine {
         let mut p = self.mouse + vec2(10.0, 10.0);
         p.x = p.x.min(396.0 - w);
         p.y = p.y.min(232.0 - h).max(2.0);
+        self.text.occlude(Rect::new(p.x, p.y, w, h + 4.0));
         rect(p.x + 1.0, p.y + 1.0, w, h, alpha(INK, 0.8));
         rect(p.x, p.y, w, h, alpha(NIGHT, 0.96));
         frame_lines(p.x, p.y, w, h, alpha(LAVENDER, 0.9));
@@ -841,7 +854,7 @@ impl LanternLine {
             ));
         }
         if t.clashes > 0 {
-            lines.push(format!("Clashes: {}, staggers: {}", t.clashes, t.staggers));
+            lines.push(format!("Collisions in the night: {}, plans broken: {}", t.clashes, t.staggers));
         }
         for (i, s) in lines.iter().enumerate() {
             self.text.put(

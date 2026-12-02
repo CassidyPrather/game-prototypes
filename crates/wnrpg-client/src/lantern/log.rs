@@ -132,7 +132,7 @@ pub fn line(view: &View, b: &Beat, kinds: &impl Fn(TokenId) -> Option<Kind>) -> 
         } => "A scrapper holds a grudge now.".to_owned(),
         Beat::Heard { .. } => "Something happened out in the dark.".to_owned(),
         Beat::Mark { line, tier } => format!("A mark: {} {}.", name_of(*line), tier + 1),
-        Beat::Storm { level } => format!("Round {level}. The night grows wilder."),
+        Beat::Storm { .. } => "The round ends, and the night grows wilder.".to_owned(),
         _ => return None,
     };
     Some(cap(&s))

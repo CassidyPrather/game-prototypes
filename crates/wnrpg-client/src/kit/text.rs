@@ -100,6 +100,13 @@ impl Text {
         lines
     }
 
+    /// Drop text queued so far that would show through a card drawn over
+    /// `r` (canvas pixels): words have no depth, so a card has to hide
+    /// what it covers.
+    pub fn occlude(&self, r: macroquad::math::Rect) {
+        self.queue.borrow_mut().retain(|c| !r.contains(c.at));
+    }
+
     /// Draw everything queued, over the canvas.
     pub fn flush(&self, vp: Viewport) {
         let cmds = std::mem::take(&mut *self.queue.borrow_mut());
