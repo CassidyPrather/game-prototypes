@@ -28,17 +28,21 @@ pub enum GameId {
     Amoeba,
     /// One fire, one night, and nobody to keep it but yourself, again.
     SmallHours,
+    /// A night shift of lamplighters on an overgrown tram line: wnrpg's
+    /// pilot, simultaneous turns on hexes.
+    LanternLine,
 }
 
 impl GameId {
     /// Every prototype, in the order the menu lists them.
-    pub const ALL: [Self; 6] = [
+    pub const ALL: [Self; 7] = [
         Self::Leitmotif,
         Self::SandNomad,
         Self::SpaceTrucking,
         Self::KitchenGarden,
         Self::Amoeba,
         Self::SmallHours,
+        Self::LanternLine,
     ];
 
     /// Display name, the one piece of text the menu shows.
@@ -51,6 +55,7 @@ impl GameId {
             Self::KitchenGarden => "Kitchen Garden",
             Self::Amoeba => "Amoeba",
             Self::SmallHours => "Small Hours",
+            Self::LanternLine => "Lantern Line",
         }
     }
 
@@ -66,6 +71,7 @@ impl GameId {
             Self::KitchenGarden => "kitchen-garden",
             Self::Amoeba => "amoeba",
             Self::SmallHours => "small-hours",
+            Self::LanternLine => "lantern-line",
         }
     }
 

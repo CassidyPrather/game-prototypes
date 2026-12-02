@@ -14,6 +14,10 @@ rm -rf "$OUT"
 mkdir -p "$OUT"
 cp web/* "$OUT/"
 cp "target/wasm32-unknown-unknown/release/${BIN}.wasm" "$OUT/"
+# Lantern Line fetches its baked sounds at runtime rather than compiling
+# them in, so they sit beside the page at the same path as in the repo.
+mkdir -p "$OUT/assets/wnrpg"
+cp -r assets/wnrpg/sfx "$OUT/assets/wnrpg/"
 
 # Cache-bust every asset reference with the commit hash. The filenames never
 # change across deploys, so without this a browser (and Pages' ~10 minute

@@ -92,3 +92,13 @@ cast_possible_truncation = "allow" # f32 -> i32 for pixel/window sizes is the po
 # Smaller, faster binaries at the cost of compile time
 lto = "thin"
 strip = "symbols"
+
+# wnrpg's crates ship in the one wasm bundle with every other prototype, so
+# they are built for size rather than speed: a turn-based game spends its
+# frames drawing, and the rules resolve a round in well under a frame.
+[profile.release.package.wnrpg-core]
+opt-level = "z"
+[profile.release.package.wnrpg-lantern]
+opt-level = "z"
+[profile.release.package.wnrpg-client]
+opt-level = "z"
