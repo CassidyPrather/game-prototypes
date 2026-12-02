@@ -1,0 +1,18 @@
+[package]
+name = "wnrpg-core"
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.85"
+authors = ["Cassidy Prather <pratherea@gmail.com>"]
+description = "wnrpg's framework: hex grids, sight, simultaneous resolution and the host/seat seam. Pure and std-only."
+readme = "../../docs/WNRPG.md"
+license = "AGPL-3.0-or-later"
+repository = "https://github.com/CassidyPrather/game-prototypes"
+keywords = ["game", "tactics", "hex", "wnrpg"]
+categories = ["games"]
+publish = false
+
+[dependencies]
+
+[lints]
+workspace = true

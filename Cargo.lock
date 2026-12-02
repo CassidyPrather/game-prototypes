@@ -369,6 +369,7 @@ dependencies = [
  "fastrand",
  "macroquad",
  "quad-storage",
+ "wnrpg-client",
 ]
 
 [[package]]
@@ -1070,6 +1071,30 @@ checksum = "ae137229bcbd6cdf0f7b80a31df61766145077ddf49416a728b02cb3921ff3fc"
 dependencies = [
  "windows-link",
 ]
+
+[[package]]
+name = "wnrpg-client"
+version = "0.1.0"
+dependencies = [
+ "macroquad",
+ "wnrpg-core",
+ "wnrpg-lantern",
+]
+
+[[package]]
+name = "wnrpg-core"
+version = "0.1.0"
+
+[[package]]
+name = "wnrpg-lantern"
+version = "0.1.0"
+dependencies = [
+ "wnrpg-core",
+]
+
+[[package]]
+name = "wnrpg-sfx"
+version = "0.1.0"
 
 [[package]]
 name = "zerocopy"

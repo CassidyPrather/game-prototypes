@@ -1,0 +1,21 @@
+[package]
+name = "wnrpg-client"
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.85"
+authors = ["Cassidy Prather <pratherea@gmail.com>"]
+description = "wnrpg's macroquad client: isometric hex rendering, the wirenook UI kit, sound, and Lantern Line's frontend."
+readme = "../../docs/WNRPG.md"
+license = "AGPL-3.0-or-later"
+repository = "https://github.com/CassidyPrather/game-prototypes"
+keywords = ["game", "tactics", "hex", "wnrpg", "macroquad"]
+categories = ["games", "wasm"]
+publish = false
+
+[dependencies]
+macroquad.workspace = true
+wnrpg-core.workspace = true
+wnrpg-lantern.workspace = true
+
+[lints]
+workspace = true
