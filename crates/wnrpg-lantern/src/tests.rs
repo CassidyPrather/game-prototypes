@@ -326,3 +326,173 @@ fn trace_nights() {
         println!("{k:>12} {v}");
     }
 }
+
+/// A purposeful crew: wake whoever sleeps, light the nearest dark
+/// lantern, haul the nearest crate home, and keep off the tram's path.
+/// Not clever; just someone who means it.
+fn purposeful(view: &View) -> Orders {
+    use std::collections::VecDeque;
+    let mut plans = Vec::new();
+    let tram: BTreeSet<(Hex, u8)> = view
+        .forecast
+        .tram
+        .iter()
+        .filter(|s| s.round == 0)
+        .map(|s| (s.at, s.tick))
+        .collect();
+    let blocked: BTreeSet<Hex> = view
+        .tokens
+        .iter()
+        .filter(|t| t.owner.is_none() && !t.gone)
+        .map(|t| t.at)
+        .collect();
+    let mut claimed: BTreeSet<Hex> = BTreeSet::new();
+    for t in view.crew().filter(|t| t.active()) {
+        let budget = usize::from(t.moves());
+        // Breadth-first over cells, remembering the path.
+        let mut prev: BTreeMap<Hex, (Hex, Dir)> = BTreeMap::new();
+        let mut dist: BTreeMap<Hex, usize> = BTreeMap::from([(t.at, 0)]);
+        let mut queue = VecDeque::from([t.at]);
+        while let Some(at) = queue.pop_front() {
+            let n = dist[&at];
+            if n >= budget {
+                continue;
+            }
+            for d in Dir::ALL {
+                let next = at.step(d);
+                if dist.contains_key(&next)
+                    || blocked.contains(&next)
+                    || !view.knows(next)
+                    || !view.board.can_step(at, next)
+                    || tram
+                        .iter()
+                        .any(|(h, tick)| *h == next && usize::from(*tick) >= n)
+                {
+                    continue;
+                }
+                dist.insert(next, n + 1);
+                prev.insert(next, (at, d));
+                queue.push_back(next);
+            }
+        }
+        let path_to = |goal: Hex| {
+            let mut path = Vec::new();
+            let mut cur = goal;
+            while cur != t.at {
+                let (p, d) = prev[&cur];
+                path.push(d);
+                cur = p;
+            }
+            path.reverse();
+            path
+        };
+        // Score every reachable standing place by the best thing to do there.
+        let mut best: Option<(i32, Hex, Option<Action>)> = None;
+        for (&stand, &n) in &dist {
+            let mut probe = t.clone();
+            probe.at = stand;
+            for a in offered(&view.board, &view.tokens, &probe, stand, view.context()) {
+                let target = a.target(stand);
+                if claimed.contains(&target) {
+                    continue;
+                }
+                let score = match a {
+                    Action::Rally(_) => 50,
+                    Action::Light(_) if view.board.at(target).light() == 0 => 40,
+                    Action::Drop(_) if matches!(view.board.at(target).feature, Feature::Depot) => {
+                        45
+                    }
+                    Action::Lift(_) => 25,
+                    Action::Burn(_) | Action::Clear(_) => 12,
+                    Action::Whistle => 15,
+                    _ => 0,
+                };
+                if score > 0 {
+                    let s = score - i32::try_from(n).unwrap_or(0);
+                    if best.as_ref().is_none_or(|b| s > b.0) {
+                        best = Some((s, stand, Some(a)));
+                    }
+                }
+            }
+        }
+        // Nothing in reach: head for the nearest dark lantern or crate, or home.
+        if best.is_none() {
+            let goals: Vec<Hex> = view
+                .board
+                .iter()
+                .filter(|(h, c)| {
+                    view.knows(*h)
+                        && match c.feature {
+                            Feature::Lantern { fuel: 0 } => t.kind == Kind::Lamplighter,
+                            Feature::Crate => !t.carrying,
+                            Feature::Depot => t.carrying,
+                            _ => false,
+                        }
+                })
+                .map(|(h, _)| h)
+                .chain(view.crew().filter(|c| c.asleep || c.down).map(|c| c.at))
+                .collect();
+            let near = dist
+                .keys()
+                .copied()
+                .min_by_key(|h| goals.iter().map(|g| g.distance(*h)).min().unwrap_or(99));
+            best = near.map(|h| (0, h, None));
+        }
+        let Some((_, stand, act)) = best else {
+            continue;
+        };
+        let mut steps: Vec<Step<Action>> = path_to(stand).into_iter().map(Step::Move).collect();
+        if let Some(a) = act {
+            claimed.insert(a.target(stand));
+            steps.push(Step::Act(a));
+        }
+        steps.truncate(4);
+        plans.push((t.id, Plan { steps }));
+    }
+    Orders { plans }
+}
+
+#[test]
+fn a_purposeful_crew_earns_marks_and_mostly_survives() {
+    let mut marks = 0;
+    let mut nights = 0;
+    let mut dawns = 0;
+    for seed in 0..12 {
+        let mut run = Run::new(Settings {
+            telegraphs: true,
+            seed,
+        });
+        while !run.finished {
+            let o = purposeful(&run.view(PLAYER));
+            run.play(&BTreeMap::from([(PLAYER, o)]));
+        }
+        nights += 1;
+        marks += run.ledger.marks.len();
+        if run.round > ROUNDS {
+            dawns += 1;
+        }
+        if std::env::var("BOT_TRACE").is_ok() {
+            println!(
+                "seed {seed}: round {} marks {:?} lit {} hauled {} given {} briar {} tally {:?}",
+                run.round,
+                run.ledger
+                    .marks
+                    .iter()
+                    .map(|m| (m.line, m.tier))
+                    .collect::<Vec<_>>(),
+                run.lit(),
+                run.ledger.progress[1],
+                run.ledger.progress[2],
+                run.ledger.progress[3],
+                run.tally
+            );
+        }
+    }
+    let per_night = marks as f32 / nights as f32;
+    println!("{nights} nights, {dawns} reach dawn, {per_night:.1} marks a night");
+    assert!(per_night >= 2.0, "too stingy: {per_night:.1} marks a night");
+    assert!(
+        dawns * 2 >= nights,
+        "too deadly: only {dawns} of {nights} reach dawn"
+    );
+}

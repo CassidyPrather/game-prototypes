@@ -17,6 +17,14 @@ it. Thirty seconds now versus archaeology later.
 | `web/audio.js` | quad-snd's miniquad audio plugin, vendored unmodified from the quad-snd 0.2.8 crate (`js/audio.js`) — <https://github.com/not-fl3/quad-snd> | not-fl3 and contributors | MIT OR Apache-2.0 | 2026-07 |
 | `web/sapp_jsutils.js` | sapp-jsutils' miniquad plugin, vendored unmodified from the sapp-jsutils 0.1.7 crate (`js/sapp_jsutils.js`) — <https://github.com/not-fl3/sapp-jsutils> | not-fl3 and contributors | MIT OR Apache-2.0 | 2026-08 |
 | `web/quad-storage.js` | quad-storage's miniquad plugin, vendored unmodified from the upstream repo's `js/quad-storage.js` at the quad-storage 0.1.3 release commit (`3760b95`; the published crate ships no js) — <https://github.com/optozorax/quad-storage> | Ilya Sheprut (optozorax) | MIT OR Apache-2.0 | 2026-08 |
+| `assets/wnrpg/sfx-src/kenney-ui/` | "51 UI sound effects (buttons, switches and clicks)", 8 of its WAVs, readme kept beside them — <https://opengameart.org/content/51-ui-sound-effects-buttons-switches-and-clicks> | Kenney (Kenney Vleugels, kenney.nl) | CC0 | 2026-12 |
+| `assets/wnrpg/sfx-src/rubberduck-100/` | "100 CC0 SFX", 24 of its Oggs — <https://opengameart.org/content/100-cc0-sfx> | rubberduck | CC0 | 2026-12 |
+| `assets/wnrpg/sfx-src/rubberduck-rpg/` | "80 CC0 RPG SFX", 21 of its Oggs — <https://opengameart.org/content/80-cc0-rpg-sfx> | rubberduck | CC0 | 2026-12 |
+| `assets/wnrpg/sfx-src/rubberduck-scifi/` | "50 CC0 Sci-Fi SFX", 3 of its Oggs — <https://opengameart.org/content/50-cc0-sci-fi-sfx> | rubberduck | CC0 | 2026-12 |
+| `assets/wnrpg/sfx-src/rubberduck-water/` | "40 CC0 water / splash / slime SFX", 2 of its Oggs — <https://opengameart.org/content/40-cc0-water-splash-slime-sfx> | rubberduck | CC0 | 2026-12 |
+| `assets/wnrpg/sfx-src/artisticdude-rpg/` | "RPG Sound Pack", 6 of its WAVs — <https://opengameart.org/content/rpg-sound-pack> | artisticdude | CC0 | 2026-12 |
+| `assets/wnrpg/sfx/*.wav` | Lantern Line's sounds, baked by `crates/wnrpg-sfx` from the six packs above (recipes in `crates/wnrpg-sfx/src/recipes.rs`) | Cassidy Prather, from the CC0 sources above | AGPL-3.0-or-later for the arrangement; the sources stay CC0 | 2026-12 |
+| Lantern Line's pixel art (`crates/wnrpg-client/src/lantern/art.rs`) | Drawn as data for this project, in the palette of the wirenook.net press kit | Cassidy Prather | AGPL-3.0-or-later | 2026-12 |
 
 The js files are copied verbatim so refreshing them after a `cargo update` is
 a straight `cp` out of `~/.cargo/registry/src/*/<crate>/` — except
@@ -31,7 +39,11 @@ as a packed integer (65536), so gl.js logs a harmless version-mismatch
 and `quad-storage.js` are Space Trucking's; the other prototypes do not use
 them.)
 
-The sound effects themselves need no credit line — `src/leitmotif/synth.rs`,
+Lantern Line (wnrpg's pilot) is the exception to what follows: its sounds
+are composed from the CC0 recordings credited above rather than synthesised,
+and the rows above cover them.
+
+The other prototypes' sound effects need no credit line — `src/leitmotif/synth.rs`,
 `src/shell/sfx.rs`, `src/sand_nomad/sfx.rs`, `src/space_trucking/synth.rs`,
 `src/kitchen_garden/sfx.rs` and `src/amoeba/synth.rs` generate them from
 arithmetic at startup, so there are no audio assets to track. Sand Nomad's pixel art is

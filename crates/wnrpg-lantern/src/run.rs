@@ -510,16 +510,19 @@ impl Turn {
         })
     }
 
-    fn stagger(&mut self, run: &Run, id: TokenId, tick: u8, phase: u8) {
-        let Some(t) = run.token(id) else { return };
-        if t.kind.heavy() || self.cut.contains(&id) {
+    fn stagger(&mut self, run: &mut Run, id: TokenId, tick: u8, phase: u8) {
+        let Some((heavy, at)) = run.token(id).map(|t| (t.kind.heavy(), t.at)) else {
+            return;
+        };
+        if heavy || self.cut.contains(&id) {
             return;
         }
         let lost = self.left(id, tick);
         self.cut.insert(id);
         self.watching.remove(&id);
         if lost > 0 {
-            self.emit(tick, phase, Beat::Staggered { id, at: t.at, lost });
+            run.tally.staggers += 1;
+            self.emit(tick, phase, Beat::Staggered { id, at, lost });
         }
     }
 

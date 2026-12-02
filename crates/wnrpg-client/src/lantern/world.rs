@@ -277,14 +277,14 @@ fn draw_rails(scene: &Scene, cam: &IsoCamera, h: Hex, height: f32) {
             line(
                 cam.project(sx - px * 1.6, sy - py * 1.6, height),
                 cam.project(sx + px * 1.6, sy + py * 1.6, height),
-                SLEEPER,
+                alpha(SLEEPER, 0.9),
             );
         }
         for s in [-1.0f32, 1.0] {
             line(
                 cam.project(cx + px * s, cy + py * s, height),
                 cam.project(mx + px * s, my + py * s, height),
-                RAIL,
+                alpha(RAIL, 0.6),
             );
         }
     }
@@ -559,10 +559,10 @@ fn draw_tram(cam: &IsoCamera, p: &Puppet, clock: f32) {
     let ang = p.token.heading.angle();
     let (fx, fy) = (ang.cos(), ang.sin());
     let (sx, sy) = (-fy, fx);
-    let (len, wid) = (0.95, 0.55);
+    let (len, wid) = (0.72, 0.42);
     let (cx, cy) = p.at;
     let base = p.ground + 0.1;
-    let roof = base + 2.2;
+    let roof = base + 1.6;
     let corner = |a: f32, b: f32| {
         (
             cx + fx * len * a + sx * wid * b,
