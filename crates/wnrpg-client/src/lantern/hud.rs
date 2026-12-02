@@ -854,7 +854,10 @@ impl LanternLine {
             ));
         }
         if t.clashes > 0 {
-            lines.push(format!("Collisions in the night: {}, plans broken: {}", t.clashes, t.staggers));
+            lines.push(format!(
+                "Collisions in the night: {}, plans broken: {}",
+                t.clashes, t.staggers
+            ));
         }
         for (i, s) in lines.iter().enumerate() {
             self.text.put(
