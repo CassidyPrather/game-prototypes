@@ -101,6 +101,30 @@ pub fn badge(
     );
 }
 
+/// An icon at a whole multiple of its size, centred on a point.
+pub fn badge_scaled(
+    sprites: &Sprites,
+    rows: crate::kit::pixel::Rows,
+    at: Vec2,
+    colour: Color,
+    scale: u8,
+) {
+    let id = 2000
+        + (colour.r * 255.0) as u64 * 65536
+        + (colour.g * 255.0) as u64 * 256
+        + (colour.b * 255.0) as u64;
+    let k = f32::from(scale.max(1));
+    sprites.draw_scaled(
+        rows,
+        id,
+        |c| ink(c, colour),
+        at + vec2(0.0, (3.5 * k).ceil()),
+        crate::kit::pixel::PLAIN,
+        false,
+        scale,
+    );
+}
+
 /// Corner brackets around a cell: the cursor.
 pub fn cursor(cam: &IsoCamera, board: &Board, h: Hex, colour: Color, clock: f32) {
     let c = cam.corners(
@@ -186,8 +210,8 @@ pub fn trail(
                     );
                     text.put(
                         &format!("{}", tick + 1),
-                        p + vec2(7.0, -2.0 + bob),
-                        5.0,
+                        p + vec2(7.0, 1.0 + bob),
+                        1,
                         colour,
                         Align::Left,
                     );
@@ -196,7 +220,7 @@ pub fn trail(
             Step::Wait => {
                 if tick >= from_tick && !theirs {
                     let p = prev + vec2(5.0, -4.0);
-                    text.put("…", p, 5.0, alpha(colour, 0.8), Align::Left);
+                    badge(sprites, icon::WAIT, p, alpha(colour, 0.8), false);
                 }
             }
         }
@@ -204,12 +228,12 @@ pub fn trail(
 }
 
 fn pip(text: &Text, p: Vec2, tick: u8, colour: Color, theirs: bool) {
-    hex_pip(p, 3.5, true, alpha(if theirs { NIGHT } else { INK }, 0.95));
-    hex_pip(p, 3.5, false, colour);
+    hex_pip(p, 5.0, true, alpha(if theirs { NIGHT } else { INK }, 0.95));
+    hex_pip(p, 5.0, false, colour);
     text.put(
         &format!("{}", tick + 1),
-        p + vec2(0.0, 2.2),
-        4.6,
+        p + vec2(1.0, 3.0),
+        1,
         if theirs { colour } else { ICE },
         Align::Centre,
     );
@@ -226,12 +250,12 @@ pub fn tram_forecast(cam: &IsoCamera, board: &Board, text: &Text, steps: &[TramS
         let pulse = 0.75 + 0.25 * ((clock * 4.0) - i as f32 * 0.6).sin();
         if s.round == 0 {
             let c = mix(TRAM, ICE, 0.2);
-            hex_pip(p, 4.0, true, alpha(INK, 0.85));
-            hex_pip(p, 4.0, false, alpha(c, pulse));
+            hex_pip(p, 5.0, true, alpha(INK, 0.85));
+            hex_pip(p, 5.0, false, alpha(c, pulse));
             text.put(
                 &format!("{}", s.tick + 1),
-                p + vec2(0.0, 2.3),
-                4.6,
+                p + vec2(1.0, 3.0),
+                1,
                 c,
                 Align::Centre,
             );
@@ -322,7 +346,7 @@ pub fn effects(cam: &IsoCamera, sprites: &Sprites, text: &Text, fx: &[Fx], ledge
             }
             FxKind::Damage => {
                 let q = p + vec2(4.0, -16.0 - k * 10.0);
-                text.put("-1", q, 7.0, alpha(DANGER, 1.0 - k * k), Align::Centre);
+                text.put("-1", q, 1, alpha(DANGER, 1.0 - k * k), Align::Centre);
             }
             FxKind::Act(a, ok) => {
                 let q = p + vec2(0.0, -24.0 - k * 4.0);

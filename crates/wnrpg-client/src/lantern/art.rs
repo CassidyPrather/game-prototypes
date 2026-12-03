@@ -287,6 +287,38 @@ pub mod icon {
     pub const SPIKE: Rows = &[
         "r..r..r", ".r.r.r.", "..rrr..", "rrrrrrr", "..rrr..", ".r.r.r.", "r..r..r",
     ];
+    pub const SLEEP: Rows = &[
+        "rrrr...", "..r....", ".r.....", "rrrr...", "....rrr", ".....r.", "....rrr",
+    ];
+    pub const DOWN: Rows = &[
+        "r.....r", ".r...r.", "..r.r..", "...r...", "..r.r..", ".r...r.", "r.....r",
+    ];
+    pub const HURT: Rows = &[
+        ".rr.rr.", "rrrrrrr", "rrrrrrr", ".rrrrr.", "..rrr..", "...r...", ".......",
+    ];
+    pub const PLAY: Rows = &[
+        "r....", "rr...", "rrr..", "rrrr.", "rrrrr", "rrrr.", "rrr..", "rr...", "r....",
+    ];
+    pub const SKIP: Rows = &[
+        "r...r....",
+        "rr..rr...",
+        "rrr.rrr..",
+        "rrrrrrrr.",
+        "rrrrrrrrr",
+        "rrrrrrrr.",
+        "rrr.rrr..",
+        "rr..rr...",
+        "r...r....",
+    ];
+    pub const UNDO: Rows = &[
+        "..r....", ".rr....", "rrrrrr.", ".rr...r", "..r...r", "......r", "..rrrr.",
+    ];
+    pub const WIPE: Rows = &[
+        ".rrrrr.", "r.....r", "r.r.r.r", "r..r..r", "r.r.r.r", "r.....r", ".rrrrr.",
+    ];
+    pub const EYE: Rows = &[
+        ".......", "..rrr..", ".r...r.", "r..r..r", ".r...r.", "..rrr..", ".......",
+    ];
     pub const HEAR: Rows = &[
         "..rrr..", ".r...r.", "....r..", "...r...", "...r...", ".......", "...r...",
     ];

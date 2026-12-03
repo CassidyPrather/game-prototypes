@@ -31,7 +31,7 @@ fn cap(s: &str) -> String {
 pub fn line(view: &View, b: &Beat, kinds: &impl Fn(TokenId) -> Option<Kind>) -> Option<String> {
     let n = |id| name(view, id, kinds);
     let s = match b {
-        Beat::Tick(t) => format!("— tick {} —", t + 1),
+        Beat::Tick(t) => format!("- tick {} -", t + 1),
         Beat::Bumped { id, why, .. } => match why {
             Bump::Clash => format!(
                 "{} clashed with someone stepping into the same cell, and stopped.",

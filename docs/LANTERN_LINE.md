@@ -190,10 +190,22 @@ arrive one at a time:
 4. Moths arrive once something is lit (or by round 4).
 5. Scrappers arrive in round 3.
 
-The first time a new thing is worth knowing about, a short note appears
-beside it with a dotted line pointing at it. The note is never modal. It
-goes away once you have done what it describes, or when you click it.
-Notes can be turned off in Settings.
+The first time a new thing is worth knowing about, a note of a few words
+appears beside it ("Click to walk."), with a dotted line pointing at it.
+Notes never block play. Instructions go away once you have done what they
+say; everything else fades after a few seconds; a click closes any of
+them. Notes can be turned off in Settings.
+
+Things are shown rather than said:
+
+- Ticks are explained only *after* the first step is plotted. "One step,
+  one tick." appears while that step glows in the timeline and on the map
+  at once.
+- The first round plays back slower. Each tick is called out in a chip at
+  the top, and its column glows in the timeline.
+- Notes about new neighbours (the tram, moths, scrappers, briar, a
+  sleeper, a stagger) carry a looping two-second demo of what that thing
+  does, acted out with the game's own sprites.
 
 ## Accessibility
 
@@ -207,9 +219,14 @@ Notes can be turned off in Settings.
 - **Sound and picture say the same thing.** Every beat of a round has a
   sound and a visible effect. Something out of sight but loud enough shows
   as rings and a "?" where it happened, with a muffled thump.
-- **Readable text.** It is drawn at the screen's own resolution in Atkinson
-  Hyperlegible (wirenook's body face, designed for low vision), and Large
-  text in Settings makes it bigger.
+- **Pictures with names.** Hover over anything for its name, what is true
+  of it (status chips), and a looping demo of what it does. Statuses
+  (asleep, down, hurt, carrying, friendly, grudge, spooked) are icon chips
+  in the timeline, and each chip can be hovered for its name.
+- **Details on demand.** Alt, or the eye button, shows every name and status
+  over the map, plus next round's forecasts.
+- **Readable text.** A pixel face on the art's own grid, scaling with the
+  window. Large text in Settings doubles hover cards, notes and the log.
 - **Your pace.** Playback speed can be ½×, 1× or 2×. Space skips a round's
   playback, and R watches it again. Reduced motion turns off shake,
   flashes and hops.
@@ -226,6 +243,7 @@ Notes can be turned off in Settings.
 | X / Backspace, right click / C | Wait a tick / take back a step / clear the plan |
 | Space | Go; during playback, skip to the end |
 | Q / E | Turn the map a sixth |
+| Alt | Details: names and statuses over everything, next round's forecasts |
 | R | Watch the last round again |
 | L / O | The log / Settings |
 | F8 | Play the round unwatched (for development) |

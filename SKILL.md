@@ -347,9 +347,12 @@ link step. Use `-p` to stay fast: `cargo run -p wnrpg-client`,
 
 House rules it breaks, on purpose, as Amoeba and Space Trucking do:
 
-- **Words on screen.** These are hover cards, onboarding notes, the log,
-  the night's end, and labels in Atkinson Hyperlegible drawn crisp over the
-  pixel canvas. Shapes and icons still come first.
+- **Words on screen, sparingly**, in monogram (a CC0 pixel face, drawn into
+  the canvas). Names live in hover cards and the Alt details view; notes
+  are a few words in a terse game voice ("Click to walk."); what a thing
+  *does* is a looping demo (`lantern/demo.rs`), not a sentence. Statuses
+  are icon chips (`lantern/status.rs`). Controls are icons with hover
+  labels. Keep strings ASCII: monogram has no curly quotes or dashes.
 - **Sounds from recordings, fetched at runtime** from `assets/wnrpg/sfx/`,
   which `scripts/build-web.sh` copies beside the page.
 - **Its own `Viewport`** instead of `ui::Frame`. It letterboxes to the same

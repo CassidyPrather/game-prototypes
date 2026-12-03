@@ -128,10 +128,26 @@ impl Sprites {
         tint: Color,
         flip: bool,
     ) {
+        self.draw_scaled(rows, palette_id, palette, foot, tint, flip, 1);
+    }
+
+    /// [`Sprites::draw`] at a whole multiple of its size.
+    #[allow(clippy::too_many_arguments)]
+    pub fn draw_scaled(
+        &self,
+        rows: Rows,
+        palette_id: u64,
+        palette: impl Fn(char) -> Option<Color>,
+        foot: Vec2,
+        tint: Color,
+        flip: bool,
+        scale: u8,
+    ) {
         let k = key(rows, palette_id);
         let mut cache = self.cache.borrow_mut();
         let tex = cache.entry(k).or_insert_with(|| bake(rows, &palette));
-        let (w, h) = (tex.width(), tex.height());
+        let k = f32::from(scale.max(1));
+        let (w, h) = (tex.width() * k, tex.height() * k);
         draw_texture_ex(
             tex,
             (foot.x - (w / 2.0).floor()).round(),
@@ -139,6 +155,7 @@ impl Sprites {
             tint,
             DrawTextureParams {
                 flip_x: flip,
+                dest_size: Some(vec2(w, h)),
                 ..DrawTextureParams::default()
             },
         );

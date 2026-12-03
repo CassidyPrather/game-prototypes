@@ -115,9 +115,12 @@ Everything in `crates/wnrpg-client/src/kit/` is game-agnostic:
   accent colour. Buttons are bevelled key caps that pulse when they are the
   thing to press. There are four-pointed sparkles and hex pips. The colours
   are the press kit's, plus a night palette, all in `palette`.
-- **`text`**: crisp text over the pixel canvas, queued in canvas
-  coordinates and drawn at screen resolution in Atkinson Hyperlegible, with
-  a large-text zoom.
+- **`text`**: words drawn *into* the pixel canvas in monogram, a 5x7
+  pixel face (CC0), at whole multiples of its own pixel: 1x for body, 2-3x
+  for titles. A smooth face over chunky art never sits right, so this
+  overrides the website's Atkinson Hyperlegible on purpose. Large text
+  doubles the wrapped text on cards. monogram has no typographic
+  punctuation, so strings stay ASCII.
 - **`audio`**: a bank of WAVs fetched at runtime, which stays silent until
   the first press (the browser autoplay rule).
 
@@ -145,11 +148,12 @@ wasm budget. `scripts/build-web.sh` copies them beside the page.
 
 ## House rules this breaks, and why
 
-- **Text on screen.** wnrpg uses words: names, hover cards, onboarding
-  notes, the log and the night's end. A tactics game that is also meant to
-  be a TTRPG table has rules worth stating in words, and accessibility is
-  part of the brief. Icons and shapes still come first, and words are
-  always in a legible face at a legible size.
+- **Text on screen, sparingly.** Pictures come first: rounds are pips,
+  statuses are icon chips, steps are arrows, controls are icons. Words are
+  for names (in hover cards and the details view), a few terse onboarding
+  notes ("Click to walk."), the log, and the night's end. Where a sentence
+  would explain what something does, a looping demo shows it instead (see
+  `crates/wnrpg-client/src/lantern/demo.rs`).
 - **Sounds from recordings, loaded at runtime.** See above. This was asked
   for in the brief, and it is the first step toward assets that arrive
   while a session is running.

@@ -55,6 +55,17 @@ impl Line {
         }
     }
 
+    /// The line in a word or two, for the posted card.
+    #[must_use]
+    pub const fn short(self) -> &'static str {
+        match self {
+            Self::Keeper => "Lanterns lit",
+            Self::Hauler => "Crates home",
+            Self::Friend => "Crates given",
+            Self::Warden => "Briar cleared",
+        }
+    }
+
     /// The aspiration for a target, as a sentence.
     #[must_use]
     pub fn aspiration(self, target: u16) -> String {

@@ -2,6 +2,10 @@
 //! aspiration, the timeline of everyone's ticks, the buttons, and the
 //! cards that open over it all (settings, the log, the night's end).
 //!
+//! Pictures before words. Rounds are pips, the aspiration is an icon, a
+//! short name and pips, crew are their own sprites, steps are arrows and
+//! icons. Sentences live in hover cards, for whoever wants them.
+//!
 //! [`layout`] is the one source of rectangles: drawing and hit-testing
 //! both read it, so what is drawn is what is clicked.
 
@@ -10,17 +14,20 @@ use macroquad::math::{Rect, Vec2, vec2};
 use wnrpg_core::plan::Step;
 use wnrpg_lantern::run::{ROUNDS, TICKS};
 use wnrpg_lantern::story::Line;
-use wnrpg_lantern::token::Kind;
+use wnrpg_lantern::token::{Kind, TokenId};
 
-use super::art::{self, icon};
-use super::overlay::{action_colour, action_icon, badge};
+use super::art::{self, icon, ink};
+use super::demo::{self, Demo};
+use super::lessons::Anchor;
+use super::overlay::{action_colour, action_icon, badge, badge_scaled};
+use super::status::{self, Status};
 use super::{LanternLine, Panel};
 use crate::kit::chrome::{frame_lines, hex_pip, sparkle};
 use crate::kit::palette::{
     BANANA, CYAN, DANGER, ICE, INK, LAVENDER, MAGENTA, NIGHT, ORANGE, VIOLET, alpha, mix,
 };
-use crate::kit::pixel::rect;
-use crate::kit::text::{Align, line_height};
+use crate::kit::pixel::{PLAIN, rect};
+use crate::kit::text::{Align, CAP, line_height};
 
 /// Every rectangle on the interface, in canvas pixels.
 pub mod layout {
@@ -32,16 +39,16 @@ pub mod layout {
     pub const GAUGE: Rect = Rect {
         x: 4.0,
         y: 4.0,
-        w: 118.0,
-        h: 24.0,
+        w: 90.0,
+        h: 17.0,
     };
     pub const ASPIRE: Rect = Rect {
-        x: 236.0,
+        x: 286.0,
         y: 4.0,
-        w: 160.0,
-        h: 36.0,
+        w: 110.0,
+        h: 27.0,
     };
-    pub const TOOLS_Y: f32 = 31.0;
+    pub const TOOLS_Y: f32 = 24.0;
     pub const TOOL: f32 = 15.0;
 
     pub const TIMELINE: Rect = Rect {
@@ -81,20 +88,14 @@ pub mod layout {
     };
 
     pub const CARD: Rect = Rect {
-        x: 70.0,
-        y: 40.0,
-        w: 260.0,
-        h: 190.0,
-    };
-    pub const LESSON: Rect = Rect {
-        x: 4.0,
-        y: 50.0,
-        w: 128.0,
-        h: 46.0,
+        x: 80.0,
+        y: 46.0,
+        w: 240.0,
+        h: 176.0,
     };
 }
 
-/// Something on the interface that can be pressed.
+/// Something on the interface that can be pressed, or only pointed at.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Button {
     TurnLeft,
@@ -117,38 +118,76 @@ pub enum Button {
     Close,
     /// Dismiss the onboarding note.
     Lesson,
+    /// The round gauge (hover only).
+    Gauge,
+    /// The posted aspiration (hover only).
+    Aspiration,
+    /// One of a crew member's status chips (hover only): row, chip.
+    Status(usize, usize),
+    /// Show every detail on the map and the interface.
+    Details,
+}
+
+/// A hover card: a name, what is true of the thing, and a looping demo
+/// of what it does. No sentences.
+#[derive(Clone, Debug)]
+pub struct Card {
+    pub title: String,
+    pub colour: Color,
+    pub statuses: Vec<Status>,
+    pub demo: Option<Demo>,
+    /// A dim second line, rarely: "remembered".
+    pub aside: Option<&'static str>,
+}
+
+impl Card {
+    #[must_use]
+    pub fn text(title: impl Into<String>) -> Self {
+        Self {
+            title: title.into(),
+            colour: ICE,
+            statuses: Vec::new(),
+            demo: None,
+            aside: None,
+        }
+    }
 }
 
 impl Button {
-    /// What it is called, for the hover card.
+    /// What it is, for the hover card.
     #[must_use]
     pub const fn label(self) -> &'static str {
         match self {
-            Self::TurnLeft => "Turn the map (Q)",
-            Self::TurnRight => "Turn the map (E)",
+            Self::TurnLeft | Self::TurnRight => "Turn the map (Q, E)",
             Self::Settings => "Settings (O)",
-            Self::Log => "What happened (L)",
-            Self::Go => "Go: play the round (Space)",
-            Self::Undo => "Take back a step (Backspace, right click)",
+            Self::Log => "Log (L)",
+            Self::Go => "Go (Space)",
+            Self::Undo => "Undo (Backspace, right click)",
             Self::Wait => "Wait a tick (X)",
-            Self::Clear => "Clear this plan (C)",
-            Self::Row(_) => "Select (Tab, 1-3)",
-            Self::Setting(_) | Self::Close | Self::Lesson => "",
-            Self::Again => "Another night (Enter)",
-            Self::AgainFlipped => "Another night, telegraphs switched",
+            Self::Clear => "Clear (C)",
+            Self::Row(_) => "Tab, 1-3",
+            Self::Again => "Enter",
+            Self::Setting(_)
+            | Self::Close
+            | Self::Lesson
+            | Self::AgainFlipped
+            | Self::Gauge
+            | Self::Aspiration
+            | Self::Status(..) => "",
+            Self::Details => "Details (Alt)",
         }
     }
 }
 
 /// Settings rows, in order.
 pub const SETTINGS: [&str; 7] = [
-    "Telegraphs (next night)",
+    "Telegraphs",
     "Playback speed",
     "Reduced motion",
     "Large text",
     "Hints",
     "Sound",
-    "GM eye (see everything)",
+    "GM eye",
 ];
 
 fn tool_rect(i: usize) -> Rect {
@@ -169,33 +208,41 @@ fn row_rect(i: usize) -> Rect {
     )
 }
 
+/// A crew row's cell for one tick.
+fn tick_rect(row: usize, tick: u8) -> Rect {
+    let r = row_rect(row);
+    let x = layout::COL_X + f32::from(tick) * layout::COL_W;
+    Rect::new(x + 2.0, r.y + 1.0, layout::COL_W - 4.0, r.h - 3.0)
+}
+
+/// A crew row's status chip.
+fn chip_rect(row: usize, j: usize) -> Rect {
+    let r = row_rect(row);
+    Rect::new(r.x + 20.0 + j as f32 * 11.0, r.y + 2.0, 9.0, 9.0)
+}
+
 fn setting_rect(i: usize) -> Rect {
     Rect::new(
         layout::CARD.x + 10.0,
-        layout::CARD.y + 34.0 + i as f32 * 17.0,
+        layout::CARD.y + 26.0 + i as f32 * 16.0,
         layout::CARD.w - 20.0,
-        15.0,
+        14.0,
     )
 }
 
-const AGAIN: Rect = Rect {
-    x: 104.0,
-    y: 196.0,
-    w: 92.0,
-    h: 22.0,
-};
-const AGAIN_FLIP: Rect = Rect {
-    x: 204.0,
-    y: 196.0,
-    w: 92.0,
-    h: 22.0,
-};
+/// The night's-end card's width; its height follows what it has to say.
+const SUMMARY_W: f32 = 220.0;
 const CLOSE: Rect = Rect {
-    x: 312.0,
-    y: 44.0,
-    w: 14.0,
-    h: 13.0,
+    x: 302.0,
+    y: 50.0,
+    w: 13.0,
+    h: 12.0,
 };
+
+/// A baseline that centres a line of scale-`s` capitals in a box.
+fn mid(r: Rect, s: u8) -> f32 {
+    (r.y + (r.h + CAP * f32::from(s)) / 2.0).floor()
+}
 
 impl LanternLine {
     /// The button under a canvas point.
@@ -203,10 +250,11 @@ impl LanternLine {
     pub(super) fn button_at(&self, p: Vec2) -> Option<Button> {
         let finished = self.view.finished && self.stage.is_none();
         if finished {
-            if AGAIN.contains(p) {
+            let (_, again, flip) = self.summary_layout();
+            if again.contains(p) {
                 return Some(Button::Again);
             }
-            if AGAIN_FLIP.contains(p) {
+            if flip.contains(p) {
                 return Some(Button::AgainFlipped);
             }
         }
@@ -226,12 +274,13 @@ impl LanternLine {
             }
             Panel::None => {}
         }
-        if self.lessons.current.is_some() && self.lesson_rect().contains(p) {
+        if !self.details && self.lesson_rect().is_some_and(|r| r.contains(p)) {
             return Some(Button::Lesson);
         }
         let tools = [
             Button::TurnLeft,
             Button::TurnRight,
+            Button::Details,
             Button::Settings,
             Button::Log,
         ];
@@ -239,6 +288,12 @@ impl LanternLine {
             if tool_rect(i).contains(p) {
                 return Some(b);
             }
+        }
+        if layout::GAUGE.contains(p) {
+            return Some(Button::Gauge);
+        }
+        if self.view.ledger.posted().is_some() && layout::ASPIRE.contains(p) {
+            return Some(Button::Aspiration);
         }
         if finished {
             return None;
@@ -253,25 +308,58 @@ impl LanternLine {
                 return Some(b);
             }
         }
+        for (i, id) in self.crew_ids().iter().enumerate() {
+            if let Some(t) = self.view.token(*id) {
+                for j in 0..status::of(t).len() {
+                    if chip_rect(i, j).contains(p) {
+                        return Some(Button::Status(i, j));
+                    }
+                }
+            }
+        }
         (0..self.crew_ids().len())
             .find(|i| row_rect(*i).contains(p))
             .map(Button::Row)
     }
 
-    /// The onboarding note's card, as tall as its words.
-    pub(super) fn lesson_rect(&self) -> Rect {
-        let mut r = layout::LESSON;
-        if let Some((lesson, _)) = self.lessons.current {
-            let n = self.text.wrap(lesson.text(), 5.2, r.w - 12.0).len();
-            r.h = 10.0 + n as f32 * line_height(5.2);
+    /// The card for pointing at a button.
+    pub(super) fn button_card(&self, b: Button) -> Option<Card> {
+        if let Button::Status(row, j) = b {
+            let st = *status::of(self.view.token(*self.crew_ids().get(row)?)?).get(j)?;
+            let mut c = Card::text(st.name());
+            c.colour = st.colour();
+            return Some(c);
         }
-        r
+        self.button_text(b).map(Card::text)
+    }
+
+    /// Words for pointing at a button that has more to say than a label.
+    pub(super) fn button_text(&self, b: Button) -> Option<String> {
+        match b {
+            Button::Gauge => Some(format!("Round {} of {ROUNDS}", self.view.round.min(ROUNDS))),
+            Button::Aspiration => self.view.ledger.posted().map(|(line, target)| {
+                format!(
+                    "{}. Marks so far: {}.",
+                    line.aspiration(target),
+                    self.view.ledger.marks.len()
+                )
+            }),
+            Button::AgainFlipped => Some(if self.view.settings.telegraphs {
+                "Hidden plans. Minds change. Watch.".to_owned()
+            } else {
+                "Plans shown.".to_owned()
+            }),
+            _ => {
+                let l = b.label();
+                (!l.is_empty()).then(|| l.to_owned())
+            }
+        }
     }
 
     /// The canvas point the ledger sits at, for stars to fly to.
     #[must_use]
     pub(super) const fn ledger_point() -> Vec2 {
-        vec2(layout::ASPIRE.x + 12.0, layout::ASPIRE.y + 12.0)
+        vec2(layout::ASPIRE.x + 11.0, layout::ASPIRE.y + 13.0)
     }
 
     pub(super) fn draw_hud(&self) {
@@ -281,19 +369,15 @@ impl LanternLine {
         let tools = [
             (Button::TurnLeft, icon::TURN_L),
             (Button::TurnRight, icon::TURN_R),
+            (Button::Details, icon::EYE),
             (Button::Settings, icon::GEAR),
             (Button::Log, icon::LOG),
         ];
         for (i, (b, rows)) in tools.into_iter().enumerate() {
             let r = tool_rect(i);
-            self.chrome.button(
-                r,
-                LAVENDER,
-                self.hover_button == Some(b),
-                false,
-                true,
-                clock,
-            );
+            let on = b == Button::Details && self.details;
+            self.chrome
+                .button(r, LAVENDER, self.hover_button == Some(b), on, true, clock);
             badge(
                 &self.sprites,
                 rows,
@@ -309,16 +393,9 @@ impl LanternLine {
     fn draw_gauge(&self) {
         let r = layout::GAUGE;
         self.chrome.panel(r, ORANGE, self.clock);
-        self.text.put(
-            "Night",
-            vec2(r.x + 6.0, r.y + 15.0),
-            6.0,
-            BANANA,
-            Align::Left,
-        );
         let round = self.view.round.min(ROUNDS);
         for i in 1..=ROUNDS {
-            let c = vec2(r.x + 36.0 + f32::from(i - 1) * 9.0, r.y + 12.5);
+            let c = vec2(r.x + 9.0 + f32::from(i - 1) * 9.0, r.y + 9.0);
             let now = i == round && !self.view.finished;
             let past = i < round || self.view.finished;
             let colour = if now {
@@ -329,72 +406,58 @@ impl LanternLine {
                 alpha(LAVENDER, 0.6)
             };
             hex_pip(c, if now { 4.0 } else { 3.0 }, past || now, colour);
-        }
-        // Storm marks: every third round the night worsens.
-        for i in [3u8, 6, 9] {
-            let c = vec2(r.x + 36.0 + f32::from(i - 1) * 9.0, r.y + 19.5);
-            rect(
-                c.x - 1.0,
-                c.y,
-                3.0,
-                1.0,
-                alpha(MAGENTA, if round >= i { 0.9 } else { 0.35 }),
-            );
+            // Every third round the night worsens.
+            if i % 3 == 0 {
+                rect(
+                    c.x - 1.0,
+                    r.y + r.h - 3.0,
+                    3.0,
+                    1.0,
+                    alpha(MAGENTA, if round >= i { 0.9 } else { 0.35 }),
+                );
+            }
         }
     }
 
     fn draw_aspiration(&self) {
-        let r = layout::ASPIRE;
         let ledger = &self.view.ledger;
-        let accent = ledger.focus.map_or(LAVENDER, line_colour);
-        self.chrome.panel(r, accent, self.clock);
-        let marks = ledger.marks.len();
-        // Marks, as stars along the top.
-        for i in 0..marks.min(12) {
-            sparkle(
-                vec2(r.x + r.w - 8.0 - i as f32 * 7.0, r.y + 8.0),
-                2.0,
-                BANANA,
+        // Nothing is posted until the player has leaned toward something;
+        // until then, nothing is drawn at all.
+        let Some((line, target)) = ledger.posted() else {
+            return;
+        };
+        let r = layout::ASPIRE;
+        let colour = line_colour(line);
+        self.chrome.panel(r, colour, self.clock);
+        badge(
+            &self.sprites,
+            line_icon(line),
+            vec2(r.x + 11.0, r.y + 13.0),
+            colour,
+            true,
+        );
+        self.text.put(
+            line.short(),
+            vec2(r.x + 22.0, r.y + 14.0),
+            1,
+            mix(ICE, colour, 0.2),
+            Align::Left,
+        );
+        let have = ledger.progress[line.index()];
+        for i in 0..target {
+            hex_pip(
+                vec2(r.x + 25.0 + f32::from(i) * 7.0, r.y + 20.0),
+                2.5,
+                i < have,
+                colour,
             );
         }
-        if let Some((line, target)) = ledger.posted() {
-            badge(
-                &self.sprites,
-                line_icon(line),
-                vec2(r.x + 12.0, r.y + 14.0),
-                line_colour(line),
-                true,
-            );
-            let text = line.aspiration(target);
-            let lines = self.text.wrap(&text, 5.5, r.w - 30.0);
-            for (i, l) in lines.iter().take(2).enumerate() {
-                self.text.put(
-                    l,
-                    vec2(r.x + 24.0, r.y + 14.0 + i as f32 * line_height(5.5)),
-                    5.5,
-                    mix(ICE, line_colour(line), 0.15),
-                    Align::Left,
-                );
-            }
-            let have = ledger.progress[line.index()];
-            for i in 0..target {
-                let c = vec2(r.x + 26.0 + f32::from(i) * 7.0, r.y + r.h - 6.0);
-                hex_pip(c, 2.5, i < have, line_colour(line));
-            }
-        } else {
-            self.text.put(
-                "The night is listening.",
-                vec2(r.x + 8.0, r.y + 18.0),
-                5.5,
-                alpha(LAVENDER, 0.9),
-                Align::Left,
-            );
-            self.text.put(
-                "Do what seems worth doing.",
-                vec2(r.x + 8.0, r.y + 26.0),
-                5.0,
-                alpha(LAVENDER, 0.7),
-                Align::Left,
+        // Marks earned, as stars along the bottom edge.
+        for i in 0..ledger.marks.len().min(10) {
+            sparkle(
+                vec2(r.x + r.w - 7.0 - i as f32 * 7.0, r.y + 20.0),
+                2.0,
+                BANANA,
             );
         }
     }
@@ -406,85 +469,63 @@ impl LanternLine {
             let x = layout::COL_X + f32::from(k) * layout::COL_W;
             self.text.put(
                 &format!("{}", k + 1),
-                vec2(x + layout::COL_W / 2.0, r.y + 11.0),
-                5.0,
-                alpha(LAVENDER, 0.9),
+                vec2(x + layout::COL_W / 2.0, r.y + 12.0),
+                1,
+                alpha(LAVENDER, 0.7),
                 Align::Centre,
             );
             rect(x, r.y + 6.0, 1.0, r.h - 10.0, alpha(VIOLET, 0.6));
         }
-        let ids = self.crew_ids();
-        for (i, id) in ids.iter().enumerate() {
+        // The tick being played lights its whole column.
+        if let Some(stage) = &self.stage {
+            let x = layout::COL_X + stage.playhead() * layout::COL_W;
+            let col = (stage.playhead().floor() as u8).min(TICKS - 1);
+            let cx = layout::COL_X + f32::from(col) * layout::COL_W;
+            rect(
+                cx + 1.0,
+                r.y + 5.0,
+                layout::COL_W - 1.0,
+                r.h - 9.0,
+                alpha(BANANA, 0.07),
+            );
+            rect(x, r.y + 5.0, 1.0, r.h - 8.0, BANANA);
+            sparkle(vec2(x, r.y + 5.0), 2.0, BANANA);
+        }
+        for (i, id) in self.crew_ids().iter().enumerate() {
             let Some(t) = self.view.token(*id) else {
                 continue;
             };
             let row = row_rect(i);
             let colour = art::crew_colour(super::world::crew_index(t.kind));
-            let selected = self.selected == Some(*id);
-            if selected {
+            if self.selected == Some(*id) {
                 rect(row.x, row.y, row.w, row.h, alpha(colour, 0.14));
                 frame_lines(row.x, row.y, row.w, row.h, alpha(colour, 0.6));
             }
-            hex_pip(vec2(row.x + 6.0, row.y + 7.0), 4.0, true, colour);
-            let status = if t.asleep {
-                " (asleep)"
-            } else if t.down {
-                " (down)"
-            } else {
-                ""
-            };
-            self.text.put(
-                &format!("{}{status}", t.kind.name()),
-                vec2(row.x + 13.0, row.y + 9.5),
-                5.2,
-                if t.active() {
-                    ICE
-                } else {
-                    alpha(LAVENDER, 0.7)
-                },
-                Align::Left,
-            );
-            for h in 0..t.kind.max_hp() {
-                hex_pip(
-                    vec2(row.x + 14.0 + f32::from(h) * 5.0, row.y + 12.5),
-                    1.8,
-                    h < t.hp,
-                    if h < t.hp { colour } else { INK },
-                );
-            }
-            if t.carrying {
-                badge(
-                    &self.sprites,
-                    icon::HAULER,
-                    vec2(row.x + 66.0, row.y + 7.5),
-                    BANANA,
-                    false,
+            self.portrait(t, vec2(row.x + 9.0, row.y + row.h + 1.0));
+            for (j, st) in status::of(t).into_iter().enumerate() {
+                self.chip(
+                    chip_rect(i, j),
+                    st,
+                    self.hover_button == Some(Button::Status(i, j)),
                 );
             }
             let plan = self.draft.plan(*id);
-            let shown = self
-                .stage
-                .as_ref()
-                .and_then(|s| s.ghosts.get(id).map(|_| ()))
-                .is_some();
-            let _ = shown;
             for k in 0..TICKS {
-                let x = layout::COL_X + f32::from(k) * layout::COL_W;
-                let cell = Rect::new(x + 2.0, row.y + 1.0, layout::COL_W - 4.0, row.h - 3.0);
+                let cell = tick_rect(i, k);
                 let c = vec2(cell.x + cell.w / 2.0, cell.y + cell.h / 2.0);
                 let cut = self
                     .stage
                     .as_ref()
                     .and_then(|s| s.cut.get(id))
                     .is_some_and(|tk| k > *tk);
+                let a = if cut { 0.25 } else { 1.0 };
                 match plan.at(k) {
                     Some(Step::Move(d)) => {
                         let dir = self.cam.screen_dir(*d);
-                        let a = if cut { 0.25 } else { 1.0 };
                         rect(cell.x, cell.y, cell.w, cell.h, alpha(colour, 0.12 * a));
                         let tip = c + dir * 5.0;
-                        crate::kit::pixel::line(c - dir * 5.0, tip, alpha(colour, a));
                         let side = vec2(-dir.y, dir.x);
+                        crate::kit::pixel::line(c - dir * 5.0, tip, alpha(colour, a));
                         crate::kit::pixel::line(
                             tip,
                             tip - dir * 3.0 + side * 2.5,
@@ -496,41 +537,30 @@ impl LanternLine {
                             alpha(colour, a),
                         );
                     }
-                    Some(Step::Act(a)) => {
+                    Some(Step::Act(act)) => {
                         rect(
                             cell.x,
                             cell.y,
                             cell.w,
                             cell.h,
-                            alpha(action_colour(*a), if cut { 0.06 } else { 0.18 }),
+                            alpha(action_colour(*act), 0.18 * a),
                         );
                         badge(
                             &self.sprites,
-                            action_icon(*a),
-                            c + vec2(-10.0, 0.0),
-                            action_colour(*a),
-                            false,
-                        );
-                        self.text.put(
-                            a.name(),
-                            c + vec2(-4.0, 2.0),
-                            4.6,
-                            if cut { alpha(ICE, 0.35) } else { ICE },
-                            Align::Left,
-                        );
-                    }
-                    Some(Step::Wait) => {
-                        badge(
-                            &self.sprites,
-                            icon::WAIT,
+                            action_icon(*act),
                             c,
-                            alpha(LAVENDER, if cut { 0.3 } else { 0.9 }),
+                            alpha(action_colour(*act), a),
                             false,
                         );
                     }
-                    None => {
-                        crate::kit::pixel::dot(c, alpha(LAVENDER, 0.4));
-                    }
+                    Some(Step::Wait) => badge(
+                        &self.sprites,
+                        icon::WAIT,
+                        c,
+                        alpha(LAVENDER, 0.9 * a),
+                        false,
+                    ),
+                    None => crate::kit::pixel::dot(c, alpha(LAVENDER, 0.4)),
                 }
                 if cut {
                     crate::kit::pixel::line(
@@ -541,28 +571,65 @@ impl LanternLine {
                 }
             }
         }
-        if ids.is_empty() {
+    }
+
+    /// A crew member's own sprite, standing on `foot`, dimmed and marked
+    /// when asleep or down.
+    fn portrait(&self, t: &wnrpg_lantern::token::Token, foot: Vec2) {
+        let colour = art::crew_colour(super::world::crew_index(t.kind));
+        let rows = match t.kind {
+            Kind::Hauler => art::HAULER,
+            Kind::Surveyor => art::SURVEYOR,
+            _ => art::LAMPLIGHTER,
+        };
+        let id = 1000
+            + (colour.r * 255.0) as u64 * 65536
+            + (colour.g * 255.0) as u64 * 256
+            + (colour.b * 255.0) as u64;
+        let tint = if t.active() {
+            PLAIN
+        } else {
+            Color::new(0.5, 0.5, 0.75, 1.0)
+        };
+        self.sprites
+            .draw(rows, id, |c| ink(c, colour), foot, tint, false);
+    }
+
+    /// One status chip: a framed icon, with its count if it has one.
+    pub(super) fn chip(&self, r: Rect, st: Status, hot: bool) {
+        rect(r.x, r.y, r.w, r.h, alpha(INK, 0.9));
+        frame_lines(
+            r.x,
+            r.y,
+            r.w,
+            r.h,
+            alpha(
+                if hot { ICE } else { st.colour() },
+                if hot { 1.0 } else { 0.7 },
+            ),
+        );
+        badge(
+            &self.sprites,
+            st.icon(),
+            vec2(r.x + r.w / 2.0, r.y + r.h / 2.0 - 0.5),
+            st.colour(),
+            false,
+        );
+        if let Some(n) = st.count() {
             self.text.put(
-                "No one awake.",
-                vec2(r.x + 10.0, r.y + 30.0),
-                6.0,
-                LAVENDER,
+                &format!("{n}"),
+                vec2(r.x + r.w - 1.0, r.y + r.h + 2.0),
+                1,
+                ICE,
                 Align::Left,
             );
-        }
-        // The playhead during playback.
-        if let Some(stage) = &self.stage {
-            let x = layout::COL_X + stage.playhead() * layout::COL_W;
-            rect(x, r.y + 5.0, 1.0, r.h - 8.0, BANANA);
-            sparkle(vec2(x, r.y + 5.0), 2.0, BANANA);
         }
     }
 
     fn draw_buttons(&self) {
         let clock = self.clock;
         let playing = self.stage.is_some();
-        let finished = self.view.finished && !playing;
-        if finished {
+        if self.view.finished && !playing {
             return;
         }
         let planned = self.draft.any();
@@ -572,29 +639,30 @@ impl LanternLine {
             ORANGE,
             self.hover_button == Some(Button::Go),
             planned && !playing,
-            !playing,
+            true,
             clock,
         );
-        let label = if playing { "Playing…" } else { "Go" };
-        self.text.put(
-            label,
-            vec2(go.x + go.w / 2.0, go.y + 20.0),
-            9.0,
-            if playing {
-                alpha(LAVENDER, 0.7)
-            } else {
-                BANANA
-            },
-            Align::Centre,
+        // While a round plays, the same button skips it.
+        let (glyph, colour) = if playing {
+            (icon::SKIP, alpha(LAVENDER, 0.8))
+        } else {
+            (icon::PLAY, BANANA)
+        };
+        badge_scaled(
+            &self.sprites,
+            glyph,
+            vec2(go.x + go.w / 2.0, go.y + go.h / 2.0),
+            colour,
+            3,
         );
         if !playing && !self.hazards.is_empty() {
             super::overlay::hazard(vec2(go.x + go.w - 8.0, go.y + 8.0), clock);
         }
         let sel = self.selected.is_some() && !playing;
         for (r, b, rows) in [
-            (layout::UNDO, Button::Undo, icon::TURN_L),
+            (layout::UNDO, Button::Undo, icon::UNDO),
             (layout::WAIT, Button::Wait, icon::WAIT),
-            (layout::CLEAR, Button::Clear, icon::SPIKE),
+            (layout::CLEAR, Button::Clear, icon::WIPE),
         ] {
             self.chrome
                 .button(r, LAVENDER, self.hover_button == Some(b), false, sel, clock);
@@ -608,52 +676,148 @@ impl LanternLine {
         }
     }
 
-    /// Cards over everything: the lesson, a hover card, settings, the
-    /// log, and the night's end.
-    pub(super) fn draw_cards(&self) {
-        let finished = self.view.finished && self.stage.is_none();
-        let card = if finished {
-            Some(Rect::new(70.0, 46.0, 260.0, 180.0))
-        } else if self.panel == Panel::None {
-            None
+    /// Where the onboarding note's point is, on the canvas.
+    pub(super) fn lesson_point(&self) -> Option<Vec2> {
+        let (_, anchor) = self.lessons.current?;
+        let board = self.scene_board();
+        let cell = |h: wnrpg_core::Hex| self.cam.cell(h, f32::from(board.at(h).height));
+        Some(match anchor {
+            Anchor::Cell(h) => cell(h),
+            Anchor::Token(id) => cell(self.view.token(id)?.at) + vec2(0.0, -14.0),
+            Anchor::Go => vec2(layout::GO.x + layout::GO.w / 2.0, layout::GO.y),
+            Anchor::Aspiration => vec2(
+                layout::ASPIRE.x + layout::ASPIRE.w / 2.0,
+                layout::ASPIRE.y + layout::ASPIRE.h,
+            ),
+            Anchor::Step(id, k) => {
+                let row = self.crew_ids().iter().position(|c| *c == id)?;
+                let r = tick_rect(row, k);
+                vec2(r.x + r.w / 2.0, r.y)
+            }
+            Anchor::Playhead => {
+                let x = layout::COL_X
+                    + self
+                        .stage
+                        .as_ref()
+                        .map_or(0.0, super::stage::Stage::playhead)
+                        * layout::COL_W;
+                vec2(x, layout::TIMELINE.y)
+            }
+        })
+    }
+
+    /// The onboarding note's card, sized to its words and placed beside
+    /// what it points at.
+    pub(super) fn lesson_rect(&self) -> Option<Rect> {
+        let (lesson, _) = self.lessons.current?;
+        let p = self.lesson_point()?;
+        let s = self.text.card();
+        let extra = lesson.demo().map_or(0.0, |_| demo::SIZE.y + 2.0);
+        let w = (self.text.width(lesson.text(), s) + 12.0).max(if extra > 0.0 {
+            demo::SIZE.x + 12.0
         } else {
-            Some(layout::CARD)
+            0.0
+        });
+        let h = line_height(s) + 9.0 + extra;
+        // Above the point, a little to the right; inside the canvas.
+        let x = (p.x + 6.0).min(396.0 - w).max(4.0);
+        let y = (p.y - h - 10.0).max(4.0);
+        Some(Rect::new(x, y, w, h))
+    }
+
+    /// Lights up what the note is about: the step in the timeline and on
+    /// the map, the button, the panel or the playhead.
+    fn draw_lesson_zone(&self) {
+        let Some((_, anchor)) = self.lessons.current else {
+            return;
         };
-        if let Some(r) = card {
-            self.text.occlude(r);
+        let pulse = 0.45 + 0.45 * (self.clock * 5.0).sin().abs();
+        let glow = alpha(BANANA, pulse);
+        let around = |r: Rect| {
+            frame_lines(r.x - 2.0, r.y - 2.0, r.w + 4.0, r.h + 4.0, glow);
+            rect(r.x, r.y, r.w, r.h, alpha(BANANA, 0.08 * pulse));
+        };
+        match anchor {
+            Anchor::Go => around(layout::GO),
+            Anchor::Aspiration => around(layout::ASPIRE),
+            Anchor::Step(id, k) => {
+                if let Some(row) = self.crew_ids().iter().position(|c| *c == id) {
+                    around(tick_rect(row, k));
+                }
+                // ...and the same step on the map.
+                if let Some(t) = self.view.token(id) {
+                    let trail = self.draft.plan(id).trail(t.at);
+                    if let Some(h) = trail.get(usize::from(k)) {
+                        let board = self.scene_board();
+                        super::overlay::cursor(&self.cam, board, *h, glow, self.clock);
+                        let c = self.cam.cell(*h, f32::from(board.at(*h).height));
+                        let from = tick_rect(row_of(&self.crew_ids(), id), k);
+                        crate::kit::pixel::dotted(
+                            c,
+                            vec2(from.x + from.w / 2.0, from.y),
+                            2.0,
+                            3.0,
+                            self.clock * 10.0,
+                            alpha(BANANA, 0.5),
+                        );
+                    }
+                }
+            }
+            Anchor::Playhead => {
+                if let Some(stage) = &self.stage {
+                    let col = (stage.playhead().floor() as u8).min(TICKS - 1);
+                    let x = layout::COL_X + f32::from(col) * layout::COL_W;
+                    around(Rect::new(
+                        x + 1.0,
+                        layout::TIMELINE.y + 5.0,
+                        layout::COL_W - 2.0,
+                        layout::TIMELINE.h - 9.0,
+                    ));
+                }
+            }
+            Anchor::Cell(_) | Anchor::Token(_) => {}
         }
-        if let Some((lesson, _)) = self.lessons.current.filter(|_| card.is_none()) {
-            self.text.occlude(self.lesson_rect());
-            let r = self.lesson_rect();
-            self.chrome.panel(r, BANANA, self.clock);
-            let lines = self.text.wrap(lesson.text(), 5.2, r.w - 12.0);
-            for (i, l) in lines.iter().enumerate() {
+    }
+
+    /// Cards over everything: the note, a hover card, settings, the log,
+    /// and the night's end.
+    pub(super) fn draw_cards(&self) {
+        let card_open = self.panel != Panel::None || self.view.finished && self.stage.is_none();
+        // Details mode is "show me everything"; a note would only cover it.
+        if !card_open && !self.details {
+            self.draw_lesson_zone();
+            if let (Some((lesson, _)), Some(r), Some(p)) = (
+                self.lessons.current,
+                self.lesson_rect(),
+                self.lesson_point(),
+            ) {
+                let foot = vec2(p.x.clamp(r.x + 3.0, r.x + r.w - 3.0), r.y + r.h);
+                crate::kit::pixel::dotted(foot, p, 2.0, 2.0, self.clock * 8.0, alpha(BANANA, 0.8));
+                sparkle(p, 2.0 + (self.clock * 4.0).sin().abs(), BANANA);
+                self.chrome.panel(r, BANANA, self.clock);
+                let s = self.text.card();
                 self.text.put(
-                    l,
-                    vec2(r.x + 6.0, r.y + 13.0 + i as f32 * line_height(5.2)),
-                    5.2,
+                    lesson.text(),
+                    vec2(r.x + 6.0, r.y + 5.0 + CAP * f32::from(s)),
+                    s,
                     ICE,
                     Align::Left,
                 );
+                if let Some(d) = lesson.demo() {
+                    let area = Rect::new(
+                        r.x + (r.w - demo::SIZE.x) / 2.0,
+                        r.y + line_height(s) + 6.0,
+                        demo::SIZE.x,
+                        demo::SIZE.y,
+                    );
+                    demo::draw(d, area, self.lessons.age, &self.sprites);
+                }
             }
-            if let Some(p) = self.lesson_anchor() {
-                let from = vec2(r.x + r.w, r.y + r.h / 2.0);
-                crate::kit::pixel::dotted(from, p, 2.0, 2.0, self.clock * 8.0, alpha(BANANA, 0.8));
-                sparkle(p, 2.0 + (self.clock * 4.0).sin().abs(), BANANA);
-            }
-        }
-        if let Some(text) = self.hover_text() {
-            self.tooltip(&text);
         }
         if let Some((msg, age)) = &self.message {
             let a = (1.5 - age).clamp(0.0, 1.0);
-            self.text.put(
-                msg,
-                vec2(200.0, 230.0),
-                6.0,
-                alpha(DANGER, a),
-                Align::Centre,
-            );
+            self.text
+                .put(msg, vec2(200.0, 230.0), 1, alpha(DANGER, a), Align::Centre);
         }
         match self.panel {
             Panel::Settings => self.draw_settings(),
@@ -663,45 +827,87 @@ impl LanternLine {
         if self.view.finished && self.stage.is_none() {
             self.draw_summary();
         }
+        if let Some(card) = self.hover_card() {
+            self.card(&card);
+        }
     }
 
-    fn tooltip(&self, text: &str) {
-        let size = 5.2;
-        let lines = self.text.wrap(text, size, 120.0);
-        let w = lines
+    /// A hover card by the pointer.
+    fn card(&self, card: &Card) {
+        let s = self.text.card();
+        let lines = self.text.wrap(&card.title, s, 180.0);
+        let chips = card.statuses.len() as f32 * 11.0;
+        let mut w = lines
             .iter()
-            .map(|l| self.text.width(l, size))
+            .map(|l| self.text.width(l, s))
             .fold(0.0, f32::max)
-            + 12.0;
-        let h = lines.len() as f32 * line_height(size) + 8.0;
+            .max(chips)
+            + 10.0;
+        let mut h = lines.len() as f32 * line_height(s) + 7.0;
+        if !card.statuses.is_empty() {
+            h += 12.0;
+        }
+        if card.aside.is_some() {
+            h += line_height(1);
+        }
+        if card.demo.is_some() {
+            w = w.max(demo::SIZE.x + 10.0);
+            h += demo::SIZE.y + 2.0;
+        }
         let mut p = self.mouse + vec2(10.0, 10.0);
-        p.x = p.x.min(396.0 - w);
-        p.y = p.y.min(232.0 - h).max(2.0);
-        self.text.occlude(Rect::new(p.x, p.y, w, h + 4.0));
+        p.x = p.x.min(396.0 - w).max(2.0);
+        p.y = p.y.min(296.0 - h).max(2.0);
         rect(p.x + 1.0, p.y + 1.0, w, h, alpha(INK, 0.8));
-        rect(p.x, p.y, w, h, alpha(NIGHT, 0.96));
-        frame_lines(p.x, p.y, w, h, alpha(LAVENDER, 0.9));
-        for (i, l) in lines.iter().enumerate() {
+        rect(p.x, p.y, w, h, alpha(NIGHT, 0.97));
+        frame_lines(p.x, p.y, w, h, alpha(mix(LAVENDER, card.colour, 0.5), 0.9));
+        let mut y = p.y + 3.0;
+        for l in &lines {
             self.text.put(
                 l,
-                vec2(p.x + 6.0, p.y + 9.0 + i as f32 * line_height(size)),
-                size,
-                ICE,
+                vec2(p.x + 5.0, y + CAP * f32::from(s)),
+                s,
+                card.colour,
                 Align::Left,
+            );
+            y += line_height(s);
+        }
+        if let Some(aside) = card.aside {
+            self.text.put(
+                aside,
+                vec2(p.x + 5.0, y + CAP),
+                1,
+                alpha(LAVENDER, 0.8),
+                Align::Left,
+            );
+            y += line_height(1);
+        }
+        if !card.statuses.is_empty() {
+            y += 1.0;
+            for (i, st) in card.statuses.iter().enumerate() {
+                self.chip(
+                    Rect::new(p.x + 5.0 + i as f32 * 11.0, y, 9.0, 9.0),
+                    *st,
+                    false,
+                );
+            }
+            y += 12.0;
+        }
+        if let Some(d) = card.demo {
+            demo::draw(
+                d,
+                Rect::new(
+                    p.x + (w - demo::SIZE.x) / 2.0,
+                    y,
+                    demo::SIZE.x,
+                    demo::SIZE.y,
+                ),
+                self.clock,
+                &self.sprites,
             );
         }
     }
 
-    fn draw_settings(&self) {
-        let r = layout::CARD;
-        self.chrome.panel(r, CYAN, self.clock);
-        self.text.put(
-            "Settings",
-            vec2(r.x + 10.0, r.y + 20.0),
-            8.0,
-            BANANA,
-            Align::Left,
-        );
+    fn close_button(&self) {
         self.chrome.button(
             CLOSE,
             LAVENDER,
@@ -712,39 +918,46 @@ impl LanternLine {
         );
         self.text.put(
             "x",
-            vec2(CLOSE.x + 7.0, CLOSE.y + 9.5),
-            6.0,
+            vec2(CLOSE.x + CLOSE.w / 2.0, mid(CLOSE, 1)),
+            1,
             ICE,
             Align::Centre,
         );
+    }
+
+    fn draw_settings(&self) {
+        let r = layout::CARD;
+        self.chrome.panel(r, CYAN, self.clock);
+        badge(
+            &self.sprites,
+            icon::GEAR,
+            vec2(r.x + 14.0, r.y + 13.0),
+            BANANA,
+            false,
+        );
+        self.close_button();
         let values = self.setting_values();
         for (i, name) in SETTINGS.iter().enumerate() {
             let row = setting_rect(i);
-            let hot = self.hover_button == Some(Button::Setting(i));
-            if hot {
+            if self.hover_button == Some(Button::Setting(i)) {
                 rect(row.x, row.y, row.w, row.h, alpha(CYAN, 0.12));
             }
             frame_lines(row.x, row.y, row.w, row.h, alpha(VIOLET, 0.8));
             self.text
-                .put(name, vec2(row.x + 6.0, row.y + 10.5), 5.6, ICE, Align::Left);
+                .put(name, vec2(row.x + 5.0, mid(row, 1)), 1, ICE, Align::Left);
             self.text.put(
                 &values[i],
-                vec2(row.x + row.w - 6.0, row.y + 10.5),
-                5.6,
+                vec2(row.x + row.w - 5.0, mid(row, 1)),
+                1,
                 BANANA,
                 Align::Right,
             );
         }
-        let note = if self.prefs.telegraphs == self.view.settings.telegraphs {
-            "Telegraphs off: moths and scrappers keep their plans to themselves and can change their minds mid-round. You gain Watch; the Surveyor reads intentions up close."
-        } else {
-            "The telegraph change takes effect with the next night."
-        };
-        for (i, l) in self.text.wrap(note, 4.8, r.w - 20.0).iter().enumerate() {
+        if self.prefs.telegraphs != self.view.settings.telegraphs {
             self.text.put(
-                l,
-                vec2(r.x + 10.0, r.y + 162.0 + i as f32 * line_height(4.8)),
-                4.8,
+                "Telegraphs change next night.",
+                vec2(r.x + 10.0, r.y + r.h - 8.0),
+                1,
                 alpha(LAVENDER, 0.9),
                 Align::Left,
             );
@@ -754,136 +967,139 @@ impl LanternLine {
     fn draw_log(&self) {
         let r = layout::CARD;
         self.chrome.panel(r, LAVENDER, self.clock);
-        self.text.put(
-            "What happened",
-            vec2(r.x + 10.0, r.y + 20.0),
-            8.0,
+        badge(
+            &self.sprites,
+            icon::LOG,
+            vec2(r.x + 14.0, r.y + 13.0),
             BANANA,
-            Align::Left,
+            false,
         );
-        let size = 5.0;
+        self.close_button();
+        let s = self.text.card();
         let mut lines: Vec<String> = Vec::new();
         for l in self.log.iter().rev().take(40) {
-            for w in self.text.wrap(l, size, r.w - 20.0).into_iter().rev() {
+            for w in self.text.wrap(l, s, r.w - 20.0).into_iter().rev() {
                 lines.push(w);
             }
         }
-        let max = ((r.h - 34.0) / line_height(size)) as usize;
+        let top = r.y + 26.0;
+        let max = ((r.y + r.h - 6.0 - top) / line_height(s)) as usize;
         for (i, l) in lines.iter().take(max).rev().enumerate() {
             self.text.put(
                 l,
-                vec2(r.x + 10.0, r.y + 34.0 + i as f32 * line_height(size)),
-                size,
+                vec2(
+                    r.x + 10.0,
+                    top + CAP * f32::from(s) + i as f32 * line_height(s),
+                ),
+                s,
                 ICE,
-                Align::Left,
-            );
-        }
-        if self.log.is_empty() {
-            self.text.put(
-                "Nothing yet. Press Go.",
-                vec2(r.x + 10.0, r.y + 40.0),
-                5.5,
-                LAVENDER,
                 Align::Left,
             );
         }
     }
 
+    /// The night's notable numbers, beyond the four lines.
+    fn summary_notes(&self) -> Vec<String> {
+        let t = &self.view.tally;
+        let mut notes = Vec::new();
+        for (n, what) in [
+            (t.rams, "Tram hits"),
+            (t.moths_burnt, "Moths burnt"),
+            (t.befriended, "Friends"),
+            (t.angered, "Grudges"),
+            (t.staggers, "Plans broken"),
+        ] {
+            if n > 0 {
+                notes.push(format!("{what} {n}"));
+            }
+        }
+        notes
+    }
+
+    /// The card and its two buttons, sized to the night's contents.
+    fn summary_layout(&self) -> (Rect, Rect, Rect) {
+        let marks = if self.view.ledger.marks.is_empty() {
+            0.0
+        } else {
+            18.0
+        };
+        let notes = self.summary_notes().len() as f32 * line_height(1);
+        let h = 40.0 + marks + 22.0 + notes + 8.0 + 20.0 + 10.0;
+        let r = Rect::new(
+            200.0 - SUMMARY_W / 2.0,
+            (130.0 - h / 2.0).max(30.0),
+            SUMMARY_W,
+            h,
+        );
+        let by = r.y + r.h - 28.0;
+        (
+            r,
+            Rect::new(r.x + 14.0, by, 92.0, 20.0),
+            Rect::new(r.x + r.w - 106.0, by, 92.0, 20.0),
+        )
+    }
+
     fn draw_summary(&self) {
-        let r = Rect::new(70.0, 46.0, 260.0, 180.0);
+        let (r, again, flip) = self.summary_layout();
         self.chrome.panel(r, BANANA, self.clock);
         let crew_up = self.view.crew().any(wnrpg_lantern::token::Token::active);
-        let title = if crew_up { "Dawn" } else { "Lights out" };
+        let title = if crew_up { "DAWN" } else { "LIGHTS OUT" };
         self.text.put(
             title,
-            vec2(r.x + r.w / 2.0, r.y + 24.0),
-            12.0,
+            vec2(r.x + r.w / 2.0, r.y + 30.0),
+            3,
             BANANA,
             Align::Centre,
         );
+        let mut y = r.y + 40.0;
+        // The marks, as their icons.
         let marks = &self.view.ledger.marks;
-        let sub = match marks.len() {
-            0 => "No marks tonight.".to_owned(),
-            1 => "One mark.".to_owned(),
-            n => format!("{n} marks."),
-        };
-        self.text.put(
-            &sub,
-            vec2(r.x + r.w / 2.0, r.y + 36.0),
-            6.0,
-            ICE,
-            Align::Centre,
-        );
-        for (i, m) in marks.iter().take(10).enumerate() {
-            let c = vec2(
-                r.x + r.w / 2.0 - (marks.len().min(10) as f32 - 1.0) * 8.0 + i as f32 * 16.0,
-                r.y + 50.0,
-            );
+        if !marks.is_empty() {
+            let n = marks.len().min(10) as f32;
+            for (i, m) in marks.iter().take(10).enumerate() {
+                let c = vec2(r.x + r.w / 2.0 - (n - 1.0) * 8.0 + i as f32 * 16.0, y + 8.0);
+                badge(
+                    &self.sprites,
+                    line_icon(m.line),
+                    c,
+                    line_colour(m.line),
+                    true,
+                );
+            }
+            y += 18.0;
+        }
+        // What the night came to: one icon and number per line.
+        let l = &self.view.ledger;
+        for (i, line) in Line::ALL.into_iter().enumerate() {
+            let x = r.x + 30.0 + i as f32 * 46.0;
             badge(
                 &self.sprites,
-                line_icon(m.line),
-                c,
-                line_colour(m.line),
-                true,
+                line_icon(line),
+                vec2(x, y + 9.0),
+                line_colour(line),
+                false,
             );
-        }
-        let t = &self.view.tally;
-        let l = &self.view.ledger;
-        let mut lines = vec![
-            format!(
-                "Lanterns burning at the end: {}",
-                l.progress[Line::Keeper.index()]
-            ),
-            format!(
-                "Crates hauled home: {}, given away: {}",
-                l.progress[Line::Hauler.index()],
-                l.progress[Line::Friend.index()]
-            ),
-            format!("Briar cleared: {}", l.progress[Line::Warden.index()]),
-        ];
-        if t.rams > 0 {
-            lines.push(format!("Hit by the tram: {}", t.rams));
-        }
-        if t.moths_burnt > 0 {
-            lines.push(format!("Moths that flew into fire: {}", t.moths_burnt));
-        }
-        if t.befriended > 0 || t.angered > 0 {
-            lines.push(format!(
-                "Scrappers befriended: {}, angered: {}",
-                t.befriended, t.angered
-            ));
-        }
-        if t.clashes > 0 {
-            lines.push(format!(
-                "Collisions in the night: {}, plans broken: {}",
-                t.clashes, t.staggers
-            ));
-        }
-        for (i, s) in lines.iter().enumerate() {
             self.text.put(
-                s,
-                vec2(r.x + 14.0, r.y + 72.0 + i as f32 * line_height(5.4)),
-                5.4,
+                &format!("{}", l.progress[line.index()]),
+                vec2(x + 8.0, y + 12.0),
+                1,
                 ICE,
                 Align::Left,
             );
         }
-        let tip = if self.view.settings.telegraphs {
-            "Try a night with telegraphs off: nobody shows their hand, minds change mid-round, and you can Watch."
-        } else {
-            "Telegraphs were off. Try them on to see what everyone means to do."
-        };
-        for (i, s) in self.text.wrap(tip, 4.8, r.w - 28.0).iter().enumerate() {
+        y += 22.0;
+        for s in self.summary_notes() {
             self.text.put(
-                s,
-                vec2(r.x + 14.0, r.y + 128.0 + i as f32 * line_height(4.8)),
-                4.8,
-                alpha(LAVENDER, 0.9),
-                Align::Left,
+                &s,
+                vec2(r.x + r.w / 2.0, y + CAP),
+                1,
+                alpha(LAVENDER, 0.95),
+                Align::Centre,
             );
+            y += line_height(1);
         }
         self.chrome.button(
-            AGAIN,
+            again,
             ORANGE,
             self.hover_button == Some(Button::Again),
             true,
@@ -891,29 +1107,29 @@ impl LanternLine {
             self.clock,
         );
         self.text.put(
-            "Another night",
-            vec2(AGAIN.x + AGAIN.w / 2.0, AGAIN.y + 14.5),
-            6.0,
+            "Again",
+            vec2(again.x + again.w / 2.0, mid(again, 1)),
+            1,
             BANANA,
             Align::Centre,
         );
         self.chrome.button(
-            AGAIN_FLIP,
+            flip,
             LAVENDER,
             self.hover_button == Some(Button::AgainFlipped),
             false,
             true,
             self.clock,
         );
-        let flip = if self.view.settings.telegraphs {
-            "...telegraphs off"
+        let label = if self.view.settings.telegraphs {
+            "Telegraphs off"
         } else {
-            "...telegraphs on"
+            "Telegraphs on"
         };
         self.text.put(
-            flip,
-            vec2(AGAIN_FLIP.x + AGAIN_FLIP.w / 2.0, AGAIN_FLIP.y + 14.5),
-            5.4,
+            label,
+            vec2(flip.x + flip.w / 2.0, mid(flip, 1)),
+            1,
             ICE,
             Align::Centre,
         );
@@ -937,7 +1153,7 @@ impl LanternLine {
     }
 
     /// The crew, in joining order.
-    pub(super) fn crew_ids(&self) -> Vec<wnrpg_lantern::token::TokenId> {
+    pub(super) fn crew_ids(&self) -> Vec<TokenId> {
         let mut crew: Vec<_> = self
             .view
             .crew()
@@ -946,6 +1162,10 @@ impl LanternLine {
         crew.sort_unstable();
         crew.into_iter().map(|(_, id)| id).collect()
     }
+}
+
+fn row_of(ids: &[TokenId], id: TokenId) -> usize {
+    ids.iter().position(|c| *c == id).unwrap_or(0)
 }
 
 /// A line's colour.
@@ -974,11 +1194,11 @@ pub const fn line_icon(line: Line) -> crate::kit::pixel::Rows {
 #[must_use]
 pub const fn kind_blurb(kind: Kind) -> &'static str {
     match kind {
-        Kind::Lamplighter => "Carries a flame: lights lanterns, burns briar.",
-        Kind::Hauler => "Strong: heaves two cells, clears briar by hand, carries at full speed.",
-        Kind::Surveyor => "Sees far, throws switches from afar, whistles moths away.",
+        Kind::Lamplighter => "Lights lanterns, burns briar.",
+        Kind::Hauler => "Heaves two cells, clears briar, carries at full speed.",
+        Kind::Surveyor => "Sees far, signals switches, whistles moths off.",
         Kind::Tram => "Keeps its schedule. Knocks aside anyone on the rails.",
-        Kind::Moth => "Wants light, any light. Eats lanterns dry. Flies into fire.",
-        Kind::Scrapper => "Wants salvage. Remembers kindness, and shoves.",
+        Kind::Moth => "Wants light. Eats lanterns. Flies into fire.",
+        Kind::Scrapper => "Wants crates. Remembers kindness, and shoves.",
     }
 }
