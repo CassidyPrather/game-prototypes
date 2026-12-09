@@ -72,7 +72,7 @@ pub async fn load(id: GameId) -> Box<dyn Game> {
 }
 
 /// Draw a prototype's mark, `width` frame units across and centred on
-/// `centre`, without loading it. The menu is a picture book, so every
+/// `centre`, a pixel position, without loading it. The menu is a picture book, so every
 /// prototype draws its own page.
 pub fn emblem(id: GameId, frame: &Frame, centre: MqVec2, width: f32, clock: f32) {
     match id {

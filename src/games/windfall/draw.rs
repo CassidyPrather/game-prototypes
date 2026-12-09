@@ -1194,7 +1194,12 @@ fn hud(pen: &Pen, game: &Game, level: &Level, clock: f32) {
 /// them blown by a vane into a basket.
 pub fn emblem(frame: &Frame, centre: Vec2, width: f32, clock: f32) {
     let pen = Pen { frame };
-    let u = width / 100.0;
+    // `centre` arrives in pixels, but the pen draws in frame units.
+    let centre = frame.frame_pos(centre);
+    // The card is nearly as tall as it is wide, unlike the other emblems'
+    // wide strips, so it is drawn at three quarters of `width` to fit the
+    // menu's screen top to bottom.
+    let u = width * 0.75 / 100.0;
     let to = |x: f32, y: f32| centre + vec2(x, y) * u;
     // Cream card and a strip of grass.
     pen.rounded(to(-50.0, -40.0), vec2(100.0, 80.0) * u, 6.0 * u, SKY_TOP);
