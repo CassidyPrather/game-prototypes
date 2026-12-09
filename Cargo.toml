@@ -37,7 +37,9 @@ harness = false
 # quad-snd's audio.js plugin in web/ (see CREDITS.md). It costs ~300 bytes of
 # wasm: on the web quad-snd is a few extern declarations and the browser does
 # the decoding, so the heavy native decoders never reach this target.
-macroquad = { version = "0.4", features = ["audio"] }
+macroquad.workspace = true
+# The tactics pilot, Lantern Line: its frontend is a library the menu wraps.
+wnrpg-client.workspace = true
 fastrand = "2"
 # Space Trucking's save slot and black box: localStorage on the web, a data
 # file natively; needs quad-storage's js plugin vendored into web/ before the
@@ -53,10 +55,27 @@ chrono = { version = "0.4", default-features = false, features = ["clock"] }
 [dev-dependencies]
 criterion = "0.7"
 
-[lints.rust]
+[lints]
+workspace = true
+
+# wnrpg, the tactics framework, and its pilot live in crates/ as members of
+# this workspace, so a change there rebuilds only those crates (and the menu
+# binary that links them), never the other prototypes' library. Every crate
+# shares one target directory and one Cargo.lock. See docs/WNRPG.md.
+[workspace]
+members = ["crates/wnrpg-core", "crates/wnrpg-lantern", "crates/wnrpg-client", "crates/wnrpg-sfx"]
+default-members = [".", "crates/wnrpg-core", "crates/wnrpg-lantern", "crates/wnrpg-client", "crates/wnrpg-sfx"]
+
+[workspace.dependencies]
+macroquad = { version = "0.4", features = ["audio"] }
+wnrpg-core = { path = "crates/wnrpg-core" }
+wnrpg-lantern = { path = "crates/wnrpg-lantern" }
+wnrpg-client = { path = "crates/wnrpg-client" }
+
+[workspace.lints.rust]
 unsafe_code = "forbid"
 
-[lints.clippy]
+[workspace.lints.clippy]
 # Turn everything up. I'm not a coward!
 all = { level = "warn", priority = -1 }
 pedantic = { level = "warn", priority = -1 }
@@ -73,3 +92,13 @@ cast_possible_truncation = "allow" # f32 -> i32 for pixel/window sizes is the po
 # Smaller, faster binaries at the cost of compile time
 lto = "thin"
 strip = "symbols"
+
+# wnrpg's crates ship in the one wasm bundle with every other prototype, so
+# they are built for size rather than speed: a turn-based game spends its
+# frames drawing, and the rules resolve a round in well under a frame.
+[profile.release.package.wnrpg-core]
+opt-level = "z"
+[profile.release.package.wnrpg-lantern]
+opt-level = "z"
+[profile.release.package.wnrpg-client]
+opt-level = "z"

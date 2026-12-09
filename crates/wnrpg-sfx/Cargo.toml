@@ -1,0 +1,26 @@
+[package]
+name = "wnrpg-sfx"
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.85"
+authors = ["Cassidy Prather <pratherea@gmail.com>"]
+description = "Bakes wnrpg's sound effects from CC0 samples and recipes, deterministically."
+readme = "../../docs/WNRPG.md"
+license = "AGPL-3.0-or-later"
+repository = "https://github.com/CassidyPrather/game-prototypes"
+keywords = ["game", "tactics", "hex", "wnrpg"]
+categories = ["games"]
+publish = false
+
+[[bin]]
+name = "wnrpg-sfx"
+path = "src/main.rs"
+
+[dependencies]
+# Readers for the source samples: Ogg Vorbis and PCM WAV. Pure Rust, so the
+# bake is the same on every machine that builds it.
+lewton = "0.10"
+hound = "3.5"
+
+[lints]
+workspace = true

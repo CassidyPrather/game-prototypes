@@ -12,7 +12,7 @@ Code is AGPL-3.0-or-later. This repo replaced Cassidy's old game-template:
 new small games move in here, and new big games start from a gutted copy
 (`docs/NEW_GAME.md`).
 
-There are seven prototypes. **Leitmotif**: a journey home whose rules are
+There are eight prototypes. **Leitmotif**: a journey home whose rules are
 set by its music — the current motif decides how the world behaves, each
 voice in the band drives a hazard, and holding the music holds everything it
 drives. **Sand Nomad**: a hand-made trading circuit of a dry ocean where
@@ -37,7 +37,11 @@ par. **Windfall**: place vanes so a tree's falling leaves land in the
 baskets of their colours — every garden easy to win, the marks for few
 pieces and little wind (the Opus Magnum lesson); flip vanes turn after each
 leaf; eleven gardens with proven pars; the first prototype with recorded
-CC0 samples instead of synthesis. None but Amoeba has any text, only icons and key caps (the menu
+CC0 samples instead of synthesis. **Lantern Line**: wnrpg's pilot (see below), a night shift on an
+overgrown tram line. Three crew, a tram, moths, scrappers and briar plan at
+once; everything resolves together tick by tick under rigid collision and
+stagger rules; the goal is whatever the player keeps doing, done better.
+None but Amoeba and Lantern Line has any text, only icons and key caps (the menu
 names its cards, and Space Trucking prints a version string in a corner);
 Amoeba is a roguelike, and its message log is the game.
 
@@ -345,6 +349,60 @@ Rules, marks, why it is like this and what is not known:
   Vorbis, decoded by the browser on the web; a sample that fails to decode
   is left silent rather than stopping the load. They cost ~200 KB of the
   wasm budget, which was raised for them.
+### wnrpg and Lantern Line
+
+The framework, its architecture and where it is going (networked tables, a
+GM seat, hot-loaded assets, content packs, auth): `docs/WNRPG.md`. The
+pilot's rules, telegraphs on and off, aspirations and knobs:
+`docs/LANTERN_LINE.md`. They live in `crates/` as **workspace members**, not
+under `src/`, so a change there rebuilds only those crates and the menu's
+link step. Use `-p` to stay fast: `cargo run -p wnrpg-client`,
+`cargo test -p wnrpg-lantern`.
+
+- `crates/wnrpg-core/`: std-only and pure.
+  - `hex` (axial coordinates), `grid` (`Grid` and `Hexagon`), `fov` (sight
+    over heights), `motion` (simultaneous moves and pushes), `plan` (tick
+    plans, budgets, `PhaseOrder`), `rng`.
+  - `host`: `Authority`, `Host`, `Link` and `LocalLink`. Fog of war is
+    enforced here: a seat only ever receives its own `View` and the events
+    it witnessed.
+- `crates/wnrpg-lantern/`: the pilot's rules. `map` (the board, drawn as
+  text), `token`, `action` (`offered` is the one source of what anyone may
+  do), `run` (the round and the night's turn), `brain` (NPC minds and
+  forecasts), `story` (aspirations), `event`. The balance check is
+  `tests.rs`'s purposeful bot.
+- `crates/wnrpg-client/`: `kit` is reusable (canvas, iso camera, pixel
+  helpers, wirenook chrome, crisp text, sound bank). `lantern` is the
+  frontend; its `draft.rs` is pure and tested. `src/bin/wnrpg.rs` runs the
+  pilot without the menu. `src/games/lantern_line.rs` is the shell's
+  adapter.
+- `crates/wnrpg-sfx/`: recipes layering CC0 samples
+  (`assets/wnrpg/sfx-src/`) into `assets/wnrpg/sfx/*.wav`.
+  `cargo run -p wnrpg-sfx` rebakes them, reproducibly.
+
+House rules it breaks, on purpose, as Amoeba and Space Trucking do:
+
+- **Words on screen, sparingly**, in monogram (a CC0 pixel face, drawn into
+  the canvas). Names live in hover cards and the Alt details view; notes
+  are a few words in a terse game voice ("Click to walk."); what a thing
+  *does* is a looping demo (`lantern/demo.rs`), not a sentence. Statuses
+  are icon chips (`lantern/status.rs`). Controls are icons with hover
+  labels. Keep strings ASCII: monogram has no curly quotes or dashes.
+- **Sounds from recordings, fetched at runtime** from `assets/wnrpg/sfx/`,
+  which `scripts/build-web.sh` copies beside the page.
+- **Its own `Viewport`** instead of `ui::Frame`. It letterboxes to the same
+  800×600 box.
+
+Its own rules:
+
+- The client holds only its seat's `View` and goes through the `Link`
+  even in single-player. Never reach into the `Run` from the frontend
+  except for GM eye.
+- What is drawn as a plan, a forecast or an action comes from the same
+  functions the rules use (`offered`, `brain::*_forecast`), so the
+  picture cannot disagree with the rule.
+- Every beat has a sound (`lantern/sfx.rs`) and a visible effect
+  (`lantern/stage.rs`).
 
 ## Commands
 
@@ -374,6 +432,10 @@ cargo run --release --example small_hours_lab                 # ...each night's 
 cargo test --lib windfall                                     # Windfall's rules and pars
 cargo test --release --lib windfall -- --ignored              # ...and its slow proofs
 cargo run --release --example windfall_lab                    # ...each garden's par and the plans
+cargo run -p wnrpg-client                                     # Lantern Line alone, from the repo root
+cargo test -p wnrpg-core -p wnrpg-lantern -p wnrpg-client     # wnrpg's framework, rules, client logic
+BOT_TRACE=1 cargo test -p wnrpg-lantern purposeful -- --nocapture  # ...and its balance bot's nights
+cargo run -p wnrpg-sfx                                        # rebake Lantern Line's sounds
 cargo audit                                                   # audit
 ./scripts/cloud-setup.sh                                      # provision a fresh machine (docs/CLOUD_SETUP.md)
 ```
@@ -441,8 +503,8 @@ Logic you want tested must live macroquad-free like `sim`, `song` and
 Every asset gets a `CREDITS.md` line at intake — source, author, license, URL.
 CC0 first.
 
-CI enforces a hard wasm size budget (`MAX_WASM_BYTES`, 2.25 MB since Amoeba
-moved in; every prototype ships in the one bundle); if a change blows it,
+CI enforces a hard wasm size budget (`MAX_WASM_BYTES`, 2.75 MB since
+Lantern Line moved in; every prototype ships in the one bundle); if a change blows it,
 shrink the change or retune the budget deliberately, with a comment saying
 why.
 

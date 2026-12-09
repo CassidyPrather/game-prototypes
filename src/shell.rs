@@ -30,11 +30,14 @@ pub enum GameId {
     SmallHours,
     /// A tree's leaves, blown home by a few vanes.
     Windfall,
+    /// A night shift of lamplighters on an overgrown tram line: wnrpg's
+    /// pilot, simultaneous turns on hexes.
+    LanternLine,
 }
 
 impl GameId {
     /// Every prototype, in the order the menu lists them.
-    pub const ALL: [Self; 7] = [
+    pub const ALL: [Self; 8] = [
         Self::Leitmotif,
         Self::SandNomad,
         Self::SpaceTrucking,
@@ -42,6 +45,7 @@ impl GameId {
         Self::Amoeba,
         Self::SmallHours,
         Self::Windfall,
+        Self::LanternLine,
     ];
 
     /// Display name, the one piece of text the menu shows.
@@ -55,6 +59,7 @@ impl GameId {
             Self::Amoeba => "Amoeba",
             Self::SmallHours => "Small Hours",
             Self::Windfall => "Windfall",
+            Self::LanternLine => "Lantern Line",
         }
     }
 
@@ -71,6 +76,7 @@ impl GameId {
             Self::Amoeba => "amoeba",
             Self::SmallHours => "small-hours",
             Self::Windfall => "windfall",
+            Self::LanternLine => "lantern-line",
         }
     }
 

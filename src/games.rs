@@ -6,6 +6,7 @@
 
 pub mod amoeba;
 pub mod kitchen_garden;
+pub mod lantern_line;
 pub mod leitmotif;
 pub mod sand_nomad;
 pub mod small_hours;
@@ -66,6 +67,7 @@ pub async fn load(id: GameId) -> Box<dyn Game> {
         GameId::Amoeba => Box::new(amoeba::Game::load().await),
         GameId::SmallHours => Box::new(small_hours::Game::load().await),
         GameId::Windfall => Box::new(windfall::Game::load().await),
+        GameId::LanternLine => Box::new(lantern_line::Game::load().await),
     }
 }
 
@@ -81,5 +83,6 @@ pub fn emblem(id: GameId, frame: &Frame, centre: MqVec2, width: f32, clock: f32)
         GameId::Amoeba => amoeba::emblem(frame, centre, width, clock),
         GameId::SmallHours => small_hours::emblem(frame, centre, width, clock),
         GameId::Windfall => windfall::emblem(frame, centre, width, clock),
+        GameId::LanternLine => lantern_line::emblem(frame, centre, width, clock),
     }
 }

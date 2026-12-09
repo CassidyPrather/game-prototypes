@@ -82,6 +82,13 @@ prototype's own business; Leitmotif does it with `R`.
   the marks are for winning with few pieces and little wind. A cut-paper
   autumn garden, eleven gardens, and the collection's first recorded
   (CC0) sounds.
+- **[Lantern Line](docs/LANTERN_LINE.md)**: a night shift of lamplighters
+  on an overgrown tram line. You plan with three crew while a tram, moths,
+  scrappers and the briar each pursue their own ends, then every plan plays
+  out at once, tick by tick. The night has no objective. It watches what
+  you keep doing and asks for more of it. This is the pilot of
+  **[wnrpg](docs/WNRPG.md)**, a framework for simultaneous-turn hex tactics
+  that is meant to grow into a networked TTRPG table.
 
 ## Taste
 
@@ -124,6 +131,7 @@ tagged so it also appears at
 | Amoeba Roguelike Remastered | `amoeba` | [AmoebaRL](https://wirenook.net/blog/reflections/amoeba/) |
 | Small Hours | `small-hours` | [Small Hours](https://wirenook.net/blog/reflections/small-hours/) |
 | Windfall | `windfall` | not yet written |
+| Lantern Line | `lantern-line` | not yet written |
 
 The slug is also the game's `GameId::slug` in `src/shell.rs`, which is what
 `?game=` reads. When a new one is published, link it here and at the top of
@@ -147,6 +155,15 @@ the game's doc.
     exhaustive solver that proves each night's par, and its sounds.
   - `src/windfall/` — Windfall's rules, its eleven gardens, the solver
     that proves each garden's par, and which sample answers which cue.
+- `crates/`: wnrpg, the tactics framework, and its pilot. These are
+  workspace members, so working on them never rebuilds the rest (see
+  [docs/WNRPG.md](docs/WNRPG.md)).
+  - `crates/wnrpg-core/`: hexes, sight, simultaneous resolution, and the
+    host/seat seam.
+  - `crates/wnrpg-lantern/`: Lantern Line's rules.
+  - `crates/wnrpg-client/`: the macroquad client kit and Lantern Line's
+    frontend, with a standalone `wnrpg` binary.
+  - `crates/wnrpg-sfx/`: bakes the pilot's sounds from CC0 recordings.
 - `src/main.rs` — the shell's loop: the menu, or whichever prototype is
   running.
   - `src/ui.rs` — the letterboxed 800x600 frame and the drawing primitives
@@ -214,6 +231,9 @@ Benchmark: `cargo bench --bench sim_bench -- --quick` (and
 `--bench space_trucking_bench`, `--bench amoeba_bench`)
 
 Amoeba's whole-playthrough bots: `cargo test --release --lib amoeba -- --ignored`
+
+Lantern Line on its own, the fast loop (run from the repository root):
+`cargo run -p wnrpg-client`. Rebake its sounds: `cargo run -p wnrpg-sfx`.
 
 Small Hours' workbench, each night's par and a way to keep it:
 `cargo run --release --example small_hours_lab`

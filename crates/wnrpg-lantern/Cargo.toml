@@ -1,0 +1,19 @@
+[package]
+name = "wnrpg-lantern"
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.85"
+authors = ["Cassidy Prather <pratherea@gmail.com>"]
+description = "Lantern Line, wnrpg's pilot: a night shift of lamplighters on an overgrown tram line. Pure rules."
+readme = "../../docs/WNRPG.md"
+license = "AGPL-3.0-or-later"
+repository = "https://github.com/CassidyPrather/game-prototypes"
+keywords = ["game", "tactics", "hex", "wnrpg"]
+categories = ["games"]
+publish = false
+
+[dependencies]
+wnrpg-core.workspace = true
+
+[lints]
+workspace = true
