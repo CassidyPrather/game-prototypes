@@ -61,8 +61,8 @@ impl Buffer {
     pub fn fade(&mut self, fade_in: f32, fade_out: f32) {
         let n = self.samples.len();
         let (a, b) = (secs(fade_in).min(n), secs(fade_out).min(n));
-        for i in 0..a {
-            self.samples[i] *= i as f32 / a as f32;
+        for (i, s) in self.samples[..a].iter_mut().enumerate() {
+            *s *= i as f32 / a as f32;
         }
         for i in 0..b {
             self.samples[n - 1 - i] *= i as f32 / b as f32;
