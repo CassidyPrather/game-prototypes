@@ -144,9 +144,11 @@ pub struct LanternLine {
 }
 
 impl LanternLine {
-    /// Load the sounds and start a night.
-    pub async fn load() -> Self {
-        let bank = Bank::load(sfx::NAMES).await;
+    /// Start a night. The sounds arrive in the background once it is under
+    /// way.
+    #[must_use]
+    pub fn load() -> Self {
+        let bank = Bank::load(sfx::NAMES);
         let prefs = Prefs::default();
         let (link, view) = Self::new_night(prefs.telegraphs, 0);
         let mut game = Self {

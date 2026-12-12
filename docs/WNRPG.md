@@ -123,7 +123,8 @@ Everything in `crates/wnrpg-client/src/kit/` is game-agnostic:
   doubles the wrapped text on cards. monogram has no typographic
   punctuation, so strings stay ASCII.
 - **`audio`**: a bank of WAVs fetched at runtime, which stays silent until
-  the first press (the browser autoplay rule).
+  the first press (the browser autoplay rule). They are all fetched at once
+  and in the background, so the game starts without waiting for them.
 
 ### Sound
 

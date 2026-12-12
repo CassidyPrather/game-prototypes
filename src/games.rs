@@ -22,7 +22,7 @@ pub async fn load(id: GameId) -> Box<dyn Game> {
         GameId::Amoeba => Box::new(amoeba::Game::load().await),
         GameId::SmallHours => Box::new(small_hours::Game::load().await),
         GameId::Windfall => Box::new(windfall::Game::load().await),
-        GameId::LanternLine => Box::new(lantern_line::Game::load().await),
+        GameId::LanternLine => Box::new(lantern_line::Game::load()),
     }
 }
 

@@ -13,9 +13,11 @@ pub struct Game {
 }
 
 impl Game {
-    pub async fn load() -> Self {
+    /// Not async, unlike the other prototypes': nothing here waits.
+    #[must_use]
+    pub fn load() -> Self {
         Self {
-            inner: wnrpg_client::LanternLine::load().await,
+            inner: wnrpg_client::LanternLine::load(),
         }
     }
 }

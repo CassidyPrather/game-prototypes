@@ -16,5 +16,5 @@ fn conf() -> Conf {
 
 #[macroquad::main(conf)]
 async fn main() {
-    game_shell::play(lantern_line::Game::load().await).await;
+    game_shell::play(lantern_line::Game::load()).await;
 }
