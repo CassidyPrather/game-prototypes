@@ -1,57 +1,12 @@
-//! The prototypes the shell can launch, and the little they have in common.
+//! The prototypes the menu can launch.
 //!
-//! Each prototype is a module here with a `Game` and an `emblem`. The
+//! Each is a crate under `games/` with a `Game` and an `emblem`. The
 //! library's [`GameId`] is the list; these two matches are where a new one
 //! gets wired in.
 
-pub mod amoeba;
-pub mod kitchen_garden;
-pub mod lantern_line;
-pub mod leitmotif;
-pub mod sand_nomad;
-pub mod small_hours;
-pub mod space_trucking;
-pub mod windfall;
-
-use game_prototypes::shell::{GameId, back};
-
-use crate::ui::{Frame, MqVec2};
-
-/// What the shell needs of a prototype.
-///
-/// Deliberately thin: a prototype gathers its own input and owns its own
-/// camera, palette and sound. The shell only decides *when* it runs and
-/// hands it the frame to paint in.
-pub trait Game {
-    /// One frame of play, `dt` seconds long.
-    fn update(&mut self, dt: f32);
-
-    /// Paint inside the shell's letterboxed frame.
-    fn draw(&self, frame: &Frame);
-
-    /// The player has left for the menu. The prototype stays in memory and
-    /// will be updated again if they come back, but until then nothing
-    /// calls it: this is the moment to stop anything that would otherwise
-    /// go on sounding. Most have nothing to do.
-    fn leave(&mut self) {}
-
-    /// Whether Escape belongs to the prototype this frame rather than to the
-    /// shell. Asked before every update; while it says yes, Escape is passed
-    /// through to the prototype's own input and does not leave for the menu.
-    /// For a prototype that uses Escape to close something of its own, and
-    /// only while that something is open.
-    fn wants_escape(&self) -> bool {
-        false
-    }
-
-    /// Where the shell's back button sits when the window is too close to
-    /// 4:3 to leave it a letterbox bar: the frame position of its centre,
-    /// for a button up to [`back::ON_FRAME_SIDE`] across. The top-left
-    /// corner, unless the prototype keeps something of its own there.
-    fn back_spot(&self) -> MqVec2 {
-        MqVec2::from(back::DEFAULT_SPOT)
-    }
-}
+use game_prototypes::shell::GameId;
+use game_shell::Game;
+use game_shell::ui::{Frame, MqVec2};
 
 /// Start a prototype.
 ///

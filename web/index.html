@@ -234,24 +234,36 @@
     </script>
     <script>
         "use strict";
-        // ?game=<slug> opens straight into one prototype (the slugs are
-        // GameId::slug in src/shell.rs); wirenook.net's reflections embed
-        // the games this way. The wasm reads the answer through quad-storage
-        // when it starts, the same pattern as the mirrors below. Removed on
-        // a plain load, so an old deep link never leaks into the next visit.
-        (() => {
-            const KEY = "game-prototypes/open";
-            try {
-                const slug = new URLSearchParams(window.location.search).get("game");
-                if (slug) {
-                    localStorage.setItem(KEY, slug);
-                } else {
-                    localStorage.removeItem(KEY);
-                }
-            } catch (e) {
-                // Storage refused: the menu opens as usual.
+        // ?game=<slug> is one prototype on its own, and the only thing
+        // downloaded for it is that prototype's wasm: this is how
+        // wirenook.net links to and embeds them. The browser's back button
+        // is the way out. Anything else is the menu, which is one wasm
+        // holding all of them. The slugs are GameId::slug in src/shell.rs,
+        // where a test checks that this table has every one.
+        const GAMES = {
+            "leitmotif": "Leitmotif",
+            "sand-nomad": "Sand Nomad",
+            "space-trucking": "Space Trucking",
+            "kitchen-garden": "Kitchen Garden",
+            "amoeba": "Amoeba Roguelike Remastered",
+            "small-hours": "Small Hours",
+            "windfall": "Windfall",
+            "lantern-line": "Lantern Line",
+        };
+        const asked = new URLSearchParams(window.location.search).get("game");
+        const game = Object.hasOwn(GAMES, asked) ? asked : null;
+        if (game) document.title = GAMES[game];
+    </script>
+    <script>
+        "use strict";
+        // Alt and an arrow is the browser's back and forward, but gl.js
+        // claims every arrow key to stop the page scrolling. Keep these from
+        // reaching it, since back is how a player leaves.
+        window.addEventListener("keydown", (e) => {
+            if (e.altKey && (e.code === "ArrowLeft" || e.code === "ArrowRight")) {
+                e.stopPropagation();
             }
-        })();
+        }, true);
     </script>
     <script>
         "use strict";
@@ -319,7 +331,10 @@
         } else if (!document.createElement("canvas").getContext("webgl")) {
             fail("This browser lacks WebGL support.");
         } else {
-            load("game-prototypes.wasm"); // keep in sync with the [[bin]] name in Cargo.toml
+            // The binaries' names, which are the crates'. scripts/build-web.sh
+            // stamps the version.
+            const STAMP = "dev";
+            load(`${game ?? "game-prototypes"}.wasm?v=${STAMP}`);
             // Translucent draws write alpha into the framebuffer and let the
             // page show through — including this status line. Remove it once
             // the wasm is actually running (gl.js sets wasm_exports at

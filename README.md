@@ -3,8 +3,9 @@
 Cassidy's small game prototypes, behind one menu. Rust +
 [macroquad](https://macroquad.rs/), compiled to wasm and deployed as a
 static page, playable from <https://wirenook.net/games/>, which links straight
-into each game. The menu itself is at `wirenook.net/game-prototypes/`, and
-nothing on the site links to it. Native desktop builds work too.
+into each game. Each link downloads only the game it opens. The menu of all of
+them is at `wirenook.net/game-prototypes/`, and nothing on the site links to
+it. Native desktop builds work too.
 
 This is also where Cassidy's new games start: a small one moves in here as
 another prototype, and a big one starts as its own repository from a copy of
@@ -17,7 +18,7 @@ turns input into a frame struct and state into shapes and sound.
 
 ## The menu
 
-The binary opens on a menu of prototypes, dressed in
+`cargo run`, or the page without a `?game=`, opens on a menu of prototypes, dressed in
 [wirenook's style](https://wirenook.net/style/): a sky gradient, a wave field
 of sparkles, tick rulers that follow the pointer, and one striped window per
 prototype in a carousel. Each window is mostly the toy's own emblem, drawn
@@ -47,14 +48,21 @@ letterbox bar beside the frame when the window leaves room for one, which a
 phone nearly always does, and otherwise on a corner the prototype keeps
 clear.
 
-Open the page with `?game=<slug>` (the slugs are in the table under
-[Reflections](#reflections)), or run the binary with `--game <slug>`, and it
-starts straight into that prototype, with the menu a back press away.
-wirenook.net embeds each game in its reflection this way.
-
 Leaving a prototype does not unload it, so coming back is a pause rather
 than another wait on its sound bank. Starting a fresh run is the
 prototype's own business; Leitmotif does it with `R`.
+
+## One at a time
+
+Each prototype is also a program of its own, and that is how wirenook.net
+links to and embeds them. Open the page with `?game=<slug>` (the slugs are in
+the table under [Reflections](#reflections)) and it downloads that
+prototype's wasm and nothing else. There is no menu behind it, so there is no
+back arrow and Escape does not leave: the browser's back button does.
+
+`cargo run -p <slug>` is the same thing natively. It builds that prototype
+and the little it shares with the others, which is the quick way to work on
+one.
 
 ## The prototypes
 
@@ -140,64 +148,45 @@ tagged so it also appears at
 | Windfall | `windfall` | not yet written |
 | Lantern Line | `lantern-line` | not yet written |
 
-The slug is also the game's `GameId::slug` in `src/shell.rs`, which is what
-`?game=` reads. When a new one is published, link it here and at the top of
+The slug is also the game's crate, `games/<slug>/`, and its `GameId::slug` in
+`src/shell.rs`. When a new one is published, link it here and at the top of
 the game's doc.
 
 ## How it is built
 
-- `src/lib.rs` — the library: everything pure and testable.
-  - `src/shell.rs` — the menu's own state, which prototype it points at.
-    - `src/shell/sfx.rs` — the menu's sounds, synthesised and tested.
-  - `src/leitmotif/` — one prototype's simulation, score, synthesis and mix.
-  - `src/sand_nomad/` — another's rules, world, pixel art and sound.
-  - `src/space_trucking/` — another's sim, lockstep netcode, flight
-    recorder, opt-in telemetry and synthesis.
-  - `src/cooking/` — the reusable cooking module: foods, processes,
-    recipes, stations, bills. Std only; copy it out whole.
-  - `src/kitchen_garden/` — the cooking demo's day, prices and sounds.
-  - `src/amoeba/` — Amoeba's whole game, turn-based, resolved down to a
-    glyph per cell, and its synthesis.
-  - `src/small_hours/` — Small Hours' rules, its eight nights, the
-    exhaustive solver that proves each night's par, and its sounds.
-  - `src/windfall/` — Windfall's rules, its eleven gardens, the solver
-    that proves each garden's par, and which sample answers which cue.
-- `crates/`: wnrpg, the tactics framework, and its pilot. These are
-  workspace members, so working on them never rebuilds the rest (see
-  [docs/WNRPG.md](docs/WNRPG.md)).
-  - `crates/wnrpg-core/`: hexes, sight, simultaneous resolution, and the
-    host/seat seam.
-  - `crates/wnrpg-lantern/`: Lantern Line's rules.
-  - `crates/wnrpg-client/`: the macroquad client kit and Lantern Line's
-    frontend, with a standalone `wnrpg` binary.
-  - `crates/wnrpg-sfx/`: bakes the pilot's sounds from CC0 recordings.
-- `src/main.rs` — the shell's loop: the menu, or whichever prototype is
-  running.
-  - `src/ui.rs` — the letterboxed 800x600 frame and the drawing primitives
-    the menu and every prototype share.
-  - `src/menu.rs` — the menu screen: input, motion and drawing.
-  - `src/sounds.rs` — bakes the menu's sounds and plays them.
-  - `src/games.rs` — the `Game` trait, and the two matches that wire a
-    prototype in: how to load it, and how to draw its emblem.
-  - `src/games/leitmotif.rs` — that prototype's macroquad frontend.
-  - `src/games/sand_nomad.rs` — and Sand Nomad's, which paints pixel art
-    into a low-resolution canvas and lays it over the frame.
-  - `src/games/space_trucking.rs` — and Space Trucking's, which also keeps
-    the save slot and the flight recorder.
-  - `src/games/kitchen_garden.rs` — and Kitchen Garden's, drawn in soft
-    vector shapes rather than pixels.
-  - `src/games/amoeba.rs` — and Amoeba's, which draws CP437 glyphs across
-    the whole window rather than the shared frame, and brings an on-screen
-    pad for phones.
-  - `src/games/small_hours.rs` — and Small Hours', which paints the ground
-    by whose light is nearest.
-  - `src/games/windfall.rs` — and Windfall's, a cut-paper diorama that
-    draws every leaf's future as a trail while you build, and plays CC0
-    recordings embedded from `assets/windfall/`.
+A cargo workspace, one crate per prototype, so that working on one never
+rebuilds another.
 
-Adding a prototype is a `GameId` variant, a module under each half, and an
-arm in `games::load` and `games::emblem`. The library tests check the menu
-can reach every entry. The whole checklist, and how to start a big game
+- `games/<slug>/`: a prototype.
+  - `src/lib.rs` and the modules it declares are its simulation: pure,
+    deterministic, tested, and free of macroquad.
+  - `src/frontend.rs` and `src/frontend/` are its macroquad half.
+  - `src/main.rs` is the few lines that run it on its own.
+  - Its benches, examples and integration tests sit beside `src/`.
+  - `games/kitchen-garden/src/cooking/` is the reusable cooking module: foods,
+    processes, recipes, stations, bills. Std only; copy it out whole.
+- `crates/`: what they share.
+  - `crates/game-shell/`: the `Game` trait a prototype implements, the loop
+    that runs one alone, and the letterboxed 800x600 frame and drawing
+    primitives they all use.
+  - `crates/pcm/`: synthesised samples to WAV bytes, and the offline mixer
+    that checks them for clipping.
+  - `crates/git-version/`: the version string.
+  - `crates/wnrpg-*`: wnrpg, the tactics framework, with Lantern Line's rules,
+    frontend and sounds (see [docs/WNRPG.md](docs/WNRPG.md)).
+- `src/`: the menu, which links every prototype into one binary.
+  - `src/shell.rs`: its state, which prototype it points at, and
+    `src/shell/sfx.rs`, its sounds. Both pure and tested.
+  - `src/main.rs`: its loop, showing the menu or whichever prototype is
+    running.
+  - `src/menu.rs`, `src/back.rs` and `src/sounds.rs`: drawing it, the back
+    button, and playing its sounds.
+  - `src/games.rs`: the two matches that wire a prototype in, how to load it
+    and how to draw its emblem.
+- `web/index.html`: the page. It picks which wasm to load.
+
+Adding a prototype is a crate in `games/`, a `GameId` variant, and an arm in
+each match in `src/games.rs`. The whole checklist, and how to start a big game
 somewhere else instead, is in [docs/NEW_GAME.md](docs/NEW_GAME.md).
 
 ## Development
@@ -209,7 +198,10 @@ Fedora) — without them the link step fails with `unable to find library
 
 Build: `cargo build`
 
-Run (native): `cargo run`
+Run one prototype (native): `cargo run -p <slug>`, such as
+`cargo run -p windfall`
+
+Run the menu, with all of them: `cargo run`
 
 Lint: `cargo clippy --all-targets --all-features -- -D warnings`
 
@@ -219,39 +211,43 @@ Format: `cargo fmt`
 
 Test: `cargo test`
 
-Audio headroom report: `cargo test --lib mix:: -- --nocapture` (and
-`sfx::` for the menu's, Sand Nomad's and Kitchen Garden's sounds)
+Audio headroom report: `cargo test mix:: -- --nocapture` (and `sfx::` for the
+menu's, Sand Nomad's, Kitchen Garden's and Small Hours' sounds)
 
-Space Trucking's native-only command-line modes: `cargo run -- --dev`
-unlocks its fast-forward, and `cargo run -- --replay <file>` plays a
-flight-recorder tape back (see [its doc](docs/SPACE_TRUCKING.md)).
+Space Trucking's native-only command-line modes:
+`cargo run -p space-trucking -- --dev` unlocks its fast-forward, and
+`cargo run -p space-trucking -- --replay <file>` plays a flight-recorder tape
+back (see [its doc](docs/SPACE_TRUCKING.md)).
 
-Web build: `./scripts/build-web.sh` (needs
+Web build: `./scripts/build-web.sh`, or `./scripts/build-web.sh windfall` for
+only the prototypes named (needs
 `rustup target add wasm32-unknown-unknown`; uses `wasm-opt` from
 [binaryen](https://github.com/WebAssembly/binaryen) if installed)
 
-Serve the result: `python3 -m http.server --directory dist/web 8080`
+Serve the result: `python3 -m http.server --directory dist/web 8080`, then open
+`/?game=<slug>`
 
 ### Advanced
 
-Benchmark: `cargo bench --bench sim_bench -- --quick` (and
-`--bench space_trucking_bench`, `--bench amoeba_bench`)
+Benchmark: `cargo bench -p leitmotif --bench sim_bench -- --quick` (and
+`-p space-trucking --bench space_trucking_bench`,
+`-p amoeba --bench amoeba_bench`)
 
-Amoeba's whole-playthrough bots: `cargo test --release --lib amoeba -- --ignored`
+Amoeba's whole-playthrough bots: `cargo test --release -p amoeba -- --ignored`
 
-Lantern Line on its own, the fast loop (run from the repository root):
-`cargo run -p wnrpg-client`. Rebake its sounds: `cargo run -p wnrpg-sfx`.
+Rebake Lantern Line's sounds: `cargo run -p wnrpg-sfx`. (Run the game itself
+from the repository root, so it finds them.)
 
 Small Hours' workbench, each night's par and a way to keep it:
-`cargo run --release --example small_hours_lab`
+`cargo run --release -p small-hours --example small_hours_lab`
 
 Windfall's garden lab, each garden's par and the plans that reach it, and
 its slow proofs:
-`cargo run --release --example windfall_lab`,
-`cargo test --release --lib windfall -- --ignored`
+`cargo run --release -p windfall --example windfall_lab`,
+`cargo test --release -p windfall -- --ignored`
 
 Space Trucking's performance budgets:
-`cargo test --release --test space_trucking_perf -- --ignored`
+`cargo test --release -p space-trucking --test space_trucking_perf -- --ignored`
 
 Security audit: `cargo audit` (requires `cargo install cargo-audit`)
 

@@ -5,7 +5,8 @@ Looking back on it: [the reflection](https://wirenook.net/blog/reflections/sand-
 A trading circuit of a dry ocean, where everything you grow attached to
 weighs on you.
 
-Pick it from the [main menu](../README.md); `Escape` goes back there.
+Play it at <https://wirenook.net/game-prototypes/?game=sand-nomad>, or run it with
+`cargo run -p sand-nomad`.
 
 ## The basin
 
@@ -133,7 +134,7 @@ deck; anything heavier will not be left behind.
 | The drowned senate | Pain | Hermit | |
 | The Well of Teeth | Love | — | Well |
 
-Everything is placed by hand in `src/sand_nomad/world.rs`: the map's
+Everything is placed by hand in `games/sand-nomad/src/world.rs`: the map's
 terrain rows, where each place stands, and every thing on every rug with its
 motive and its hidden weight.
 
@@ -174,40 +175,39 @@ raises a stone for each mark earned.
 | Hold `Space`, or the mouse over the map, while sailing | Sail faster |
 | `M` | Mute |
 | `R` | Start over, once home |
-| `Escape` | Back to the menu |
 
 ## How it is built
 
-The pure half lives under `src/sand_nomad/` and the macroquad half under
-`src/games/sand_nomad/`, the same split as Leitmotif.
+The pure half lives under `games/sand-nomad/src/` and the macroquad half under
+`games/sand-nomad/src/frontend/`, the same split as Leitmotif.
 
-- `src/sand_nomad/motive.rs` — the six motives and their opposites.
-- `src/sand_nomad/item.rs` — kinds, materials, weight, fondness, waking.
-- `src/sand_nomad/grid.rs` — packing a grid; the daily growth rule; waking
+- `games/sand-nomad/src/motive.rs` — the six motives and their opposites.
+- `games/sand-nomad/src/item.rs` — kinds, materials, weight, fondness, waking.
+- `games/sand-nomad/src/grid.rs` — packing a grid; the daily growth rule; waking
   things wandering.
-- `src/sand_nomad/barter.rs` — cultures, their tastes, the scale, faces.
-- `src/sand_nomad/world.rs` — the hand-made basin.
-- `src/sand_nomad/history.rs` — the calendar of events, as pure functions of
+- `games/sand-nomad/src/barter.rs` — cultures, their tastes, the scale, faces.
+- `games/sand-nomad/src/world.rs` — the hand-made basin.
+- `games/sand-nomad/src/history.rs` — the calendar of events, as pure functions of
   the day.
-- `src/sand_nomad/journey.rs` — the rules as a deterministic state machine:
+- `games/sand-nomad/src/journey.rs` — the rules as a deterministic state machine:
   commands in, `Cue`s out, time passing only when you sail, appraise, burn
   or rebuild. Its tests include a bot that walks the circuit, and checks
   that a good route beats a careless one and that the marks are earned.
-- `src/sand_nomad/art.rs` — every sprite as rows of palette characters, on
+- `games/sand-nomad/src/art.rs` — every sprite as rows of palette characters, on
   a 16-pixel grid (items a cell each, people and places 32). Pure data, so a
   test checks every sprite is rectangular and in the palette.
-- `src/sand_nomad/sfx.rs` — the sound design, synthesised: materials
+- `games/sand-nomad/src/sfx.rs` — the sound design, synthesised: materials
   knocking and clinking as you handle them, the brass pan, the beam's creak,
   a note per motive for faces, runes and waystones (one D major
   pentatonic), sand, water, fire, hammers, distant guns and fireworks, and a
   looping wind. No music. Tests check every sound decodes, starts and ends
   silent, and that a busy moment cannot clip.
-- `src/games/sand_nomad.rs` — the pointer: pressing, carrying, dropping,
+- `games/sand-nomad/src/frontend.rs` — the pointer: pressing, carrying, dropping,
   clicking, and turning cues into sound and motion.
-- `src/games/sand_nomad/paint.rs` — a 400x300 render target the pixel art
+- `games/sand-nomad/src/frontend/paint.rs` — a 400x300 render target the pixel art
   is drawn into at one pixel per pixel, then laid over the shell's frame.
-- `src/games/sand_nomad/draw.rs` — the map, camp, deck and overlays.
-- `src/games/sand_nomad/audio.rs` — the sound bank and the wind.
+- `games/sand-nomad/src/frontend/draw.rs` — the map, camp, deck and overlays.
+- `games/sand-nomad/src/frontend/audio.rs` — the sound bank and the wind.
 
 ### Knobs
 
@@ -215,7 +215,7 @@ The constants that set how it plays: `DAY_PX`, `SAIL_SPEED`,
 `APPRAISE_WATCHES`, `BURN_WATCHES`, `RENEW_WATCHES`, `THIRST_BURDEN` and
 `PAR` in `journey.rs`; `ANIMA_WEIGHT`, `FONDNESS_PER_WEIGHT`, `JAR_SIPS` and
 `ANIMA_BURDEN` in `item.rs`; each culture's `Taste` in `barter.rs`; and every
-rug in `world.rs`. `cargo test --lib sand_nomad::journey -- --nocapture`
+rug in `world.rs`. `cargo test -p sand-nomad journey -- --nocapture`
 prints the bot's days, burden and deals; `BOT_TRACE=1` prints its hold at
 every stop.
 

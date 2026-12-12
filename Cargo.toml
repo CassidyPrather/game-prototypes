@@ -1,16 +1,17 @@
 [package]
 name = "game-prototypes"
-version = "0.1.0"
-edition = "2024"
-rust-version = "1.85"
-authors = ["Cassidy Prather <pratherea@gmail.com>"]
 description = "Cassidy's small game prototypes, behind one menu"
 readme = "README.md"
-license = "AGPL-3.0-or-later"
-repository = "https://github.com/CassidyPrather/game-prototypes"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+authors.workspace = true
+license.workspace = true
+repository.workspace = true
+publish.workspace = true
 keywords = ["game", "gamedev", "macroquad", "wasm", "prototype"]
 categories = ["games", "wasm"]
-publish = false
+default-run = "game-prototypes"
 
 [lib]
 name = "game_prototypes"
@@ -20,54 +21,59 @@ path = "src/lib.rs"
 name = "game-prototypes"
 path = "src/main.rs"
 
-[[bench]]
-name = "sim_bench"
-harness = false
-
-[[bench]]
-name = "space_trucking_bench"
-harness = false
-
-[[bench]]
-name = "amoeba_bench"
-harness = false
-
+# Every prototype, each a crate under games/ that also builds and runs on its
+# own. The menu is the one thing that links them all.
 [dependencies]
+macroquad.workspace = true
+game-shell.workspace = true
+git-version.workspace = true
+pcm.workspace = true
+fastrand.workspace = true
+amoeba = { path = "games/amoeba" }
+kitchen-garden = { path = "games/kitchen-garden" }
+lantern-line = { path = "games/lantern-line" }
+leitmotif = { path = "games/leitmotif" }
+sand-nomad = { path = "games/sand-nomad" }
+small-hours = { path = "games/small-hours" }
+space-trucking = { path = "games/space-trucking" }
+windfall = { path = "games/windfall" }
+
+[lints]
+workspace = true
+
+# One crate per prototype in games/, so that a change to one rebuilds only
+# that one (`cargo run -p windfall`), and so the web can serve each as its own
+# wasm. crates/ is what they share, and wnrpg, the tactics framework Lantern
+# Line is the pilot of (docs/WNRPG.md). Every crate shares one target
+# directory and one Cargo.lock.
+[workspace]
+members = ["crates/*", "games/*"]
+default-members = [".", "crates/*", "games/*"]
+
+[workspace.package]
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.85"
+authors = ["Cassidy Prather <pratherea@gmail.com>"]
+license = "AGPL-3.0-or-later"
+repository = "https://github.com/CassidyPrather/game-prototypes"
+publish = false
+
+[workspace.dependencies]
 # `audio` is off in macroquad's default features; the web build also needs
 # quad-snd's audio.js plugin in web/ (see CREDITS.md). It costs ~300 bytes of
 # wasm: on the web quad-snd is a few extern declarations and the browser does
 # the decoding, so the heavy native decoders never reach this target.
-macroquad.workspace = true
-# The tactics pilot, Lantern Line: its frontend is a library the menu wraps.
-wnrpg-client.workspace = true
+macroquad = { version = "0.4", features = ["audio"] }
 fastrand = "2"
 # Space Trucking's save slot and black box: localStorage on the web, a data
 # file natively; needs quad-storage's js plugin vendored into web/ before the
 # browser side actually persists (see CREDITS.md).
 quad-storage = "0.1"
-
-# Space Trucking's native builds read the OS clock and timezone directly for
-# its deep-night window; on the web the shell mirrors the browser's answer
-# instead, so the wasm target never pulls this in.
-[target.'cfg(not(target_arch = "wasm32"))'.dependencies]
-chrono = { version = "0.4", default-features = false, features = ["clock"] }
-
-[dev-dependencies]
 criterion = "0.7"
-
-[lints]
-workspace = true
-
-# wnrpg, the tactics framework, and its pilot live in crates/ as members of
-# this workspace, so a change there rebuilds only those crates (and the menu
-# binary that links them), never the other prototypes' library. Every crate
-# shares one target directory and one Cargo.lock. See docs/WNRPG.md.
-[workspace]
-members = ["crates/wnrpg-core", "crates/wnrpg-lantern", "crates/wnrpg-client", "crates/wnrpg-sfx"]
-default-members = [".", "crates/wnrpg-core", "crates/wnrpg-lantern", "crates/wnrpg-client", "crates/wnrpg-sfx"]
-
-[workspace.dependencies]
-macroquad = { version = "0.4", features = ["audio"] }
+game-shell = { path = "crates/game-shell" }
+git-version = { path = "crates/git-version" }
+pcm = { path = "crates/pcm" }
 wnrpg-core = { path = "crates/wnrpg-core" }
 wnrpg-lantern = { path = "crates/wnrpg-lantern" }
 wnrpg-client = { path = "crates/wnrpg-client" }
@@ -93,9 +99,9 @@ cast_possible_truncation = "allow" # f32 -> i32 for pixel/window sizes is the po
 lto = "thin"
 strip = "symbols"
 
-# wnrpg's crates ship in the one wasm bundle with every other prototype, so
-# they are built for size rather than speed: a turn-based game spends its
-# frames drawing, and the rules resolve a round in well under a frame.
+# wnrpg's crates are the heaviest code in the collection, so they are built
+# for size rather than speed: a turn-based game spends its frames drawing, and
+# the rules resolve a round in well under a frame.
 [profile.release.package.wnrpg-core]
 opt-level = "z"
 [profile.release.package.wnrpg-lantern]

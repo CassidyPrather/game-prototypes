@@ -1,0 +1,28 @@
+[package]
+name = "amoeba"
+description = "Amoeba Roguelike Remastered: be the amoeba eating its way out of a city"
+readme = "../../docs/AMOEBA.md"
+keywords = ["game", "roguelike", "7drl", "macroquad", "wasm"]
+categories = ["games", "wasm"]
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+authors.workspace = true
+license.workspace = true
+repository.workspace = true
+publish.workspace = true
+
+[dependencies]
+macroquad.workspace = true
+game-shell.workspace = true
+fastrand.workspace = true
+
+[dev-dependencies]
+criterion.workspace = true
+
+[[bench]]
+name = "amoeba_bench"
+harness = false
+
+[lints]
+workspace = true

@@ -1,4 +1,8 @@
 CI builds `dist/web/` and publishes it to GitHub Pages on every push to `main`.
+It is one page and one wasm per prototype: `?game=<slug>` loads only
+`<slug>.wasm`, and the page without it loads `game-prototypes.wasm`, the menu
+with every prototype inside.
+
 One-time setup: repo **Settings → Pages → Source: "GitHub Actions"**. Releases
 also carry native binaries and a zipped web bundle.
 

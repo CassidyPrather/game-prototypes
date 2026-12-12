@@ -1,0 +1,22 @@
+[package]
+name = "small-hours"
+description = "Keep one fire lit through one night, with nobody to help but yourself, again"
+readme = "../../docs/SMALL_HOURS.md"
+keywords = ["game", "puzzle", "time-loop", "macroquad", "wasm"]
+categories = ["games", "wasm"]
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+authors.workspace = true
+license.workspace = true
+repository.workspace = true
+publish.workspace = true
+
+[dependencies]
+macroquad.workspace = true
+game-shell.workspace = true
+pcm.workspace = true
+fastrand.workspace = true
+
+[lints]
+workspace = true

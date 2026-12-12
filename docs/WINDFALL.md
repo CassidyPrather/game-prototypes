@@ -2,8 +2,8 @@
 
 A tree's leaves, blown home by a few vanes.
 
-Pick it from the [main menu](../README.md), or open the page with
-`?game=windfall`; `Escape` goes back to the menu.
+Play it at <https://wirenook.net/game-prototypes/?game=windfall>, or run it with
+`cargo run -p windfall`.
 
 A garden is a small grid. Above it a tree holds a few coloured leaves, in
 the order it will drop them. Below it stand baskets, one colour each. Place
@@ -106,27 +106,27 @@ the tab does. Like Small Hours, it touches no storage.
 
 ## Code
 
-- `src/windfall/garden.rs` — the rules. `Level`, `Plan` (what the player
+- `games/windfall/src/garden.rs` — the rules. `Level`, `Plan` (what the player
   placed), `Run` (one tick per `step`, `Cue`s out), `Marks`.
   `Run::deciding_cells` is what makes the solver exhaustive and still fast.
-- `src/windfall/levels.rs` — the eleven gardens. Its tests are the balance
+- `games/windfall/src/levels.rs` — the eleven gardens. Its tests are the balance
   check: every pieces par is the fewest that wins, the wind pars are the
   least the search finds, and no garden past the lessons is won by
   throwing pieces at random.
-- `src/windfall/solve.rs` — `fewest`, `gentlest`, `luck`.
-- `src/windfall/sound.rs` — which sample answers which cue, and the gains.
-- `src/games/windfall.rs` — input, playback timing, cue reactions;
+- `games/windfall/src/solve.rs` — `fewest`, `gentlest`, `luck`.
+- `games/windfall/src/sound.rs` — which sample answers which cue, and the gains.
+- `games/windfall/src/frontend.rs` — input, playback timing, cue reactions;
   `layout` is the one source of positions.
-- `src/games/windfall/draw.rs` — everything on screen; `audio.rs` — the
+- `games/windfall/src/frontend/draw.rs` — everything on screen; `audio.rs` — the
   embedded samples and the ambience loop.
-- `examples/windfall_lab.rs` — the solver as a design tool.
+- `games/windfall/examples/windfall_lab.rs` — the solver as a design tool.
 
 ```bash
-cargo test --lib windfall                                  # rules, pars (bar the slowest), luck
-cargo test --release --lib windfall -- --ignored           # the slow proofs: last garden, wind pars
-cargo run --release --example windfall_lab                 # every garden's par and the plans
-cargo run --release --example windfall_lab -- 8            # just one
-cargo run --release --example windfall_lab -- 8 --quick    # just its pieces par
+cargo test -p windfall                                  # rules, pars (bar the slowest), luck
+cargo test --release -p windfall -- --ignored           # the slow proofs: last garden, wind pars
+cargo run --release -p windfall --example windfall_lab                 # every garden's par and the plans
+cargo run --release -p windfall --example windfall_lab -- 8            # just one
+cargo run --release -p windfall --example windfall_lab -- 8 --quick    # just its pieces par
 ```
 
 ## Not known

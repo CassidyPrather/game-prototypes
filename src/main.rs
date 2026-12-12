@@ -1,21 +1,18 @@
-//! The shell: a menu of prototypes, and whichever one is running.
+//! The menu of prototypes, and whichever one is running.
 //!
 //! The loop is the only place that decides *what* is on screen. Everything
-//! it can put there — the menu, each prototype — paints inside one
-//! letterboxed [`ui::Frame`], so a window of any size shows the same layout.
+//! it can put there (the menu, each prototype) paints inside one
+//! letterboxed [`Frame`], so a window of any size shows the same layout.
 //!
-//! Escape, or the back button the shell draws over every prototype for
+//! Escape, or the back button the menu draws over every prototype for
 //! screens without one, leaves a prototype for the menu without unloading
 //! it, so coming back is a pause rather than another wait on a sound bank.
 //! Starting a fresh run is the prototype's own business; Leitmotif does it
 //! with `R`.
 //!
-//! `--game <slug>` (natively) or `?game=<slug>` (on the web) opens straight
-//! into one prototype, with the menu a back press away; wirenook.net embeds
-//! the games that way. One more command-line mode skips the menu
-//! altogether: `--replay <file>` plays a Space Trucking flight-recorder tape
-//! back (see `docs/SPACE_TRUCKING.md`). The web has no arguments, so it
-//! never triggers there.
+//! This is the whole collection in one binary. wirenook.net links to the
+//! prototypes one at a time instead, each built on its own from its crate
+//! in `games/` and run by [`game_shell::play`], with no menu behind it.
 //!
 //! Going in and out is one continuous motion: the menu closes an iris of
 //! night on the chosen window, the prototype loads behind it, and the iris
@@ -31,7 +28,6 @@ mod back;
 mod games;
 mod menu;
 mod sounds;
-mod ui;
 
 use macroquad::color::Color;
 use macroquad::input::{KeyCode, is_key_pressed};
@@ -41,11 +37,11 @@ use macroquad::window::{Conf, clear_background, next_frame, screen_height, scree
 
 use game_prototypes::shell::sfx::Sfx;
 use game_prototypes::shell::{GameId, Menu};
+use game_shell::ui::Frame;
+use game_shell::{Game, iris};
 
 use crate::back::BackButton;
-use crate::games::Game;
 use crate::sounds::Sounds;
-use crate::ui::{FRAME_H, FRAME_W, Frame};
 
 /// Behind the letterbox bars, outside the frame.
 const LETTERBOX: Color = Color::new(0.0, 0.0, 0.0, 1.0);
@@ -53,43 +49,12 @@ const LETTERBOX: Color = Color::new(0.0, 0.0, 0.0, 1.0);
 /// The menu's typeface, wirenook's body face. See `CREDITS.md`.
 const FONT: &[u8] = include_bytes!("../assets/fonts/AtkinsonHyperlegible-Bold.ttf");
 
-/// The localStorage key `web/index.html` copies a `?game=` query into, for
-/// the wasm to read through quad-storage, which is the one road from the
-/// page into the game that needs no `unsafe`.
-#[cfg(target_arch = "wasm32")]
-const OPEN_KEY: &str = "game-prototypes/open";
-
-/// The prototype the player asked to open straight into, if any.
-fn requested_game() -> Option<GameId> {
-    #[cfg(target_arch = "wasm32")]
-    let slug = quad_storage::STORAGE.lock().ok()?.get(OPEN_KEY);
-    #[cfg(not(target_arch = "wasm32"))]
-    let slug = std::env::args().skip_while(|arg| arg != "--game").nth(1);
-    GameId::from_slug(&slug?)
-}
-
 fn window_conf() -> Conf {
-    Conf {
-        window_title: "game prototypes".to_owned(),
-        window_width: FRAME_W as i32,
-        window_height: FRAME_H as i32,
-        high_dpi: true,
-        ..Conf::default()
-    }
+    game_shell::window("game prototypes")
 }
 
 #[macroquad::main(window_conf)]
 async fn main() {
-    // Scoped so the non-Send `Args` iterator never lives across an await.
-    let (replay_mode, replay_path) = {
-        let mut args = std::env::args();
-        (args.nth(1).as_deref() == Some("--replay"), args.next())
-    };
-    if replay_mode {
-        games::space_trucking::replay_session(replay_path).await;
-        return;
-    }
-
     let font = load_ttf_font_from_bytes(FONT).expect("the vendored font parses");
     let mut screen = menu::Screen::new(font);
     let mut sounds = Sounds::load().await;
@@ -101,13 +66,6 @@ async fn main() {
     // Seconds since a prototype came on screen, while its iris is opening.
     let mut revealing: Option<f32> = None;
     let mut back = BackButton::default();
-
-    if let Some(id) = requested_game() {
-        menu.point_to(id);
-        running = Some((id, games::load(id).await));
-        playing = true;
-        revealing = Some(0.0);
-    }
 
     loop {
         let dt = get_frame_time();
@@ -141,9 +99,9 @@ async fn main() {
                 back.draw(&frame, game.back_spot());
             }
             if let Some(age) = revealing.as_mut() {
-                menu::reveal(&frame, *age);
+                iris::reveal(&frame, *age);
                 *age += dt;
-                revealing = revealing.filter(|&age| age < menu::REVEAL_SECS);
+                revealing = revealing.filter(|&age| age < iris::REVEAL_SECS);
             }
         } else {
             chosen = screen.update(&mut menu, &frame, dt, &mut sounds);

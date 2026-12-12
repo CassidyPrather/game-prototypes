@@ -6,10 +6,9 @@ Everyone plans at once, and then the round plays out together, tick by
 tick. The night has no objective. It notices what you keep doing and asks
 you for more of it.
 
-Play it from the menu, or open it directly with `?game=lantern-line` (web)
-or `cargo run -- --game lantern-line` (native). On its own, without the
-menu, it builds fastest: `cargo run -p wnrpg-client`, run from the
-repository root so it can find its sounds.
+Play it at <https://wirenook.net/game-prototypes/?game=lantern-line>, or run it with
+`cargo run -p lantern-line` from the repository root, so it can find its
+sounds.
 
 The framework under it is described in [WNRPG.md](WNRPG.md).
 

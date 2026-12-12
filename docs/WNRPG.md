@@ -27,24 +27,25 @@ every crate shares one `target/` and one `Cargo.lock`.
 | --- | --- | --- |
 | `wnrpg-core` | the framework: hexes, grids, sight, simultaneous resolution, plans, rng, the host/seat seam | std only |
 | `wnrpg-lantern` | the pilot's rules | core |
-| `wnrpg-client` | the macroquad client: the reusable `kit`, the pilot's frontend, and a standalone `wnrpg` binary | core, lantern, macroquad |
+| `wnrpg-client` | the macroquad client: the reusable `kit` and the pilot's frontend | core, lantern, macroquad |
 | `wnrpg-sfx` | the sound baker (a tool, not shipped) | lewton, hound |
 
-The menu binary links `wnrpg-client` through a 50-line adapter,
-`src/games/lantern_line.rs`.
+The pilot is the `lantern-line` crate, `games/lantern-line/`: a 50-line
+adapter from `wnrpg-client` to the `Game` trait every prototype implements,
+which both its own binary and the menu's run.
 
 Incremental debug builds measured on the development container:
 
 | You change | You build | Takes |
 | --- | --- | --- |
-| a client file | `cargo run -p wnrpg-client` (the pilot alone) | ~0.8 s |
+| a client file | `cargo run -p lantern-line` (the pilot alone) | ~0.8 s |
 | a rules file | `cargo test -p wnrpg-lantern` | ~0.5 s |
 | a client file | the whole menu | ~2 s |
-| another prototype | `cargo run -p wnrpg-client` | nothing to do |
+| another prototype | `cargo run -p lantern-line` | nothing to do |
 
 The wnrpg crates are built at `opt-level = "z"` in release, because they
-ship in the one shared wasm bundle. That bundle went from ~2.10 MB to
-~2.59 MB, and CI's budget is now 2.75 MB.
+are the heaviest code here: they took the menu's wasm, which holds every
+prototype, from ~2.10 MB to ~2.59 MB.
 
 ## Core ideas
 
@@ -158,8 +159,8 @@ wasm budget. `scripts/build-web.sh` copies them beside the page.
   for in the brief, and it is the first step toward assets that arrive
   while a session is running.
 - **Its own crates, outside `src/`, and its own `Viewport`** rather than
-  `ui::Frame`. The frontend is a library the shell wraps, so it can also
-  run standalone and later be a networked client. It letterboxes onto the
+  `ui::Frame`. The frontend is a library `games/lantern-line` wraps,
+  so it can later be a networked client. It letterboxes onto the
   same 800×600 frame, so it lines up with the shell.
 
 ## Where it goes next
@@ -294,11 +295,10 @@ code, but every player has to install Tailscale.
 ## Commands
 
 ```bash
-cargo run -p wnrpg-client                          # the pilot alone, native (run from the repo root)
-cargo run -- --game lantern-line                   # the pilot from the menu
+cargo run -p lantern-line                          # the pilot, native (run from the repo root)
 cargo test -p wnrpg-core -p wnrpg-lantern -p wnrpg-client   # framework, rules, client logic
 cargo run -p wnrpg-sfx                             # rebake the sounds from their recipes
-cargo build -p wnrpg-client --bin wnrpg --release --target wasm32-unknown-unknown   # the pilot alone, for the web
+./scripts/build-web.sh lantern-line                # the pilot, for the web
 ```
 
 [`PhaseOrder`]: ../crates/wnrpg-core/src/plan.rs

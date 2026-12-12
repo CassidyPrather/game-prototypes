@@ -2,7 +2,7 @@
     "version": "0.2.0",
     "configurations": [
         {
-            "name": "Rust: Run game",
+            "name": "Rust: Run the menu",
             "type": "lldb",
             "request": "launch",
             "cargo": {
@@ -28,15 +28,39 @@
                     "test",
                     "--no-run",
                     "--lib",
-                    "--package=game-prototypes"
+                    "--package=${input:game}"
                 ],
                 "filter": {
-                    "name": "game_prototypes",
                     "kind": "lib"
                 }
             },
             "args": [],
             "cwd": "${workspaceFolder}"
+        },
+        {
+            "name": "Rust: Run one game",
+            "type": "lldb",
+            "request": "launch",
+            "cargo": {
+                "args": [
+                    "build",
+                    "--package=${input:game}"
+                ],
+                "filter": {
+                    "name": "${input:game}",
+                    "kind": "bin"
+                }
+            },
+            "args": [],
+            "cwd": "${workspaceFolder}"
+        }
+    ],
+    "inputs": [
+        {
+            "id": "game",
+            "type": "promptString",
+            "description": "The prototype's slug, its directory in games/",
+            "default": "windfall"
         }
     ]
 }

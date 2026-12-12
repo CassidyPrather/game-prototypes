@@ -27,7 +27,7 @@ deliberately below.
 - [ ] Netcode holds the lockstep contract: state never travels, only
       inputs; new protocol messages are idempotent under duplication and
       reordering, fuzz-parsed, and the six flaky-harness properties in
-      `src/space_trucking/net/` stay green.
+      `games/space-trucking/src/net/` stay green.
 - [ ] Affordances derive from the rules: anything drawn as a drop target or
       invitation comes from `Sim::drop_targets()`, `placement_check`, or the
       shared `layout` rects — never from re-derived geometry or a restated
@@ -38,12 +38,12 @@ deliberately below.
       property test proves it (see `dial_reading_is_monotone_under_pad_changes`).
 - [ ] Pause, fast-forward, and save/load all still reachable and exercised
       this session.
-- [ ] `src/space_trucking/` (`sim`, `net`, `synth`, ...) imports no macroquad; cues say what
+- [ ] `games/space-trucking/src/` (`sim`, `net`, `synth`, ...) imports no macroquad; cues say what
       happened, never what it sounds like.
 - [ ] Ambient soundscape only — no melodies; new loops pass the seam test.
 - [ ] Budgets green: wasm under `MAX_WASM_BYTES` in the CI workflow (paste
       the byte count; the bundle is shared with the other prototypes) and the release perf gates pass
-      (`cargo test --release --test space_trucking_perf -- --ignored`);
+      (`cargo test --release -p space-trucking --test space_trucking_perf -- --ignored`);
       any retuned ceiling is amended in [BUDGETS.md](BUDGETS.md) with a why.
 - [ ] Every asset, including vendored JS, has a CREDITS.md row; CC0/MIT
       preferred.
@@ -78,5 +78,5 @@ changing; remove a line only by shipping it or striking it in review.
 - More events (mimics, ad bots, hull breaches, secret color-code objectives)
 - Rat-gnaw repair: DESIGN.md's "requiring repair" reading is deliberately
   deferred — `gnawed` is permanent this pass, a scar the cargo carries
-  through the economy. When repair lands it belongs in `src/space_trucking/sim/rats.rs`,
+  through the economy. When repair lands it belongs in `games/space-trucking/src/sim/rats.rs`,
   next to the teeth.

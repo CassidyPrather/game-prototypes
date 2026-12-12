@@ -1,0 +1,21 @@
+[package]
+name = "lantern-line"
+description = "A night shift of lamplighters on an overgrown tram line: wnrpg's pilot"
+readme = "../../docs/LANTERN_LINE.md"
+keywords = ["game", "tactics", "wnrpg", "macroquad", "wasm"]
+categories = ["games", "wasm"]
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+authors.workspace = true
+license.workspace = true
+repository.workspace = true
+publish.workspace = true
+
+[dependencies]
+macroquad.workspace = true
+game-shell.workspace = true
+wnrpg-client.workspace = true
+
+[lints]
+workspace = true

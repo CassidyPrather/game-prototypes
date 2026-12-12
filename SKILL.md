@@ -7,7 +7,10 @@ description: Cassidy's small game prototypes behind one menu — Rust + macroqua
 
 A collection of small game prototypes behind a main menu. Rust + macroquad,
 compiled to wasm, shipped as a static page. Native desktop builds also work.
-Crate `game-prototypes`, lib `game_prototypes`, bin `game-prototypes`.
+Each prototype is its own crate in `games/<slug>/`, with a lib and a bin, and
+is played on its own: wirenook.net/games links to `?game=<slug>`, which loads
+only that crate's wasm. The root crate, `game-prototypes`, is the menu, which
+links them all.
 Code is AGPL-3.0-or-later. This repo replaced Cassidy's old game-template:
 new small games move in here, and new big games start from a gutted copy
 (`docs/NEW_GAME.md`).
@@ -24,7 +27,7 @@ ambient, background-playable game of hauling cargo across the solar system and
 bartering it cargo-for-cargo; it keeps its own save and the ship flies on in
 real time while you are away. **Kitchen Garden**: one day of cooking from a garden
 for whoever comes to the hatch — the demo of **the cooking module**
-(`src/cooking/`), a std-only, copy-pasteable set of foods, processes (physical,
+(`games/kitchen-garden/src/cooking/`), a std-only, copy-pasteable set of foods, processes (physical,
 heat, time), recipes and a station state machine, meant to be lifted whole
 into other games. **Amoeba Roguelike Remastered**: a remaster of Cassidy's
 2021 7DRL entry — you are the amoeba, engulfing a city's defenders, growing
@@ -72,27 +75,39 @@ changing the game's direction.
 
 ## Repo Map
 
-The library half is pure and tested; the binary half is macroquad and is
-not. Both are split the same way, project first and prototype second.
+In every crate the library half is pure and tested; the frontend half is
+macroquad and mostly is not.
 
-- `src/lib.rs` — the library root.
+- `games/<slug>/` — one crate per prototype. `src/lib.rs` is its library
+  half and `src/frontend.rs` (with `src/frontend/`) its private macroquad
+  half, which exports only `Game` and `emblem`; `src/main.rs` runs it alone.
+  Benches, examples and tests sit beside it. One game never depends on
+  another.
+- `crates/game-shell/` — what every prototype shares, and all it needs to run
+  alone: the `Game` trait, `play` (the standalone loop), `ui`, `iris` (the
+  way in), and `back` (where the menu's back button goes).
+- `crates/pcm/` — samples to WAV bytes, and the offline `Mixer` the sound
+  tests measure headroom with.
+- `crates/git-version/` — the `git describe` version string. Everything that
+  depends on it rebuilds after every commit, so only the menu and Space
+  Trucking do.
+- `src/lib.rs` — the menu crate's library root.
 - `src/shell.rs` — the menu's state: `GameId`, and where the pointer is.
   Unit-tested; adding a prototype starts with a variant here.
   `GameId::delisted` keeps one off the carousel, which stops at its ends,
   until a key is pressed against an end `MASHES` times in a row
-  (`Menu::press`). `?game=` still opens it. wirenook.net/games is the public
+  (`Menu::press`). `?game=` still opens it. `web/index.html` has its own
+  table of slugs, which a test here checks. wirenook.net/games is the public
   list, kept in the site's repository (`content/games.md`), and has to agree.
-- `src/shell/back.rs` — where the on-screen back button goes: in a
-  letterbox bar when there is room, else on the prototype's `back_spot`.
 - `src/shell/sfx.rs` — the menu's sounds (move, hover, bump, launch,
   back), synthesised in E major pentatonic with their gains, and tests that
   a player mashing the menu cannot clip.
-- `src/main.rs` — the shell's loop. Menu, or the running prototype.
+- `src/main.rs` — the menu's loop. Menu, or the running prototype.
   Escape, or the back button `src/back.rs` draws over every prototype,
-  leaves a prototype without unloading it. `?game=<slug>` on the web (via
-  `web/index.html` and quad-storage) or `--game <slug>` natively opens
-  straight into one.
-- `src/ui.rs` — the letterboxed 800x600 `Frame` and every drawing
+  leaves a prototype without unloading it. Only the menu does this: opened by
+  its own link, a prototype has no back button and Escape is its own, because
+  the browser's back button is the way out.
+- `crates/game-shell/src/ui.rs` — the letterboxed 800x600 `Frame` and every drawing
   primitive, shared by the menu and the prototypes. Positions are pixels,
   sizes are frame units.
 - `src/menu.rs` — the menu screen in wirenook's dress (wirenook.net/style):
@@ -101,74 +116,75 @@ not. Both are split the same way, project first and prototype second.
   timers eased toward what `shell::Menu` says.
 - `src/sounds.rs` — bakes `shell::sfx` and plays it once the player has
   pressed something (see the autoplay rule below).
-- `src/games.rs` — the `Game` trait (`update`, `draw`, `leave`, called
-  when the player escapes to the menu — Sand Nomad's wind and Space
+- `crates/game-shell/src/lib.rs` — the `Game` trait (`update`, `draw`,
+  `leave`, called when the player escapes to the menu — Sand Nomad's wind and Space
   Trucking's ambient loops stop there, since nothing else would — and
   `wants_escape`, which lets a prototype keep Escape while it has something
-  of its own open; only Amoeba says yes; and `back_spot`, where the back
-  button goes when it has to sit on the frame) and the two matches that wire a
-  prototype in: `load` and `emblem`. The full checklist for a new one is
+  of its own open; and `back_spot`, where the back button goes when it has to
+  sit on the frame). The last three are only asked by the menu.
+- `src/games.rs` — the two matches that wire a prototype into the menu:
+  `load` and `emblem`. The full checklist for a new one is
   `docs/NEW_GAME.md`.
-- `src/ui.rs` also has `Frame::image`, for a prototype that paints into its
+- `ui` also has `Frame::image`, for a prototype that paints into its
   own low-resolution texture and hands it to the frame whole.
 
 ### Leitmotif
 
-- `src/leitmotif/song.rs` — the score and the sequencer. Motifs (key, tempo, drum
+- `games/leitmotif/src/song.rs` — the score and the sequencer. Motifs (key, tempo, drum
   patterns, bass and lead notes, pad chords), the song form (`SONG`), and
   `Sequencer`, which emits `Event`s as it is advanced by sim ticks. Pure,
   unit-tested, holds no clock of its own. Also lists every pitch and chord
   used, for the frontend to bake.
-- `src/leitmotif/sim.rs` — the world. Pure, deterministic, no macroquad. Turns song
+- `games/leitmotif/src/sim.rs` — the world. Pure, deterministic, no macroquad. Turns song
   events into behaviour (kicks move stompers, snares slam gates, hats turn
   spinners, bass raises walls, lead drops strikes, the pad charges the
   fermata; the motif sets the rules and the stompers' telegraphed moves)
   and forwards them, plus the game's own events, as `Cue`s. Unbounded:
   walls repeat on a grid, stompers respawn near the player. Most work
   belongs here or in `song`.
-- `src/leitmotif/mix.rs` — what a cue sounds like. The cue-to-voice-and-gain policy
+- `games/leitmotif/src/mix.rs` — what a cue sounds like. The cue-to-voice-and-gain policy
   the frontend plays through, and an offline `Mixer` whose tests render the
   whole song and fail if the sum nears full scale. Tune `MASTER` here.
-- `src/leitmotif/synth.rs` — procedural instruments as WAV bytes. Pure, unit-tested;
+- `games/leitmotif/src/synth.rs` — procedural instruments as WAV bytes. Pure, unit-tested;
   the toy ships no audio assets.
-- `src/games/leitmotif.rs` — thin macroquad frontend. Camera, draw calls,
+- `games/leitmotif/src/frontend.rs` — thin macroquad frontend. Camera, draw calls,
   the icon HUD, input, and the emblem the menu shows.
-- `src/games/leitmotif/audio.rs` — the other half of the frontend: bakes one
+- `games/leitmotif/src/frontend/audio.rs` — the other half of the frontend: bakes one
   buffer per `mix::Voice` and plays `sim::Cue`s through `mix::voice_for`.
-- `build.rs` — embeds a `git describe` version string.
 - `web/index.html`, `web/gl.js`, `web/audio.js` — the static shell, the
   vendored miniquad loader, and the vendored quad-snd audio plugin. Zero
   external requests.
-- `scripts/build-web.sh` — wasm build → `dist/web/`.
+- `scripts/build-web.sh` — wasm build → `dist/web/`, the menu and every
+  prototype, or only the slugs it is given.
 - `.github/workflows/ci-cd.yml` — lint, test, audit, size-budgeted web bundle,
   Pages deploy, release artifacts.
-- `benches/` — criterion bench over the sim and the sequencer. Unit tests
-  live beside the code in `src/`.
+- `games/leitmotif/benches/` — criterion bench over the sim and the
+  sequencer. Unit tests live beside the code.
 
 ### Sand Nomad
 
 Design, rules and knobs: `docs/SAND_NOMAD.md`.
 
-- `src/sand_nomad/journey.rs` — the rules as a deterministic state machine.
+- `games/sand-nomad/src/journey.rs` — the rules as a deterministic state machine.
   Commands (`arrange`, `offer`, `ask`, `deal`, `appraise`, `give`, `burn`,
   `renew`, `fill`, `set_sail`) and `advance` while sailing; `Cue`s out, one
   command's worth at a time. Time passes only in watches: sailing, and the
   few actions that cost it. Its `tests.rs` has a bot that walks the circuit;
   it is the balance check — keep it walking the whole circuit, beating the
   careless route, and landing on two marks of three.
-- `src/sand_nomad/grid.rs` — the hold: packing, neighbours, the daily
+- `games/sand-nomad/src/grid.rs` — the hold: packing, neighbours, the daily
   fondness rule (like feeds like, opposites quarrel), waking things wandering.
-- `src/sand_nomad/barter.rs` — each culture's `Taste`; the scale; faces.
+- `games/sand-nomad/src/barter.rs` — each culture's `Taste`; the scale; faces.
   Traders never count the weight of what *they* give (`give`), only of what
   they receive (`receive`). That asymmetry is what makes appraisal worth its
   watch; keep it.
-- `src/sand_nomad/world.rs` — the hand-made basin: terrain rows, places,
+- `games/sand-nomad/src/world.rs` — the hand-made basin: terrain rows, places,
   waystones, every rug. Nothing is rolled at runtime.
-- `src/sand_nomad/history.rs` — the era's events, pure functions of the day.
-- `src/sand_nomad/art.rs` — all pixel art as palette-character rows, 16 px
-  grid; tested for shape and palette. `src/sand_nomad/sfx.rs` — every sound,
+- `games/sand-nomad/src/history.rs` — the era's events, pure functions of the day.
+- `games/sand-nomad/src/art.rs` — all pixel art as palette-character rows, 16 px
+  grid; tested for shape and palette. `games/sand-nomad/src/sfx.rs` — every sound,
   synthesised, headroom-tested. No music, by request.
-- `src/games/sand_nomad.rs` — pointer handling (click, drag, drop, turn) and
+- `games/sand-nomad/src/frontend.rs` — pointer handling (click, drag, drop, turn) and
   cue reactions; `layout` holds every rectangle drawing and hit-testing
   share. `paint.rs` is a 400x300 render target (sample count 0: WebGL 1 has
   no multisample resolve) laid over the frame with `Frame::image`; textures
@@ -183,7 +199,7 @@ which runs at the end of every work stage there): `docs/space-trucking/`.
 It arrived from its own repository whole, and keeps the conventions it grew
 there, so this section is the map of where each landed.
 
-- `src/space_trucking/sim.rs` and `src/space_trucking/sim/` — the simulation.
+- `games/space-trucking/src/sim.rs` and `games/space-trucking/src/sim/` — the simulation.
   Pure, deterministic, no macroquad. Most work belongs here.
   - `sim.rs` — `Sim`, `InputFrame`, `Cue`, `advance`, `fast_forward`.
   - `layout.rs` — shared console geometry, used for both hit-tests and
@@ -198,21 +214,21 @@ there, so this section is the map of where each landed.
     invent a framework. `encounter.rs` holds both the travel encounters
     (derelict/gas station/casino/meteors/whale) and the ad drone.
   - `save.rs` — `STV4` serialization.
-- `src/space_trucking/net.rs` and `net/` — deterministic lockstep
+- `games/space-trucking/src/net.rs` and `net/` — deterministic lockstep
   multiplayer per `docs/space-trucking/NETWORKING.md`: protocol messages,
   helm/client session state machines, the guild server (idempotent
   max-merge delivery counters), and the seeded flaky-network harness the
   tests run on. Pure and macroquad-free like `sim`; transports are a later
-  adapter. `examples/space_trucking_convoy.rs` runs six clients in one
+  adapter. `games/space-trucking/examples/space_trucking_convoy.rs` runs six clients in one
   command.
-- `src/space_trucking/replay.rs` — the flight recorder's tape format.
+- `games/space-trucking/src/replay.rs` — the flight recorder's tape format.
   `telemetry.rs` — the opt-in play-statistics aggregator
   (`docs/space-trucking/TELEMETRY.md`). `synth.rs` — procedural sound
   effects as WAV bytes, unit-tested; it ships no audio assets.
-- `src/games/space_trucking.rs` — the macroquad loop: gathers an
+- `games/space-trucking/src/frontend.rs` — the macroquad loop: gathers an
   `InputFrame`, advances the sim, owns the save slot, the black box, the
   telemetry buffer and the one piece of text (the version string). Also
-  `replay_session`, which `main.rs` runs for `--replay <file>`.
+  `replay_session`, which its `main.rs` runs for `--replay <file>`.
   `View` is the sim's world on the shell's `Frame`; the world is the same
   800x600 box, and a test says so.
   - `render.rs` (the console, into a crunched low-res target), `audio.rs`
@@ -228,8 +244,8 @@ there, so this section is the map of where each landed.
   `#pretty-please` developer ceremony, and the telemetry consent card, which
   waits for the game to raise `space-trucking/consent-wanted` (the menu is
   not play) before it asks.
-- `tests/space_trucking_perf.rs` — CI-enforced release-mode ceilings
-  (`docs/space-trucking/BUDGETS.md`); `benches/space_trucking_bench.rs`.
+- `games/space-trucking/tests/space_trucking_perf.rs` — CI-enforced release-mode ceilings
+  (`docs/space-trucking/BUDGETS.md`); `games/space-trucking/benches/space_trucking_bench.rs`.
 
 ### The cooking module and Kitchen Garden
 
@@ -237,7 +253,7 @@ The module's guide (copying it out, the station's states, bills, how to
 extend): `docs/COOKING.md`. The demo's rules and knobs:
 `docs/KITCHEN_GARDEN.md`.
 
-- `src/cooking.rs`, `src/cooking/` — **the reusable part.** `food` (one flat
+- `games/kitchen-garden/src/cooking.rs`, `games/kitchen-garden/src/cooking/` — **the reusable part.** `food` (one flat
   enum, stages and groups), `process` (three kinds: physical is worked,
   heat is ticked and burns, time is ticked and waits), `recipe` (the
   `RECIPES` table and multiset lookups), `station` (the state machine:
@@ -245,16 +261,16 @@ extend): `docs/COOKING.md`. The demo's rules and knobs:
   ground up). It must stay std-only and refer to itself only through
   `super::` — `the_module_can_be_copied_out_whole` enforces it. Its tests
   keep the recipe table well-formed; run them after any recipe change.
-- `src/kitchen_garden/day.rs` — the demo's rules as a deterministic state
+- `games/kitchen-garden/src/day.rs` — the demo's rules as a deterministic state
   machine around seven `Station`s: places, the garden, hen, cow, well,
   woodpile and hearth fuel, pantry, market, compost, customers. Food moves
   only through `move_food`, which checks both ends first. Its `tests.rs` has
   the balance bot (first mark, not the third) and a monkey test.
-- `src/kitchen_garden/prices.rs` — prices and patience derived from
+- `games/kitchen-garden/src/prices.rs` — prices and patience derived from
   `cooking::bill`; keep them derived, never hand-set per dish.
-- `src/kitchen_garden/sfx.rs` — sounds in one G major pentatonic, two loops,
+- `games/kitchen-garden/src/sfx.rs` — sounds in one G major pentatonic, two loops,
   headroom-tested like Sand Nomad's.
-- `src/games/kitchen_garden.rs` — pointer (drag, hold-to-work, click) and
+- `games/kitchen-garden/src/frontend.rs` — pointer (drag, hold-to-work, click) and
   cue reactions; `layout` is the one source of rectangles. `pen.rs` is soft
   vector shapes in frame units plus the palette, `icons.rs` draws every
   `Food`/`Process`/`Kind`, `draw.rs` the scene, `fx.rs` cosmetic particles,
@@ -268,15 +284,15 @@ are marked `DELIBERATE CHANGE` in the code. It arrived from its own
 repository (CassidyPrather/amoeba_rl) whole and keeps the conventions it grew
 there.
 
-- `src/amoeba/sim.rs` and `src/amoeba/sim/` — the whole game. Pure,
+- `games/amoeba/src/sim.rs` and `games/amoeba/src/sim/` — the whole game. Pure,
   deterministic, turn-based: one `Command` per `advance`, and `view()`
   resolves a `RenderView` down to a glyph and two colours per cell. `actors`,
   `ai`, `combat`, `organelles`, `player`, `schedule` (who acts when),
   `mapgen/` (the classic cavern and the warren), `effect` (ordered news for
   the animations), `log`. The ignored whole-playthrough bots in `sim.rs` are
   the balance check.
-- `src/amoeba/synth.rs` — every sound, as WAV bytes.
-- `src/games/amoeba.rs` — the old standalone loop as a `Game`, and the
+- `games/amoeba/src/synth.rs` — every sound, as WAV bytes.
+- `games/amoeba/src/frontend.rs` — the old standalone loop as a `Game`, and the
   emblem. Draws across the **whole window**, not the shared `Frame`: the
   layout fits portrait phones and grows an on-screen pad for thumbs, and a
   letterbox would undo that. `wants_escape` is true while the examine cursor,
@@ -295,23 +311,23 @@ there.
 Rules, the nights, why it is like this and what is not known:
 `docs/SMALL_HOURS.md`.
 
-- `src/small_hours/night.rs` — the rules. `World` is one moment and
+- `games/small-hours/src/night.rs` — the rules. `World` is one moment and
   `World::advance` one hour, given a `Step` per keeper; `nearest_light` and
   `creep` are the whole of what a shade does. `Watch` is the night lived
   once per keeper: tapes of steps, `step`, `undo`, `again`, `restart`,
   `marks`. Turn-based, so there is no `InputFrame` and no timestep: one
   `Step` in, `Cue`s out. Nothing is rolled anywhere.
-- `src/small_hours/nights.rs` — the eight maps. Its tests are the balance
+- `games/small-hours/src/nights.rs` — the eight maps. Its tests are the balance
   check: every night kept at par with all three marks, none under par, none
   by standing still. Change a map or a rule and run them.
-- `src/small_hours/solve.rs` — exhaustive search over what `n` keepers do
+- `games/small-hours/src/solve.rs` — exhaustive search over what `n` keepers do
   together, which is what proves a par. `luck` plays at random, as a rough
   measure of how forgiving a night is.
-  `examples/small_hours_lab.rs` is the same search as a tool for designing
+  `games/small-hours/examples/small_hours_lab.rs` is the same search as a tool for designing
   nights.
-- `src/small_hours/sfx.rs` — every sound, C sharp minor pentatonic,
+- `games/small-hours/src/sfx.rs` — every sound, C sharp minor pentatonic,
   headroom-tested. No music.
-- `src/games/small_hours.rs` — keys and pointer into `Step`s, cue
+- `games/small-hours/src/frontend.rs` — keys and pointer into `Step`s, cue
   reactions, and the timers the drawing needs; `layout` is the one source of
   positions. `draw.rs` paints through a small `Pen` over the shared `Frame`.
   The ground is tinted by `tile_targets`, which calls the same
@@ -327,19 +343,19 @@ Rules, the nights, why it is like this and what is not known:
 Rules, marks, why it is like this and what is not known:
 `docs/WINDFALL.md`.
 
-- `src/windfall/garden.rs` — the rules. `Level` (hand-made, all `const`),
+- `games/windfall/src/garden.rs` — the rules. `Level` (hand-made, all `const`),
   `Plan` (the player's pieces, fixed ones excluded), `Run` (`step` is one
   tick; leaves move in drop order; `Cue`s out), `Marks`. A run only reads
   the cells its leaves cross, which `Run::deciding_cells` exposes and the
   solver relies on; keep that true if a new piece reads anything else.
-- `src/windfall/levels.rs` — the eleven gardens. Its tests are the balance
+- `games/windfall/src/levels.rs` — the eleven gardens. Its tests are the balance
   check: pieces pars proven minimal, wind pars the least found within one
   piece of par (the last garden's proofs are `--ignored`; run them in
   release), and no garden past the lessons won by random placement. Change
-  a garden or a rule and run them, then `examples/windfall_lab.rs`.
-- `src/windfall/solve.rs` — `fewest`, `gentlest`, `luck`.
-- `src/windfall/sound.rs` — the `Sample` per cue and its gain.
-- `src/games/windfall.rs` — input, playback (a tick every 0.34 s, or
+  a garden or a rule and run them, then `games/windfall/examples/windfall_lab.rs`.
+- `games/windfall/src/solve.rs` — `fewest`, `gentlest`, `luck`.
+- `games/windfall/src/sound.rs` — the `Sample` per cue and its gain.
+- `games/windfall/src/frontend.rs` — input, playback (a tick every 0.34 s, or
   0.085 s fast), cue reactions; `layout` is the one source of positions.
   While building, `Preview` runs the plan to the end after every change so
   `draw` can show each leaf's trail; keep the trails drawn from the rules,
@@ -358,9 +374,8 @@ Rules, marks, why it is like this and what is not known:
 The framework, its architecture and where it is going (networked tables, a
 GM seat, hot-loaded assets, content packs, auth): `docs/WNRPG.md`. The
 pilot's rules, telegraphs on and off, aspirations and knobs:
-`docs/LANTERN_LINE.md`. They live in `crates/` as **workspace members**, not
-under `src/`, so a change there rebuilds only those crates and the menu's
-link step. Use `-p` to stay fast: `cargo run -p wnrpg-client`,
+`docs/LANTERN_LINE.md`. The framework and the pilot's rules and frontend live
+in `crates/`. Use `-p` to stay fast: `cargo run -p lantern-line`,
 `cargo test -p wnrpg-lantern`.
 
 - `crates/wnrpg-core/`: std-only and pure.
@@ -377,9 +392,8 @@ link step. Use `-p` to stay fast: `cargo run -p wnrpg-client`,
   `tests.rs`'s purposeful bot.
 - `crates/wnrpg-client/`: `kit` is reusable (canvas, iso camera, pixel
   helpers, wirenook chrome, crisp text, sound bank). `lantern` is the
-  frontend; its `draft.rs` is pure and tested. `src/bin/wnrpg.rs` runs the
-  pilot without the menu. `src/games/lantern_line.rs` is the shell's
-  adapter.
+  frontend; its `draft.rs` is pure and tested. `games/lantern-line/` is the
+  adapter that makes it a `Game`, and the binary.
 - `crates/wnrpg-sfx/`: recipes layering CC0 samples
   (`assets/wnrpg/sfx-src/`) into `assets/wnrpg/sfx/*.wav`.
   `cargo run -p wnrpg-sfx` rebakes them, reproducibly.
@@ -412,31 +426,33 @@ Its own rules:
 
 ```bash
 cargo build                                                   # build
-cargo run                                                     # run natively
+cargo run -p windfall                                         # run one prototype, by slug (the fast loop)
+cargo run                                                     # run the menu, with all of them
 cargo clippy --all-targets --all-features -- -D warnings      # lint
 cargo clippy --target wasm32-unknown-unknown -- -D warnings   # lint, wasm
 cargo fmt                                                     # format
 cargo test                                                    # test
-cargo test --lib mix:: -- --nocapture                         # audio headroom report
-cargo test --lib sand_nomad::journey -- --nocapture           # the bot's circuit, burden, deals
-cargo test --lib cooking                                      # the reusable cooking module
-cargo test --lib kitchen_garden::day -- --nocapture           # Kitchen Garden's bot, coins per seed
-BOT_TRACE=1 cargo test --lib a_bot_can -- --nocapture         # ...and its hold at every stop
-./scripts/build-web.sh                                        # wasm -> dist/web/
+cargo test -p leitmotif mix:: -- --nocapture                         # audio headroom report
+cargo test -p sand-nomad journey -- --nocapture           # the bot's circuit, burden, deals
+cargo test -p kitchen-garden cooking                                 # the reusable cooking module
+cargo test -p kitchen-garden day -- --nocapture           # Kitchen Garden's bot, coins per seed
+BOT_TRACE=1 cargo test -p sand-nomad a_bot_can -- --nocapture         # ...and its hold at every stop
+./scripts/build-web.sh                                        # wasm -> dist/web/, the menu and every prototype
+./scripts/build-web.sh windfall                               # ...or just the ones named, at /?game=windfall
 python3 -m http.server --directory dist/web 8080              # serve it
-cargo bench --bench sim_bench -- --quick                      # bench
-cargo bench --bench space_trucking_bench -- --quick           # ...and Space Trucking's
-cargo test --release --test space_trucking_perf -- --ignored  # Space Trucking's perf budgets
-cargo run --example space_trucking_convoy                      # six-client lockstep convoy
-cargo run -- --replay <tape>                                  # play a Space Trucking black box
-cargo test --release --lib amoeba -- --ignored                # Amoeba's whole-playthrough bots
-cargo bench --bench amoeba_bench -- --quick                   # ...and Amoeba's bench
-cargo test --lib small_hours                                  # Small Hours' rules, pars and sounds
-cargo run --release --example small_hours_lab                 # ...each night's par and a way to keep it
-cargo test --lib windfall                                     # Windfall's rules and pars
-cargo test --release --lib windfall -- --ignored              # ...and its slow proofs
-cargo run --release --example windfall_lab                    # ...each garden's par and the plans
-cargo run -p wnrpg-client                                     # Lantern Line alone, from the repo root
+cargo bench -p leitmotif --bench sim_bench -- --quick                      # bench
+cargo bench -p space-trucking --bench space_trucking_bench -- --quick           # ...and Space Trucking's
+cargo test --release -p space-trucking --test space_trucking_perf -- --ignored  # Space Trucking's perf budgets
+cargo run -p space-trucking --example space_trucking_convoy                      # six-client lockstep convoy
+cargo run -p space-trucking -- --replay <tape>                                  # play a Space Trucking black box
+cargo test --release -p amoeba -- --ignored                # Amoeba's whole-playthrough bots
+cargo bench -p amoeba --bench amoeba_bench -- --quick                   # ...and Amoeba's bench
+cargo test -p small-hours                                  # Small Hours' rules, pars and sounds
+cargo run --release -p small-hours --example small_hours_lab                 # ...each night's par and a way to keep it
+cargo test -p windfall                                     # Windfall's rules and pars
+cargo test --release -p windfall -- --ignored              # ...and its slow proofs
+cargo run --release -p windfall --example windfall_lab                    # ...each garden's par and the plans
+cargo run -p lantern-line                                     # Lantern Line alone, from the repo root
 cargo test -p wnrpg-core -p wnrpg-lantern -p wnrpg-client     # wnrpg's framework, rules, client logic
 BOT_TRACE=1 cargo test -p wnrpg-lantern purposeful -- --nocapture  # ...and its balance bot's nights
 cargo run -p wnrpg-sfx                                        # rebake Lantern Line's sounds
@@ -461,7 +477,7 @@ while the player keeps moving; it is gated by the sim's pool, which only
 refills under the pad. Skipping a section lands on the next bar.
 
 Do not read wall-clock time, macroquad state, or randomness from inside
-`src/sim.rs` or `src/song.rs`. If the frontend needs to tell the sim
+`games/leitmotif/src/sim.rs` or its `song.rs`. If the frontend needs to tell the sim
 something, it goes in `InputFrame`.
 
 Space Trucking keeps the same contract with its own `InputFrame`: pointer
@@ -469,7 +485,7 @@ edges plus the toggles, splitmix RNG streams derived from the seed, and
 `Cue`s that say what happened and how hard in `0..=1`, never what it should
 sound like. `fast_forward` (warp and offline catch-up) suppresses cues. Do
 not read wall-clock time, macroquad state or randomness from inside
-`src/space_trucking/`; the frontend's `fresh_seed` and the `night` bit are
+`games/space-trucking/src/`; the frontend's `fresh_seed` and the `night` bit are
 how the outside world gets in.
 
 The sim has two output channels, and sound uses the second one exactly the way
@@ -485,7 +501,7 @@ the world react to a note the player cannot hear, or play one the world
 ignores. Every hazard is telegraphed by something audible: the note that
 drops a strike, the snare that slams the gates, the riser before a dash.
 
-The mix is measured, not hoped for. Gains live in `src/mix.rs`, never in
+The mix is measured, not hoped for. Gains live in Leitmotif's `mix.rs`, never in
 `audio.rs`, so the tests that render the song offline see the same numbers
 the speakers do. Add a voice or raise a gain and run the mix tests; if the
 song's peak goes over the headroom, lower `MASTER` or the voice, do not
@@ -507,9 +523,9 @@ Logic you want tested must live macroquad-free like `sim`, `song` and
 Every asset gets a `CREDITS.md` line at intake — source, author, license, URL.
 CC0 first.
 
-CI enforces a hard wasm size budget (`MAX_WASM_BYTES`, 2.75 MB since
-Lantern Line moved in; every prototype ships in the one bundle); if a change blows it,
-shrink the change or retune the budget deliberately, with a comment saying
+CI enforces hard wasm size budgets: `MAX_GAME_WASM_BYTES` for each
+prototype's own file, which is what a player downloads, and `MAX_WASM_BYTES`
+for the menu's, which holds them all. If a change blows one, shrink the change or retune the budget deliberately, with a comment saying
 why.
 
 Audio is on: macroquad's `audio` feature plus quad-snd's `audio.js` plugin in
@@ -529,7 +545,7 @@ pictures stops being a menu; everything else there is drawn.
 Drawing goes through `ui::Frame`, never straight to macroquad, so every
 prototype letterboxes the same way. Amoeba is the exception, for its phone
 layout; do not make it the precedent. A prototype that needs a camera wraps a
-`Frame` rather than replacing it, as `games::leitmotif`'s `View` does.
+`Frame` rather than replacing it, as Leitmotif's `View` does.
 
 Browsers keep the audio context suspended until a real gesture. `audio.js`
 handles the resume, and the sim waits on the title screen for a first press
@@ -551,16 +567,16 @@ Space Trucking brought house rules of its own, which stand:
   destroy anything. The ownership rule lives in exactly one place
   (`cargo::player_owned`), the drop matrix consumes it in `Sim::resolve_drop`,
   and the renderer's affordances come from `Sim::drop_targets()` — never
-  restate any of them. The drag-monkey tests in `src/space_trucking/sim.rs`
+  restate any of them. The drag-monkey tests in `games/space-trucking/src/sim.rs`
   feed thousands of arbitrary input frames (solo and six-player) and fail the
   moment any interaction loses a piece outside those doors.
 - Aesthetics are directed: `docs/space-trucking/ART_DIRECTION.md` holds the
   conceit (a worn instrument panel; screens vs metal), and all of its colour
-  lives in `src/games/space_trucking/palette.rs` — a purity test fails the
+  lives in `games/space-trucking/src/frontend/palette.rs` — a purity test fails the
   build on any raw colour constructor in its other frontend files. Follow the
   file or amend it in the same change.
 - Its save string is versioned (magic `STV4`), hand-rolled in
-  `src/space_trucking/sim/save.rs`, with no compatibility guarantees before
+  `games/space-trucking/src/sim/save.rs`, with no compatibility guarantees before
   1.0. Bump the magic on any breaking change; an old or corrupt save fails
   safe into a fresh game, never a panic.
 - Telemetry is opt-in and local, and the consent card's wording in

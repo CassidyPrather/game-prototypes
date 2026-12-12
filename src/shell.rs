@@ -3,17 +3,14 @@
 //! Pure and macroquad-free, like every simulation here, so the part of the
 //! menu that can be wrong is unit-tested and the part that only draws is
 //! not. The binary's `menu` module renders whatever this says, and plays
-//! the [`sfx`] this module synthesises. [`back`] places the on-screen
-//! button that leaves a prototype.
+//! the [`sfx`] this module synthesises.
 
-pub mod back;
 pub mod sfx;
 
 /// One prototype in the collection.
 ///
 /// Adding a toy is adding a variant, a name, and an arm in the binary's
-/// `games::load` and `menu::emblem` — the tests below check the first two
-/// stay in step.
+/// `games::load` and `games::emblem` (`docs/NEW_GAME.md` has the rest).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum GameId {
     /// A journey home whose rules are set by its music.
@@ -73,9 +70,10 @@ impl GameId {
         }
     }
 
-    /// The prototype's name in a URL. `?game=<slug>` on the web build opens
-    /// straight into it, and wirenook.net files each game's reflection under
-    /// the same slug, so these never change once published.
+    /// The prototype's name in a URL, and its crate's: `games/<slug>/`.
+    /// `?game=<slug>` on the web build loads that crate's own wasm, and
+    /// wirenook.net files each game's reflection under the same slug, so
+    /// these never change once published.
     #[must_use]
     pub const fn slug(self) -> &'static str {
         match self {
@@ -88,12 +86,6 @@ impl GameId {
             Self::Windfall => "windfall",
             Self::LanternLine => "lantern-line",
         }
-    }
-
-    /// The prototype a [`slug`](Self::slug) names, if any.
-    #[must_use]
-    pub fn from_slug(slug: &str) -> Option<Self> {
-        Self::ALL.into_iter().find(|id| id.slug() == slug.trim())
     }
 }
 
@@ -210,13 +202,6 @@ impl Menu {
         Step::Revealed { ahead }
     }
 
-    /// Point at `id`, ignoring one that is not on the carousel.
-    pub fn point_to(&mut self, id: GameId) {
-        if let Some(index) = self.entries().position(|each| each == id) {
-            self.point_at(index);
-        }
-    }
-
     /// Point at `index`, ignoring one that is past the end. The renderer
     /// calls this when a window is clicked.
     pub fn point_at(&mut self, index: usize) {
@@ -317,20 +302,24 @@ mod tests {
         let last = menu;
         menu.point_at(menu.count());
         menu.point_at(usize::MAX);
-        menu.point_to(GameId::Leitmotif);
         assert_eq!(menu, last);
     }
 
+    /// The page decides which wasm to load from its own table, so a slug it
+    /// has never heard of would quietly open the menu instead.
     #[test]
-    fn every_slug_names_its_own_prototype() {
+    fn the_page_loads_a_crate_for_every_slug() {
+        let page = include_str!("../web/index.html");
         for id in GameId::ALL {
-            assert_eq!(GameId::from_slug(id.slug()), Some(id));
-            let (mut menu, _) = mash(true);
-            menu.point_to(id);
-            assert_eq!(menu.selected(), id);
+            let slug = id.slug();
+            let row = format!("\"{slug}\": \"");
+            assert_eq!(page.matches(&row).count(), 1, "{slug} in web/index.html");
+            let manifest = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+                .join("games")
+                .join(slug)
+                .join("Cargo.toml");
+            assert!(manifest.is_file(), "no crate at games/{slug}");
         }
-        assert_eq!(GameId::from_slug(""), None);
-        assert_eq!(GameId::from_slug("Leitmotif"), None, "slugs are lowercase");
     }
 
     #[test]

@@ -1,17 +1,17 @@
-//! The shell's back button: Escape, for a screen with no keyboard.
+//! The menu's back button: Escape, for a screen with no keyboard.
 //!
 //! Drawn over every prototype, in a letterbox bar when the window leaves one
 //! wide enough and otherwise on a spot the prototype keeps clear (see
-//! [`game_prototypes::shell::back`], which does the placing). It wears the
+//! [`game_shell::back`], which does the placing). It wears the
 //! menu's key-cap chip, since it is the menu it leads back to, and lights up
 //! under a pointer.
 
-use game_prototypes::shell::back::{self, Placement, Window};
+use game_shell::back::{self, Placement, Window};
+use game_shell::ui::{Frame, MqVec2, with_alpha};
 use macroquad::input::{MouseButton, is_mouse_button_pressed, mouse_position, touches};
 use macroquad::window::screen_dpi_scale;
 
 use crate::menu::brand;
-use crate::ui::{Frame, MqVec2, with_alpha};
 
 /// Seconds the button takes to fade in once a prototype is on screen.
 const APPEAR_SECS: f32 = 0.35;

@@ -2,7 +2,7 @@
 #
 # Written by hand, then every id below was checked against Space Trucking's
 # art catalogue (C:/Source/space-trucking/art/dex/*.toml) and every `food.*`
-# table against `Food::ALL` in src/cooking/food.rs. It holds names, digests
+# table against `Food::ALL` in games/kitchen-garden/src/cooking/food.rs. It holds names, digests
 # and English only, which is the same kind of thing that catalogue is; no
 # mesh or texture is carried. See docs/SYNTY_COOKING.md for the reading.
 #

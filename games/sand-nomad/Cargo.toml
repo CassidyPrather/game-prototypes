@@ -1,0 +1,22 @@
+[package]
+name = "sand-nomad"
+description = "A trading circuit of a dry ocean, where attachment weighs on you"
+readme = "../../docs/SAND_NOMAD.md"
+keywords = ["game", "barter", "puzzle", "macroquad", "wasm"]
+categories = ["games", "wasm"]
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+authors.workspace = true
+license.workspace = true
+repository.workspace = true
+publish.workspace = true
+
+[dependencies]
+macroquad.workspace = true
+game-shell.workspace = true
+pcm.workspace = true
+fastrand.workspace = true
+
+[lints]
+workspace = true

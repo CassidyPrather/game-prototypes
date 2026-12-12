@@ -2,7 +2,8 @@
 
 One fire, one night, and nobody to keep it but yourself, again.
 
-Pick it from the [main menu](../README.md); `Escape` goes back there.
+Play it at <https://wirenook.net/game-prototypes/?game=small-hours>, or run it with
+`cargo run -p small-hours`.
 
 A turn-based game on a small grid, eight short nights long. Shades come out
 of the dark for the hearth. You cannot hurt them. All you can do is walk,
@@ -91,11 +92,11 @@ With a pointer or a finger: tap a square to step toward it, tap yourself to
 wait, and tap the key caps, the night pips or the speaker. On a phone the
 caps are a few millimetres across, so each one takes any tap in the strip
 around it, from just above its drawing down into the letterbox below the
-board. The back arrow leaves for the menu, as Escape does.
+board. In the menu's build, the back arrow leaves for the menu, as Escape does.
 
 ## The nights
 
-Hand-made, in `src/small_hours/nights.rs`. Each is one thing to notice.
+Hand-made, in `games/small-hours/src/nights.rs`. Each is one thing to notice.
 
 | Night | Shades | Hours | Embers | Par | What it is for |
 | --- | --- | --- | --- | --- | --- |
@@ -108,7 +109,7 @@ Hand-made, in `src/small_hours/nights.rs`. Each is one thing to notice.
 | 7 | 5 | 8 | 2 | 2 | Too wide a front for one |
 | 8 | 6 | 9 | 1 | 3 | Everything, from everywhere |
 
-Par is proven, not estimated. `src/small_hours/solve.rs` searches every
+Par is proven, not estimated. `games/small-hours/src/solve.rs` searches every
 combination of steps for a given number of keepers, and the tests fail if
 a night can be kept under its par, cannot be kept at it without losing a
 lantern, or is kept by keepers who stand still.
@@ -173,10 +174,10 @@ and left almost no room to learn.
   and every par must be re-proven.
 
 ```bash
-cargo test --lib small_hours                            # rules, nights, sounds
-cargo run --release --example small_hours_lab           # each night's par and a way to keep it
-FILM=1 cargo run --release --example small_hours_lab    # ...drawn out hour by hour
-cargo run --release --example small_hours_lab -- f.txt  # the same for nights in a file
+cargo test -p small-hours                            # rules, nights, sounds
+cargo run --release -p small-hours --example small_hours_lab           # each night's par and a way to keep it
+FILM=1 cargo run --release -p small-hours --example small_hours_lab    # ...drawn out hour by hour
+cargo run --release -p small-hours --example small_hours_lab -- f.txt  # the same for nights in a file
 ```
 
 The lab also prints *luck*: how often keepers stepping at random keep the
@@ -185,7 +186,7 @@ the last.
 
 ## Sound
 
-Synthesised in `src/small_hours/sfx.rs`. No music. Everything pitched is
+Synthesised in `games/small-hours/src/sfx.rs`. No music. Everything pitched is
 in C sharp minor pentatonic, the menu's E major pentatonic from its dark
 end, so dawn resolves to E. Each keeper steps on its own note, so four
 stepping together is a chord.

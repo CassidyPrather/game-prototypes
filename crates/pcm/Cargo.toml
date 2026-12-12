@@ -1,0 +1,16 @@
+[package]
+name = "pcm"
+description = "Synthesised sound as WAV bytes, and an offline mixer to check it for clipping"
+readme = "../../README.md"
+keywords = ["audio", "synthesis", "wav"]
+categories = ["multimedia::audio"]
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+authors.workspace = true
+license.workspace = true
+repository.workspace = true
+publish.workspace = true
+
+[lints]
+workspace = true

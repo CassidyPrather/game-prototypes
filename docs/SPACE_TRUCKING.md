@@ -6,9 +6,9 @@ An ambient game about hauling cargo across the solar system, built to be
 played in the background: launch, let the ship fly while you do something
 else, come back to barter.
 
-Pick it from the [main menu](../README.md); `Escape` goes back there. The
-ship keeps flying while you are at the menu, exactly as it does when the tab
-is closed.
+Play it at <https://wirenook.net/game-prototypes/?game=space-trucking>, or run it with
+`cargo run -p space-trucking`. The ship keeps flying while the tab is
+closed.
 
 Design intent, lore, and the long-term (3D/VRChat) ambitions live in
 [space-trucking/DESIGN.md](space-trucking/DESIGN.md); the recurring
@@ -65,7 +65,6 @@ stranger things.
 | `Space`         | pause                                                      |
 | `M`             | mute                                                       |
 | `R`             | new run                                                    |
-| `Escape`        | leave for the menu (the ship flies on)                     |
 
 Accessibility: on the web the game honors your system's reduced-motion
 preference (applied when the game loads) — decorative idle animation freezes
@@ -100,13 +99,13 @@ in input-only lockstep, and crews report hangar deliveries to a central
 guild server whose counters cannot double-count. The architecture and its
 required network-failure properties live in
 [space-trucking/NETWORKING.md](space-trucking/NETWORKING.md);
-`cargo run --example space_trucking_convoy` runs a six-client crew over a
+`cargo run -p space-trucking --example space_trucking_convoy` runs a six-client crew over a
 deliberately hostile simulated network. The live multiplayer console is a
 later slice; the protocol it will speak (`SNP2`) is already under test.
 
 ## Sound
 
-Sound is synthesised at startup in `src/space_trucking/synth.rs` — no audio
+Sound is synthesised at startup in `games/space-trucking/src/synth.rs` — no audio
 assets — ambient only, no music. `M` mutes. The standing loops (engine,
 warp engine, the humming crate, station air) fall silent when you leave for
 the menu and fade back in when you return. On the web it needs macroquad's
@@ -117,7 +116,7 @@ refuse to make noise before the first click.
 
 The game runs at 1× for everyone; the 16× fast-forward is a development
 tool, hidden until asked for nicely. Natively, run with `--dev`
-(`cargo run -- --dev`). On the web, open the page with `#pretty-please` in
+(`cargo run -p space-trucking -- --dev`). On the web, open the page with `#pretty-please` in
 the URL and answer the shell's one question honestly (`#no-thank-you`
 revokes). Developer mode reveals the warp button and the `F` key in Space
 Trucking.
@@ -129,9 +128,8 @@ stored beside the autosave under the key `space-trucking/replay`
 (localStorage on the web, quad-storage's `local.data` natively) and re-based
 on a rolling cap so it always holds the recent past. The sim is
 deterministic, so that small text file *is* the session: copy it out and
-`cargo run -- --replay <file>` plays it back natively, bit-identically, with
-the version string tinted amber as the only tell. `--replay` skips the menu
-and opens the tape directly. A recording attached to a bug report is a
+`cargo run -p space-trucking -- --replay <file>` plays it back natively, bit-identically, with
+the version string tinted amber as the only tell. A recording attached to a bug report is a
 perfect reproduction.
 
 ## Working on it
@@ -139,9 +137,9 @@ perfect reproduction.
 Space Trucking follows the same split as every prototype here, and the
 notes in [SKILL.md](../SKILL.md#space-trucking) say where things live:
 
-- `src/space_trucking/` — the pure library: `sim` (the game), `net`
+- `games/space-trucking/src/` — the pure library: `sim` (the game), `net`
   (lockstep multiplayer), `replay`, `telemetry`, `synth`.
-- `src/games/space_trucking.rs` and `src/games/space_trucking/` — the
+- `games/space-trucking/src/frontend.rs` and `games/space-trucking/src/frontend/` — the
   macroquad frontend: the loop, `render`, `audio`, `juice`, `tutor`,
   `palette`, `storage`, and the menu `emblem`.
 
@@ -149,7 +147,7 @@ Space Trucking's own commands:
 
 - Performance budgets (CI-enforced ceilings, see
   [space-trucking/BUDGETS.md](space-trucking/BUDGETS.md)):
-  `cargo test --release --test space_trucking_perf -- --ignored`
-- Benchmark: `cargo bench --bench space_trucking_bench -- --quick`
+  `cargo test --release -p space-trucking --test space_trucking_perf -- --ignored`
+- Benchmark: `cargo bench -p space-trucking --bench space_trucking_bench -- --quick`
 - Six-client convoy over hostile links:
-  `cargo run --example space_trucking_convoy`
+  `cargo run -p space-trucking --example space_trucking_convoy`

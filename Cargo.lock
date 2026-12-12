@@ -24,6 +24,16 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "683d7910e743518b0e34f1186f92494becacb047c7b6bf616c96772180fef923"
 
 [[package]]
+name = "amoeba"
+version = "0.1.0"
+dependencies = [
+ "criterion",
+ "fastrand",
+ "game-shell",
+ "macroquad",
+]
+
+[[package]]
 name = "android_system_properties"
 version = "0.1.6"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -364,13 +374,31 @@ dependencies = [
 name = "game-prototypes"
 version = "0.1.0"
 dependencies = [
- "chrono",
- "criterion",
+ "amoeba",
  "fastrand",
+ "game-shell",
+ "git-version",
+ "kitchen-garden",
+ "lantern-line",
+ "leitmotif",
  "macroquad",
- "quad-storage",
- "wnrpg-client",
+ "pcm",
+ "sand-nomad",
+ "small-hours",
+ "space-trucking",
+ "windfall",
 ]
+
+[[package]]
+name = "game-shell"
+version = "0.1.0"
+dependencies = [
+ "macroquad",
+]
+
+[[package]]
+name = "git-version"
+version = "0.1.0"
 
 [[package]]
 name = "glam"
@@ -470,10 +498,40 @@ dependencies = [
 ]
 
 [[package]]
+name = "kitchen-garden"
+version = "0.1.0"
+dependencies = [
+ "fastrand",
+ "game-shell",
+ "macroquad",
+ "pcm",
+]
+
+[[package]]
+name = "lantern-line"
+version = "0.1.0"
+dependencies = [
+ "game-shell",
+ "macroquad",
+ "wnrpg-client",
+]
+
+[[package]]
 name = "lazy_static"
 version = "1.5.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "20870f649af7073d53e38067b2a84312175d56ea15217e1b15bc83506ec50afb"
+
+[[package]]
+name = "leitmotif"
+version = "0.1.0"
+dependencies = [
+ "criterion",
+ "fastrand",
+ "game-shell",
+ "macroquad",
+ "pcm",
+]
 
 [[package]]
 name = "lewton"
@@ -641,6 +699,10 @@ name = "oorandom"
 version = "11.1.5"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "d6790f58c7ff633d8771f42965289203411a5e5c68388703c06e14f24770b41e"
+
+[[package]]
+name = "pcm"
+version = "0.1.0"
 
 [[package]]
 name = "pin-project-lite"
@@ -820,6 +882,16 @@ dependencies = [
 ]
 
 [[package]]
+name = "sand-nomad"
+version = "0.1.0"
+dependencies = [
+ "fastrand",
+ "game-shell",
+ "macroquad",
+ "pcm",
+]
+
+[[package]]
 name = "sapp-jsutils"
 version = "0.1.7"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -887,12 +959,35 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "0c790de23124f9ab44544d7ac05d60440adc586479ce501c1d6d7da3cd8c9cf5"
 
 [[package]]
+name = "small-hours"
+version = "0.1.0"
+dependencies = [
+ "fastrand",
+ "game-shell",
+ "macroquad",
+ "pcm",
+]
+
+[[package]]
 name = "smallvec"
 version = "0.6.14"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "b97fcaeba89edba30f044a10c6a3cc39df9c3f17d7cd829dd1446cab35f890e0"
 dependencies = [
  "maybe-uninit",
+]
+
+[[package]]
+name = "space-trucking"
+version = "0.1.0"
+dependencies = [
+ "chrono",
+ "criterion",
+ "fastrand",
+ "game-shell",
+ "git-version",
+ "macroquad",
+ "quad-storage",
 ]
 
 [[package]]
@@ -1029,6 +1124,15 @@ name = "winapi-x86_64-pc-windows-gnu"
 version = "0.4.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "712e227841d057c1ee1cd2fb22fa7e5a5461ae8e48fa2ca79ec42cfc1931183f"
+
+[[package]]
+name = "windfall"
+version = "0.1.0"
+dependencies = [
+ "fastrand",
+ "game-shell",
+ "macroquad",
+]
 
 [[package]]
 name = "windows-core"

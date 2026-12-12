@@ -38,7 +38,7 @@ native resolution: it is dev information, not part of the fiction.
 
 ## Palette
 
-All color lives in `src/games/space_trucking/palette.rs`. **No raw `Color::new` anywhere else in
+All color lives in `games/space-trucking/src/frontend/palette.rs`. **No raw `Color::new` anywhere else in
 the frontend** — a unit test greps the frontend sources and fails the build
 otherwise. Naming is by role, not by hue, so retuning the palette never
 touches the renderer.

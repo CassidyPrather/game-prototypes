@@ -13,7 +13,7 @@
 
 use std::f32::consts::TAU;
 
-use crate::leitmotif::synth::{self, SAMPLE_RATE};
+use pcm::SAMPLE_RATE;
 
 /// Loudest a single menu sound plays; the per-sound gains are fractions of
 /// this. Tuned by the headroom tests, the same way as Leitmotif's mix.
@@ -75,7 +75,7 @@ impl Sfx {
 /// Synthesise one menu sound as WAV bytes.
 #[must_use]
 pub fn render(sfx: Sfx) -> Vec<u8> {
-    synth::wav(&samples(sfx))
+    pcm::wav(&samples(sfx))
 }
 
 fn samples(sfx: Sfx) -> Vec<f32> {
@@ -93,7 +93,7 @@ fn samples(sfx: Sfx) -> Vec<f32> {
 /// note the way a key settles.
 fn blip(hz: f32, secs: f32, decay: f32) -> Vec<f32> {
     let mut phase = 0.0_f32;
-    synth::render(secs, |t| {
+    pcm::render(secs, |t| {
         let bend = 0.06_f32.mul_add((-t * 90.0).exp(), 1.0);
         phase += TAU * hz * bend / SAMPLE_RATE as f32;
         0.3_f32.mul_add((phase * 2.0).sin(), phase.sin()) * (-t * decay).exp() * 0.8
@@ -103,7 +103,7 @@ fn blip(hz: f32, secs: f32, decay: f32) -> Vec<f32> {
 /// Two soft knocks, the second quieter, low and unpitched enough that they
 /// read as "that's the end" rather than as a note.
 fn bump() -> Vec<f32> {
-    synth::render(0.2, |t| knock(t, 0.0, 1.0) + knock(t, 0.075, 0.6))
+    pcm::render(0.2, |t| knock(t, 0.0, 1.0) + knock(t, 0.075, 0.6))
 }
 
 /// One knock of [`bump`], starting at `start` seconds.
@@ -140,7 +140,7 @@ fn launch() -> Vec<f32> {
     const SWELL: f32 = 0.42;
     let mut rng = fastrand::Rng::with_seed(NOISE_SEED);
     let mut lp = (0.0_f32, 0.0_f32);
-    synth::render(SECS, |t| {
+    pcm::render(SECS, |t| {
         let notes = chime(t, 0.18, E6, 5.0).mul_add(
             0.3,
             chime(t, 0.12, B5, 6.0).mul_add(
@@ -162,7 +162,7 @@ fn launch() -> Vec<f32> {
 
 /// The launch's way home: two notes falling, softer and quicker.
 fn back() -> Vec<f32> {
-    synth::render(0.5, |t| {
+    pcm::render(0.5, |t| {
         chime(t, 0.0, B5, 9.0).mul_add(0.4, chime(t, 0.07, E5, 8.0) * 0.45)
     })
 }
@@ -172,13 +172,13 @@ fn back() -> Vec<f32> {
 #[allow(clippy::cast_sign_loss)]
 mod tests {
     use super::*;
-    use crate::leitmotif::mix::Mixer;
+    use pcm::Mixer;
 
     /// Loudest any pile-up of menu sounds may get.
     const HEADROOM: f32 = 0.9;
 
     fn decoded(sfx: Sfx) -> Vec<f32> {
-        synth::decode(&render(sfx))
+        pcm::decode(&render(sfx))
     }
 
     fn peak(samples: &[f32]) -> f32 {

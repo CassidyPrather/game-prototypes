@@ -7,7 +7,8 @@ playing decides how the world behaves; which *instruments* are sounding
 decides what in it moves. Everything you hear is doing something, and
 nothing you cannot hear is.
 
-Pick it from the [main menu](../README.md); `Escape` goes back there.
+Play it at <https://wirenook.net/game-prototypes/?game=leitmotif>, or run it with
+`cargo run -p leitmotif`.
 
 ## The game
 
@@ -55,7 +56,7 @@ gap, cross after the snare, off the aim lines, clear of the shockwaves,
 around the spinners, holding the music when crowded — gets well past where
 weaving ever does. The bot is no champion and does not get home; whether a
 person can is the next thing to find out by playing, and the knobs are the
-constants at the top of `src/leitmotif/sim.rs`.
+constants at the top of `games/leitmotif/src/sim.rs`.
 
 There is no text in the game. The HUD is built from the same shapes the
 world is made of — a stomper stands for the drums, a wall for the bass, a
@@ -70,32 +71,31 @@ is held, everything it drives turns cool blue.
 | Arrows / WASD | Move |
 | Space (hold) | Hold the music, spending the pool |
 | P | Pause |
-| Escape | Back to the menu |
 | R | Start over with a new seed |
 | M | Mute the audio itself (the game keeps playing; the music keeps ruling) |
 | Tab | Cue the next section at the next bar (a developer shortcut, not shown in the HUD) |
 
 ## How it is built
 
-All of it lives under `src/leitmotif/` (the pure half, a library module)
-and `src/games/leitmotif.rs` (the macroquad half, a `games::Game`).
+All of it lives under `games/leitmotif/src/` (the pure half, a library module)
+and `games/leitmotif/src/frontend.rs` (the macroquad half, a `game_shell::Game`).
 
-- `src/leitmotif/song.rs` — the score and the sequencer. Motifs, patterns, the song
+- `games/leitmotif/src/song.rs` — the score and the sequencer. Motifs, patterns, the song
   form, and a `Sequencer` that emits `Event`s as sim ticks go by. Pure and
   unit-tested; it holds no clock of its own.
-- `src/leitmotif/sim.rs` — the world. Turns song events into behaviour and, unchanged,
+- `games/leitmotif/src/sim.rs` — the world. Turns song events into behaviour and, unchanged,
   into `Cue`s for the frontend. Unbounded: walls repeat on a grid, stompers
   respawn around you as you travel. Fixed 60 Hz timestep, seeded,
   deterministic: same seed plus same inputs is the same game.
-- `src/leitmotif/mix.rs` — what a cue sounds like: the policy mapping every cue to a
+- `games/leitmotif/src/mix.rs` — what a cue sounds like: the policy mapping every cue to a
   voice and a gain, plus an offline mixer. See below.
-- `src/leitmotif/synth.rs` — the instruments, rendered to WAV bytes at startup. A
+- `games/leitmotif/src/synth.rs` — the instruments, rendered to WAV bytes at startup. A
   Karplus-Strong pluck for the lead, a detuned pad, a sine bass, three
   drums, and for the game's own sounds only a bell (always in the current
   key), a thud, a breath and a riser. No audio assets ship.
-- `src/games/leitmotif/audio.rs` — bakes one buffer per voice (macroquad cannot pitch a
+- `games/leitmotif/src/frontend/audio.rs` — bakes one buffer per voice (macroquad cannot pitch a
   sound) and plays cues through the policy in `mix`.
-- `src/games/leitmotif.rs` — input, camera, drawing, the icon HUD, and the
+- `games/leitmotif/src/frontend.rs` — input, camera, drawing, the icon HUD, and the
   emblem the menu shows.
 
 ### The mix is measured

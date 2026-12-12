@@ -38,7 +38,8 @@ jobs:
         run: cargo fmt --all --check
 
       - name: Lint with clippy
-        # --workspace: wnrpg's crates live in crates/ as workspace members.
+        # --workspace: the menu is the root package, and every prototype is a
+        # crate of its own.
         run: cargo clippy --workspace --all-targets --all-features -- -D warnings
 
       - name: Lint with clippy (wasm)
@@ -52,12 +53,12 @@ jobs:
         # The mix tests render the whole song through the same cue-to-voice
         # policy the frontend uses and fail if the sum ever nears full scale.
         # Run them again on their own so the measured peaks land in the log.
-        run: cargo test --lib 'mix::' -- --nocapture
+        run: cargo test -p leitmotif --lib 'mix::' -- --nocapture
 
       - name: Enforce Space Trucking's performance budgets
         # Release-only ceilings with wide headroom; see
         # docs/space-trucking/BUDGETS.md.
-        run: cargo test --release --test space_trucking_perf -- --ignored
+        run: cargo test --release -p space-trucking --test space_trucking_perf -- --ignored
 
       - name: Install cargo-audit
         uses: taiki-e/install-action@cargo-audit
@@ -74,7 +75,8 @@ jobs:
       contents: write  # Required for attaching the web zip to releases
     env:
       # Optimized-wasm ceiling. Tune per toy; the point is noticing when the payload jumps.
-      # Every prototype ships in the one bundle, so this grows when one moves in:
+      # This one is the menu's, game-prototypes.wasm, which holds every
+      # prototype, so it grows when one moves in:
       # 1.5 MB until Amoeba arrived and took it from ~1.46 MB to ~1.99 MB.
       # 2.25 MB until Windfall (~200 KB of recorded CC0 samples, the
       # collection's first sounds that are not synthesised, ~2.10 -> ~2.32 MB)
@@ -82,6 +84,10 @@ jobs:
       # with its crates built at opt-level "z", see Cargo.toml; its sounds are
       # fetched at runtime, not compiled in) arrived together: ~2.80 MB.
       MAX_WASM_BYTES: 2950000
+      # The ceiling for each prototype's own wasm, which is what a link on
+      # wirenook.net/games downloads. Amoeba is the biggest, at ~1.3 MB before
+      # wasm-opt.
+      MAX_GAME_WASM_BYTES: 1300000
     steps:
       - uses: actions/checkout@v4
         with:
@@ -103,13 +109,20 @@ jobs:
 
       - name: Enforce size budget
         run: |
-          # Keep the wasm filename in sync with the [[bin]] name in Cargo.toml
-          actual=$(wc -c < dist/web/game-prototypes.wasm)
-          echo "wasm size: ${actual} bytes (budget: ${MAX_WASM_BYTES})"
-          if [ "${actual}" -gt "${MAX_WASM_BYTES}" ]; then
-            echo "::error::wasm payload ${actual} bytes exceeds budget ${MAX_WASM_BYTES}"
-            exit 1
-          fi
+          status=0
+          for wasm in dist/web/*.wasm; do
+            name=$(basename "${wasm}")
+            budget=${MAX_GAME_WASM_BYTES}
+            # Keep this in sync with the [[bin]] name in Cargo.toml
+            if [ "${name}" = game-prototypes.wasm ]; then budget=${MAX_WASM_BYTES}; fi
+            actual=$(wc -c < "${wasm}")
+            echo "${name}: ${actual} bytes (budget: ${budget})"
+            if [ "${actual}" -gt "${budget}" ]; then
+              echo "::error::${name} is ${actual} bytes, over its budget of ${budget}"
+              status=1
+            fi
+          done
+          exit "${status}"
 
       - name: Upload bundle artifact
         uses: actions/upload-artifact@v4
@@ -187,7 +200,8 @@ jobs:
         uses: Swatinem/rust-cache@v2
 
       - name: Build release binary
-        run: cargo build --release --target ${{ matrix.target }}
+        # The menu, which has every prototype in it
+        run: cargo build --release -p game-prototypes --target ${{ matrix.target }}
 
       - name: Package binary
         shell: bash

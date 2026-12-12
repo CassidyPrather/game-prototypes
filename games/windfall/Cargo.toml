@@ -1,0 +1,21 @@
+[package]
+name = "windfall"
+description = "Blow a tree's leaves home with a few vanes"
+readme = "../../docs/WINDFALL.md"
+keywords = ["game", "puzzle", "automation", "macroquad", "wasm"]
+categories = ["games", "wasm"]
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+authors.workspace = true
+license.workspace = true
+repository.workspace = true
+publish.workspace = true
+
+[dependencies]
+macroquad.workspace = true
+game-shell.workspace = true
+fastrand.workspace = true
+
+[lints]
+workspace = true

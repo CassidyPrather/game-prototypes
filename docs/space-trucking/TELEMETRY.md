@@ -15,8 +15,8 @@ dies on trust.
 2. **Consent is meta-UI.** The game itself stays wordless; the consent card
    lives in the HTML shell (`web/index.html`), where translatable text is
    legitimate (`lang`-tagged, minimal, plain). It appears once, the first
-   time Space Trucking is entered from the menu and before it is played
-   (loading the menu is not playing it, so the game raises a storage flag
+   time Space Trucking is opened and before it is played (the page also
+   serves the menu and the other games, so the game raises a storage flag
    for the shell to see); the choice persists; clearing site data re-asks. Native
    builds have no card and default to off.
 3. **No PII, ever.** Nothing identifying, nothing free-form: no names, no
@@ -24,8 +24,8 @@ dies on trust.
    precise enough to fingerprint. Aggregates and counts only.
 4. **Derived from cues, never from the sim.** The aggregator consumes the
    same `Cue` stream and coarse public state the audio does. It cannot
-   touch determinism: no telemetry code is reachable from `src/space_trucking/sim/` or
-   `src/space_trucking/net/`.
+   touch determinism: no telemetry code is reachable from `games/space-trucking/src/sim/` or
+   `games/space-trucking/src/net/`.
 5. **Local-first and inspectable.** The buffer is a human-readable `TLM1`
    string under one storage key. Anyone can read exactly what would be
    shared, because it is sitting in their own storage in plain lines.

@@ -1,19 +1,35 @@
 #!/usr/bin/env bash
-# Builds the wasm binary and assembles the static site into dist/web/.
+# Assembles the static site into dist/web/: the menu's wasm, holding every
+# prototype, and one wasm per prototype for ?game=<slug>.
 # CI runs this same script, so it stays the single source of truth for layout.
+#
+#   ./scripts/build-web.sh             everything
+#   ./scripts/build-web.sh windfall    only those named, by slug; the menu is
+#                                      game-prototypes
 set -euo pipefail
 cd "$(git rev-parse --show-toplevel)"
 
-# Keep this in sync with the [[bin]] name in Cargo.toml
-BIN="game-prototypes"
 OUT="dist/web"
 
-cargo build --release --target wasm32-unknown-unknown
+# Each package's one binary has the package's name, and a prototype's is its
+# slug, which is also its directory in games/.
+if [ $# -gt 0 ]; then
+    BINS=("$@")
+else
+    BINS=(game-prototypes)
+    for manifest in games/*/Cargo.toml; do
+        BINS+=("$(basename "$(dirname "$manifest")")")
+    done
+fi
+
+cargo build --release --target wasm32-unknown-unknown "${BINS[@]/#/--package=}"
 
 rm -rf "$OUT"
 mkdir -p "$OUT"
 cp web/* "$OUT/"
-cp "target/wasm32-unknown-unknown/release/${BIN}.wasm" "$OUT/"
+for bin in "${BINS[@]}"; do
+    cp "target/wasm32-unknown-unknown/release/${bin}.wasm" "$OUT/"
+done
 # Lantern Line fetches its baked sounds at runtime rather than compiling
 # them in, so they sit beside the page at the same path as in the repo.
 mkdir -p "$OUT/assets/wnrpg"
@@ -29,10 +45,10 @@ sed -i.bak \
     -e "s|src=\"audio.js\"|src=\"audio.js?v=${STAMP}\"|" \
     -e "s|src=\"sapp_jsutils.js\"|src=\"sapp_jsutils.js?v=${STAMP}\"|" \
     -e "s|src=\"quad-storage.js\"|src=\"quad-storage.js?v=${STAMP}\"|" \
-    -e "s|load(\"${BIN}.wasm\")|load(\"${BIN}.wasm?v=${STAMP}\")|" \
+    -e "s|const STAMP = \"dev\"|const STAMP = \"${STAMP}\"|" \
     "$OUT/index.html"
 rm -f "$OUT/index.html.bak"
-grep -q "v=${STAMP}" "$OUT/index.html" || {
+[ "$(grep -c "${STAMP}" "$OUT/index.html")" -eq 5 ] || {
     echo "cache-bust stamp failed to apply; index.html references changed?" >&2
     exit 1
 }
@@ -50,15 +66,19 @@ WASM_FEATURES=(
     --enable-sign-ext
 )
 
-wasm="${OUT}/${BIN}.wasm"
-before=$(wc -c <"$wasm")
-if command -v wasm-opt >/dev/null 2>&1; then
-    wasm-opt -Oz --strip-debug --strip-producers "${WASM_FEATURES[@]}" "$wasm" -o "$wasm"
-    echo "wasm-opt: ${before} -> $(wc -c <"$wasm") bytes"
-else
+if ! command -v wasm-opt >/dev/null 2>&1; then
     # binaryen provides wasm-opt; CI always runs it, so this only costs you locally
-    echo "wasm-opt not found; shipping unoptimized wasm (${before} bytes)"
+    echo "wasm-opt not found; shipping unoptimized wasm"
 fi
+for bin in "${BINS[@]}"; do
+    wasm="${OUT}/${bin}.wasm"
+    before=$(wc -c <"$wasm")
+    if command -v wasm-opt >/dev/null 2>&1; then
+        wasm-opt -Oz --strip-debug --strip-producers "${WASM_FEATURES[@]}" "$wasm" -o "$wasm"
+    fi
+    echo "${bin}.wasm: ${before} -> $(wc -c <"$wasm") bytes"
+done
 
 echo "Bundle ready in ${OUT}/"
 echo "Serve locally: python3 -m http.server --directory ${OUT} 8080"
+echo "The menu is at /, and one prototype at /?game=<slug>"

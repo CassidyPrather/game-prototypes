@@ -6,13 +6,13 @@ and a bill that says what anything costs from the ground up. It is meant as
 a starting point for a resource pipeline that wants tuning, not a finished
 design. [Kitchen Garden](KITCHEN_GARDEN.md) is the demo built on it.
 
-It lives in `src/cooking.rs` and `src/cooking/`. It uses nothing but `std`,
-and its files only refer to each other through `super::`, so installing it
+It lives in `cooking.rs` and `cooking/`, under `games/kitchen-garden/src/`. It
+uses nothing but `std`, and its files only refer to each other through `super::`, so installing it
 elsewhere is a copy:
 
 ```bash
-cp src/cooking.rs   ../my-game/src/cooking.rs
-cp -r src/cooking   ../my-game/src/cooking
+cp games/kitchen-garden/src/cooking.rs  ../my-game/src/cooking.rs
+cp -r games/kitchen-garden/src/cooking  ../my-game/src/cooking
 # then `pub mod cooking;` (or `mod cooking;`) in your crate root
 ```
 
@@ -72,7 +72,7 @@ Bake   risen dough                     -> bread              14 s
 ...
 ```
 
-The full table is `RECIPES` in `src/cooking/recipe.rs`, 26 rows. Inputs
+The full table is `RECIPES` in `games/kitchen-garden/src/cooking/recipe.rs`, 26 rows. Inputs
 are unordered and duplicates count. Each recipe makes one of its output,
 so bills are always whole numbers. Its tests keep it well-formed:
 
@@ -148,7 +148,7 @@ let worth = b.raw_value(|f| my_prices[f.index()]) + b.steps;
 `bill` follows the first recipe for each food back to raw ingredients. Use
 it wherever a number should follow from the recipe rather than be set by
 hand: a price, a customer's patience, an XP reward, a crafting tier. Kitchen
-Garden prices every dish this way (`src/kitchen_garden/prices.rs`), so
+Garden prices every dish this way (`games/kitchen-garden/src/prices.rs`), so
 making a recipe longer reprices it automatically.
 
 ## Changing it

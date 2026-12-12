@@ -4,7 +4,8 @@ Looking back on it: [the reflection](https://wirenook.net/blog/reflections/kitch
 
 One day of cooking from a garden, for whoever comes to the hatch.
 
-Pick it from the [main menu](../README.md); `Escape` goes back there.
+Play it at <https://wirenook.net/game-prototypes/?game=kitchen-garden>, or run it with
+`cargo run -p kitchen-garden`.
 
 It is the demo of the reusable [cooking module](COOKING.md), and the case for
 it. The module only knows foods, processes, recipes and stations. This
@@ -85,14 +86,14 @@ game is that you can't do it all at once.
 
 ### Prices are derived, not set
 
-No dish has a hand-set price or patience. `src/kitchen_garden/prices.rs`
+No dish has a hand-set price or patience. `games/kitchen-garden/src/prices.rs`
 computes both from the cooking module's `bill`:
 
 - price = the raw ingredients' value + one coin per process step;
 - patience = 40 s + the dish's own cooking and waiting time + half a second
   per stroke of work.
 
-Lengthen a recipe in `src/cooking/recipe.rs` and it reprices itself, and its
+Lengthen a recipe in `games/kitchen-garden/src/cooking/recipe.rs` and it reprices itself, and its
 customers wait longer for it. That is the tuning hook the module exists to
 provide.
 
@@ -118,37 +119,36 @@ and then burnt (flame), dough rising (hourglass).
 | Click a finished station | Put the result in the pantry |
 | `M` | Mute |
 | `R`, `Enter` or click | Start a new day, once the day is over |
-| `Escape` | Back to the menu |
 
 ## How it is built
 
-The library side is in `src/cooking/` and `src/kitchen_garden/`; the
-macroquad side is in `src/games/kitchen_garden/`.
+The library side is in `games/kitchen-garden/src/cooking/` and `games/kitchen-garden/src/`; the
+macroquad side is in `games/kitchen-garden/src/frontend/`.
 
-- `src/cooking/` — the reusable module ([its own doc](COOKING.md)).
-- `src/kitchen_garden/day.rs` — the rules, as a deterministic state machine.
+- `games/kitchen-garden/src/cooking/` — the reusable module ([its own doc](COOKING.md)).
+- `games/kitchen-garden/src/day.rs` — the rules, as a deterministic state machine.
   - Commands: `move_food`, `stow_all`, `work`, `start`, `chore`.
   - `tick` at 20 Hz; `Cue`s out.
   - Food is only ever in a `Place`. `move_food` checks both ends before
     touching either, so a refused drag loses nothing.
   - Its `tests.rs` has a monkey that hammers it with nonsense, and a bot.
-- `src/kitchen_garden/prices.rs` — prices and patience, from bills.
-- `src/kitchen_garden/sfx.rs` — every sound, synthesised in one G major
+- `games/kitchen-garden/src/prices.rs` — prices and patience, from bills.
+- `games/kitchen-garden/src/sfx.rs` — every sound, synthesised in one G major
   pentatonic, with two loops (the garden, the hearth). Tests check every
   sound decodes, starts and ends silently, and that a busy moment cannot
   clip.
-- `src/games/kitchen_garden.rs` — the pointer and the cues.
+- `games/kitchen-garden/src/frontend.rs` — the pointer and the cues.
   - Pointer: pressing, holding to work, dragging, dropping, clicking.
   - Cues become sound and motion. `layout` holds every rectangle, shared by
     drawing and hit-testing.
-- `src/games/kitchen_garden/pen.rs` — soft vector shapes in frame units, and
+- `games/kitchen-garden/src/frontend/pen.rs` — soft vector shapes in frame units, and
   the palette.
-- `src/games/kitchen_garden/icons.rs` — a drawing for every food, process and
+- `games/kitchen-garden/src/frontend/icons.rs` — a drawing for every food, process and
   kind.
-- `src/games/kitchen_garden/draw.rs` — the scene, the hint bubbles, recipe
+- `games/kitchen-garden/src/frontend/draw.rs` — the scene, the hint bubbles, recipe
   cards, title and dusk summary.
-- `src/games/kitchen_garden/fx.rs` — particles and flying food (cosmetic).
-- `src/games/kitchen_garden/audio.rs` — the sound bank and the loops.
+- `games/kitchen-garden/src/frontend/fx.rs` — particles and flying food (cosmetic).
+- `games/kitchen-garden/src/frontend/audio.rs` — the sound bank and the loops.
 
 ### Knobs
 
@@ -157,12 +157,12 @@ macroquad side is in `src/games/kitchen_garden/`.
   `START_COINS`, `MARKS`, `crop()` and the starting pantry in `Day::new`.
 - **Prices** (`prices.rs`): raw values, market prices, `TIP`, the patience
   formula.
-- **Recipes** (`src/cooking/recipe.rs`).
+- **Recipes** (`games/kitchen-garden/src/cooking/recipe.rs`).
 
 The balance check is the bot in `day/tests.rs`: a careful cook who works one
 order at a time and keeps the fire fed and the garden planted. It must reach
 the first mark and not the third, and a cook who does nothing must earn
-nothing. `cargo test --lib kitchen_garden::day -- --nocapture` prints its
+nothing. `cargo test -p kitchen-garden day -- --nocapture` prints its
 days: about 35–65 coins over eight seeds.
 
 ## Ideas not yet tried

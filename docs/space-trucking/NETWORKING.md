@@ -86,11 +86,11 @@ from `splitmix` streams. The required properties, each a test:
 
 ## Module map
 
-`src/space_trucking/net/` — pure, deterministic, macroquad-free, like `sim`:
+`games/space-trucking/src/net/` — pure, deterministic, macroquad-free, like `sim`:
 `protocol.rs` (messages + line serialization, versioned like the save),
 `session.rs` (Helm and Client state machines), `guild.rs` (the server +
 `GLD1` persistence), `harness.rs` (FlakyLink + playout driver, test-facing).
-`examples/space_trucking_convoy.rs` runs (`cargo run --example space_trucking_convoy`) a six-client crew over hostile links and prints
+`games/space-trucking/examples/space_trucking_convoy.rs` runs (`cargo run -p space-trucking --example space_trucking_convoy`) a six-client crew over hostile links and prints
 the convergence trace — the "six client apps" in one command.
 
 The shipped frontend consumes none of this yet: the slice's visible

@@ -19,9 +19,11 @@
 
 use std::f32::consts::PI;
 
-use game_prototypes::VERSION;
 use game_prototypes::shell::sfx::Sfx;
 use game_prototypes::shell::{GameId, Menu, Step};
+use game_shell::iris;
+use game_shell::ui::{self, Frame, MqVec2, pulse, with_alpha};
+use git_version::VERSION;
 use macroquad::color::Color;
 use macroquad::input::{
     KeyCode, MouseButton, get_last_key_pressed, is_key_pressed, is_mouse_button_pressed,
@@ -31,7 +33,6 @@ use macroquad::text::Font;
 
 use crate::games;
 use crate::sounds::Sounds;
-use crate::ui::{self, Frame, MqVec2, pulse, with_alpha};
 
 /// wirenook's palette, from its press kit.
 pub mod brand {
@@ -52,7 +53,7 @@ pub mod brand {
     pub const SKY_MID: Color = hex(0x51_9e_d5, 1.0);
     pub const SKY_LOW: Color = hex(0x8a_bb_e9, 1.0);
 
-    pub const ICE: Color = hex(0xd7_fb_ff, 1.0);
+    pub use game_shell::iris::{ICE, NIGHT};
     pub const CYAN: Color = hex(0x73_f4_ff, 1.0);
     pub const VIOLET: Color = hex(0x6d_2c_95, 1.0);
     pub const MAGENTA: Color = hex(0xff_00_e6, 1.0);
@@ -78,7 +79,6 @@ pub mod brand {
     pub const SPARK_LILAC: Color = Color::new(221.0 / 255.0, 200.0 / 255.0, 235.0 / 255.0, 0.34);
 
     // Nightmode wallpapers: each prototype's screen, and the dive into one.
-    pub const NIGHT: Color = hex(0x0b_0c_25, 1.0);
     pub const NIGHT_HIGH: Color = hex(0x13_15_3f, 1.0);
     pub const NIGHT_VIOLET: Color = hex(0x15_08_6a, 1.0);
 }
@@ -105,8 +105,6 @@ const POINTER_REST: f32 = 1.5;
 const LAUNCH_SECS: f32 = 0.5;
 /// The iris opening back onto the menu after leaving a prototype.
 const RETURN_SECS: f32 = 0.45;
-/// The iris opening onto a prototype once it has loaded.
-pub const REVEAL_SECS: f32 = 0.45;
 /// What a "seconds since" timer starts at: long enough ago that nothing
 /// it drives is still moving.
 const LONG_AGO: f32 = 1000.0;
@@ -1014,60 +1012,18 @@ impl Screen {
             frame.poly(
                 frame.at(screen),
                 64,
-                close * cover(screen),
+                close * iris::cover(screen),
                 0.0,
                 brand::NIGHT,
             );
         } else if self.from_game && self.shown < RETURN_SECS {
-            iris(
+            iris::draw(
                 frame,
                 screen,
                 ease_out_cubic(unit(self.shown / RETURN_SECS)),
             );
         }
     }
-}
-
-/// The iris opening onto a prototype that has just loaded, laid over its
-/// first frames. `age` is seconds since it started.
-pub fn reveal(frame: &Frame, age: f32) {
-    iris(
-        frame,
-        MqVec2::new(ui::FRAME_W * 0.5, ui::FRAME_H * 0.5),
-        ease_out_cubic(unit(age / REVEAL_SECS)),
-    );
-}
-
-/// Night everywhere outside a circle around `centre`, in frame units, open
-/// by `open`: `0` is shut, `1` clears the whole frame.
-fn iris(frame: &Frame, centre: MqVec2, open: f32) {
-    if open >= 1.0 {
-        return;
-    }
-    let reach = cover(centre);
-    let radius = open * reach;
-    frame.arc(frame.at(centre), radius, reach, 0.0, 360.0, brand::NIGHT);
-    frame.arc(
-        frame.at(centre),
-        radius,
-        3.0,
-        0.0,
-        360.0,
-        with_alpha(brand::ICE, 1.0 - open),
-    );
-}
-
-/// How far a circle around `centre` has to reach to cover the frame.
-fn cover(centre: MqVec2) -> f32 {
-    [
-        MqVec2::ZERO,
-        MqVec2::new(ui::FRAME_W, 0.0),
-        MqVec2::new(0.0, ui::FRAME_H),
-        MqVec2::new(ui::FRAME_W, ui::FRAME_H),
-    ]
-    .iter()
-    .map(|&corner| corner.distance(centre))
-    .fold(0.0, f32::max)
 }
 
 /// The page: wirenook's sky, a gradient at 155°, painted across the whole
