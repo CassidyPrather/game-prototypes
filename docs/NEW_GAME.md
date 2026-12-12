@@ -35,7 +35,8 @@ any match arm you miss.
 1. **A `GameId` variant**, its name and its slug in `src/shell.rs`,
    appended to `GameId::ALL` in the order the menu should show it. The slug
    is the game's name in URLs (`?game=<slug>`, and its reflection's address
-   on wirenook.net), so it never changes once published.
+   on wirenook.net), so it never changes once published. `delisted` keeps
+   a game off the menu, reachable by its link alone.
 2. **The library half**: `src/<game>.rs` and `src/<game>/`, declared in
    `src/lib.rs`. Pure and deterministic, no macroquad. The shape every
    prototype here keeps: a seed and an input struct go in, the sim advances
@@ -56,7 +57,11 @@ any match arm you miss.
 5. **Docs**: `docs/<GAME>.md` (what it is, its rules and knobs, its
    commands), an entry in the README's list, a section in `SKILL.md`, and a
    `CREDITS.md` row for every asset at intake.
-6. **Checks**, the same as CI runs:
+6. **The games page**, <https://wirenook.net/games/>, which is how players
+   find it: a line in `content/games.md` in the
+   [site's repository](https://github.com/CassidyPrather/cassidyprather.github.io),
+   and an 800x600 screenshot named for the slug. Deploy the game first.
+7. **Checks**, the same as CI runs:
 
    ```bash
    cargo fmt --check

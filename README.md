@@ -2,8 +2,9 @@
 
 Cassidy's small game prototypes, behind one menu. Rust +
 [macroquad](https://macroquad.rs/), compiled to wasm and deployed as a
-static page, playable at <https://wirenook.net/game-prototypes/>. Native
-desktop builds work too.
+static page, playable from <https://wirenook.net/games/>, which links straight
+into each game. The menu itself is at `wirenook.net/game-prototypes/`, and
+nothing on the site links to it. Native desktop builds work too.
 
 This is also where Cassidy's new games start: a small one moves in here as
 another prototype, and a big one starts as its own repository from a copy of
@@ -30,6 +31,12 @@ without reading; the name is there so a shelf of them stays usable.
 | Click a window peeking in at the side | Bring it to the centre |
 | Escape | Leave a prototype for the menu (Amoeba first spends it closing its own panels) |
 | The back arrow in a corner, tapped or clicked | Leave a prototype for the menu, on a screen with no Escape key |
+
+Leitmotif and Kitchen Garden are **delisted** (`GameId::delisted`): the
+carousel leaves them out, and they open by direct link. Pressing on past
+either end of the carousel, five times in a row, lets them in at that end
+until the page is reloaded. Only keys count, since a trackpad coasting to a
+stop would do it by accident.
 
 Moving, hovering, hitting the end of the shelf, starting and leaving each
 have a short synthesised sound and a bit of motion; starting closes an iris

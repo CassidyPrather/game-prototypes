@@ -36,7 +36,8 @@ pub enum GameId {
 }
 
 impl GameId {
-    /// Every prototype, in the order the menu lists them.
+    /// Every prototype, in the order the menu lists them, along with the
+    /// [`delisted`](Self::delisted) ones it does not.
     pub const ALL: [Self; 8] = [
         Self::Leitmotif,
         Self::SandNomad,
@@ -47,6 +48,15 @@ impl GameId {
         Self::Windfall,
         Self::LanternLine,
     ];
+
+    /// Whether the menu leaves this prototype out until someone goes looking
+    /// for it ([`Menu::press`]). Its `?game=<slug>` address still opens it,
+    /// which is how its reflection on wirenook.net gets in. The games page
+    /// there has the same entries commented out, in its `content/games.md`.
+    #[must_use]
+    pub const fn delisted(self) -> bool {
+        matches!(self, Self::Leitmotif | Self::KitchenGarden)
+    }
 
     /// Display name, the one piece of text the menu shows.
     #[must_use]
@@ -87,23 +97,68 @@ impl GameId {
     }
 }
 
-/// Where the menu is pointing.
+/// Presses in a row against an end of the carousel that bring the delisted
+/// prototypes in. More than anyone spends finding out that it is the end.
+pub const MASHES: u8 = 5;
+
+/// An end of the carousel.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum End {
+    First,
+    Last,
+}
+
+/// What a [`Menu::press`] came to.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Step {
+    /// The pointer moved.
+    Moved,
+    /// The pointer is at that end already.
+    Blocked,
+    /// The delisted prototypes joined the carousel at that end, and the
+    /// pointer moved onto the nearest. `ahead` of them came in before
+    /// everything else, so that is how far every other entry has shifted.
+    Revealed { ahead: usize },
+}
+
+/// Where the menu is pointing, and what there is to point at.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct Menu {
     index: usize,
+    /// Presses in a row against the end the pointer is at.
+    mashed: u8,
+    /// The end the delisted prototypes were let in at, once they have been.
+    revealed: Option<End>,
 }
 
 impl Menu {
     /// A menu pointing at the first prototype.
     #[must_use]
     pub const fn new() -> Self {
-        Self { index: 0 }
+        Self {
+            index: 0,
+            mashed: 0,
+            revealed: None,
+        }
+    }
+
+    /// The prototypes on the carousel, first to last: [`GameId::ALL`]'s
+    /// order, with the delisted ones absent or together at one end.
+    pub fn entries(self) -> impl Iterator<Item = GameId> {
+        let delisted_at = move |end| {
+            GameId::ALL
+                .into_iter()
+                .filter(move |id| id.delisted() && self.revealed == Some(end))
+        };
+        delisted_at(End::First)
+            .chain(GameId::ALL.into_iter().filter(|id| !id.delisted()))
+            .chain(delisted_at(End::Last))
     }
 
     /// How many prototypes there are to choose between.
     #[must_use]
-    pub const fn len() -> usize {
-        GameId::ALL.len()
+    pub fn count(self) -> usize {
+        self.entries().count()
     }
 
     /// Position of the pointer, for the renderer.
@@ -114,39 +169,60 @@ impl Menu {
 
     /// The prototype under the pointer.
     #[must_use]
-    pub const fn selected(self) -> GameId {
-        GameId::ALL[self.index]
+    pub fn selected(self) -> GameId {
+        // The index never leaves the list, so the fallback is never taken.
+        self.entries().nth(self.index).unwrap_or(GameId::ALL[0])
     }
 
-    /// Move the pointer by `delta` entries, wrapping at both ends. With one
-    /// prototype this does nothing, which is why the menu hides its arrows
-    /// until there are two.
-    // The list is a handful of entries, so nothing is lost turning its
-    // length into a step and back.
-    #[allow(
-        clippy::cast_possible_wrap,
-        clippy::cast_possible_truncation,
-        clippy::cast_sign_loss
-    )]
-    pub const fn move_by(&mut self, delta: i32) {
-        // `rem_euclid` rather than `%` so a negative step wraps to the end
-        // of the list instead of landing on a negative index.
-        let len = Self::len() as i32;
-        self.index = (self.index as i32 + delta).rem_euclid(len) as usize;
-    }
-
-    /// Point at `id`.
-    pub fn point_to(&mut self, id: GameId) {
-        if let Some(index) = GameId::ALL.iter().position(|&each| each == id) {
+    /// Move the pointer one entry along, `forward` or back, stopping at the
+    /// ends. Says whether it moved.
+    pub fn step(&mut self, forward: bool) -> bool {
+        let to = if forward {
+            Some(self.index + 1).filter(|&index| index < self.count())
+        } else {
+            self.index.checked_sub(1)
+        };
+        if let Some(index) = to {
             self.index = index;
+            self.mashed = 0;
+        }
+        to.is_some()
+    }
+
+    /// [`step`](Self::step), for a key press. Pressing on against an end
+    /// [`MASHES`] times in a row lets the delisted prototypes in there.
+    pub fn press(&mut self, forward: bool) -> Step {
+        if self.step(forward) {
+            return Step::Moved;
+        }
+        if self.revealed.is_some() {
+            return Step::Blocked;
+        }
+        self.mashed += 1;
+        if self.mashed < MASHES {
+            return Step::Blocked;
+        }
+        let listed = self.count();
+        self.revealed = Some(if forward { End::Last } else { End::First });
+        let ahead = if forward { 0 } else { self.count() - listed };
+        self.index += ahead;
+        self.step(forward);
+        Step::Revealed { ahead }
+    }
+
+    /// Point at `id`, ignoring one that is not on the carousel.
+    pub fn point_to(&mut self, id: GameId) {
+        if let Some(index) = self.entries().position(|each| each == id) {
+            self.point_at(index);
         }
     }
 
     /// Point at `index`, ignoring one that is past the end. The renderer
-    /// calls this when the mouse is over an entry.
-    pub const fn point_at(&mut self, index: usize) {
-        if index < Self::len() {
+    /// calls this when a window is clicked.
+    pub fn point_at(&mut self, index: usize) {
+        if index < self.count() {
             self.index = index;
+            self.mashed = 0;
         }
     }
 }
@@ -155,70 +231,101 @@ impl Menu {
 mod tests {
     use super::*;
 
+    /// Every prototype on the carousel, walked from the first to the last.
+    fn walk(mut menu: Menu) -> Vec<GameId> {
+        while menu.step(false) {}
+        let mut seen = vec![menu.selected()];
+        while menu.step(true) {
+            seen.push(menu.selected());
+        }
+        seen
+    }
+
+    /// A menu pressed against one end until something gives, and what did.
+    fn mash(forward: bool) -> (Menu, Step) {
+        let mut menu = Menu::new();
+        while menu.step(forward) {}
+        for press in 1..MASHES {
+            assert_eq!(menu.press(forward), Step::Blocked, "press {press}");
+        }
+        let step = menu.press(forward);
+        (menu, step)
+    }
+
     #[test]
-    fn a_new_menu_points_at_the_first_prototype() {
+    fn a_new_menu_lists_everything_but_the_delisted() {
         let menu = Menu::new();
-        assert_eq!(menu.index(), 0);
-        assert_eq!(menu.selected(), GameId::ALL[0]);
         assert_eq!(menu, Menu::default());
-    }
-
-    #[test]
-    fn moving_wraps_at_both_ends() {
-        let mut menu = Menu::new();
-        // Walk the whole list twice in each direction and stay in bounds.
-        for step in 0..(Menu::len() * 2) {
-            assert_eq!(menu.index(), step % Menu::len());
-            menu.move_by(1);
+        let seen = walk(menu);
+        for id in GameId::ALL {
+            assert_eq!(seen.contains(&id), !id.delisted(), "{id:?}");
         }
-        assert_eq!(menu.index(), 0);
-        menu.move_by(-1);
-        assert_eq!(
-            menu.index(),
-            Menu::len() - 1,
-            "moving up from the top wraps"
-        );
-        menu.move_by(1);
-        assert_eq!(menu.index(), 0, "moving down from the bottom wraps");
+        assert_eq!(menu.selected(), seen[0]);
     }
 
     #[test]
-    fn a_big_jump_still_lands_on_an_entry() {
-        let mut menu = Menu::new();
-        for delta in [-97, -1, 0, 1, 3, 1000] {
-            menu.move_by(delta);
-            assert!(menu.index() < Menu::len(), "landed on {}", menu.index());
+    fn mashing_either_end_lets_the_delisted_in_there() {
+        for forward in [false, true] {
+            let mut end = Menu::new();
+            while end.step(forward) {}
+            let (menu, step) = mash(forward);
+            let Step::Revealed { ahead } = step else {
+                panic!("mashing came to {step:?}");
+            };
+            assert!(menu.selected().delisted(), "on {:?}", menu.selected());
+
+            // One step back is the window that was at the end, shifted by
+            // exactly what the renderer was told.
+            let mut back = menu;
+            assert!(back.step(!forward));
+            assert_eq!(back.selected(), end.selected());
+            assert_eq!(back.index(), end.index() + ahead);
+
+            let seen = walk(menu);
+            assert_eq!(seen.len(), GameId::ALL.len());
+            for id in GameId::ALL {
+                assert!(seen.contains(&id), "{id:?} is still missing");
+            }
         }
     }
 
     #[test]
-    fn pointing_past_the_end_is_ignored() {
+    fn presses_against_an_end_only_count_in_a_row() {
         let mut menu = Menu::new();
-        menu.point_at(Menu::len() - 1);
-        assert_eq!(menu.index(), Menu::len() - 1);
-        menu.point_at(Menu::len());
+        for _ in 0..3 {
+            for _ in 1..MASHES {
+                assert_eq!(menu.press(false), Step::Blocked);
+            }
+            assert_eq!(menu.press(true), Step::Moved);
+            assert_eq!(menu.press(false), Step::Moved);
+        }
+    }
+
+    #[test]
+    fn stepping_without_pressing_never_lets_the_delisted_in() {
+        let mut menu = Menu::new();
+        for _ in 0..100 {
+            assert!(!menu.step(false));
+        }
+        assert_eq!(menu, Menu::new());
+    }
+
+    #[test]
+    fn pointing_off_the_carousel_is_ignored() {
+        let mut menu = Menu::new();
+        menu.point_at(menu.count() - 1);
+        let last = menu;
+        menu.point_at(menu.count());
         menu.point_at(usize::MAX);
-        assert_eq!(menu.index(), Menu::len() - 1, "an off-list hover moved it");
-    }
-
-    #[test]
-    fn every_prototype_is_reachable_and_named() {
-        let mut menu = Menu::new();
-        let mut seen = Vec::new();
-        for _ in 0..Menu::len() {
-            let id = menu.selected();
-            assert!(!id.name().is_empty(), "{id:?} has no name");
-            seen.push(id);
-            menu.move_by(1);
-        }
-        assert_eq!(seen, GameId::ALL, "the menu does not visit every entry");
+        menu.point_to(GameId::Leitmotif);
+        assert_eq!(menu, last);
     }
 
     #[test]
     fn every_slug_names_its_own_prototype() {
         for id in GameId::ALL {
             assert_eq!(GameId::from_slug(id.slug()), Some(id));
-            let mut menu = Menu::new();
+            let (mut menu, _) = mash(true);
             menu.point_to(id);
             assert_eq!(menu.selected(), id);
         }
@@ -227,8 +334,9 @@ mod tests {
     }
 
     #[test]
-    fn slugs_are_url_safe() {
+    fn names_are_there_and_slugs_are_url_safe() {
         for id in GameId::ALL {
+            assert!(!id.name().is_empty(), "{id:?} has no name");
             assert!(
                 id.slug()
                     .chars()

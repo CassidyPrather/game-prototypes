@@ -21,7 +21,7 @@ use std::f32::consts::PI;
 
 use game_prototypes::VERSION;
 use game_prototypes::shell::sfx::Sfx;
-use game_prototypes::shell::{GameId, Menu};
+use game_prototypes::shell::{GameId, Menu, Step};
 use macroquad::color::Color;
 use macroquad::input::{
     KeyCode, MouseButton, get_last_key_pressed, is_key_pressed, is_mouse_button_pressed,
@@ -308,36 +308,41 @@ impl Screen {
     /// Arrows, WASD and the wheel all walk the carousel.
     fn read_keys(&mut self, menu: &mut Menu, sounds: &Sounds) {
         let pressed = |keys: [KeyCode; 4]| keys.iter().any(|&key| is_key_pressed(key));
-        let mut step = 0;
-        if pressed([KeyCode::Right, KeyCode::Down, KeyCode::D, KeyCode::S]) {
-            step += 1;
-        }
-        if pressed([KeyCode::Left, KeyCode::Up, KeyCode::A, KeyCode::W]) {
-            step -= 1;
-        }
-        if step != 0 {
+        let forward = pressed([KeyCode::Right, KeyCode::Down, KeyCode::D, KeyCode::S]);
+        let back = pressed([KeyCode::Left, KeyCode::Up, KeyCode::A, KeyCode::W]);
+        let sfx = |forward| if forward { Sfx::Next } else { Sfx::Prev };
+
+        if forward != back {
             self.arrows_pressed = 0.0;
             self.mouse_idle = POINTER_REST;
-        }
-        let (_, wheel) = mouse_wheel();
-        if step == 0 && wheel != 0.0 && self.wheel_turned > 0.2 {
-            step = if wheel < 0.0 { 1 } else { -1 };
-            self.wheel_turned = 0.0;
-        }
-        if step == 0 {
+            match menu.press(forward) {
+                Step::Moved => self.moved(sounds, sfx(forward)),
+                Step::Blocked => {
+                    // Nowhere to go: say so with a shake and a knock rather
+                    // than silently doing nothing.
+                    self.shake = 0.0;
+                    self.shake_dir = if forward { 1.0 } else { -1.0 };
+                    sounds.play(Sfx::Bump);
+                }
+                Step::Revealed { ahead } => {
+                    // Keep every window where it was drawn, so the new ones
+                    // slide in rather than the whole shelf jumping.
+                    self.scroll += ahead as f32;
+                    self.moved(sounds, sfx(forward));
+                }
+            }
             return;
         }
 
-        if Menu::len() < 2 {
-            // Nowhere to go: say so with a shake and a knock rather than
-            // silently doing nothing.
-            self.shake = 0.0;
-            self.shake_dir = step as f32;
-            sounds.play(Sfx::Bump);
-            return;
+        // The wheel just stops at an end. A trackpad coasts on for a second
+        // after the fingers leave it, which would count as mashing.
+        let (_, wheel) = mouse_wheel();
+        if wheel != 0.0 && self.wheel_turned > 0.2 {
+            self.wheel_turned = 0.0;
+            if menu.step(wheel < 0.0) {
+                self.moved(sounds, sfx(wheel < 0.0));
+            }
         }
-        menu.move_by(step);
-        self.moved(sounds, if step > 0 { Sfx::Next } else { Sfx::Prev });
     }
 
     /// The pointer landed on a different window.
@@ -407,7 +412,7 @@ impl Screen {
         // The chosen window is drawn on top, so it wins where they overlap.
         let chosen = menu.index();
         std::iter::once(chosen)
-            .chain((0..Menu::len()).filter(|&index| index != chosen))
+            .chain((0..menu.count()).filter(|&index| index != chosen))
             .find(|&index| {
                 let place = self.place(index, chosen);
                 let offset = at - place.centre;
@@ -429,7 +434,7 @@ impl Screen {
 
         // Neighbours first, so the chosen window sits over them.
         let chosen = menu.index();
-        for (index, &id) in GameId::ALL.iter().enumerate() {
+        for (index, id) in menu.entries().enumerate() {
             if index != chosen {
                 self.card(
                     frame,
@@ -449,7 +454,7 @@ impl Screen {
             loaded == Some(id),
         );
 
-        self.hints(frame);
+        self.hints(frame, menu);
         self.version(frame);
         self.dive(frame, menu);
     }
@@ -926,12 +931,12 @@ impl Screen {
     /// What to press, as chips: the arrows once there is somewhere to move
     /// to, and the return key, which is the one thing being asked for.
     /// Pressing a key presses its cap.
-    fn hints(&self, frame: &Frame) {
+    fn hints(&self, frame: &Frame, menu: Menu) {
         let appear = ease_out_cubic(unit((self.shown - 0.3) / 0.4));
         let y = (1.0 - appear).mul_add(24.0, ui::FRAME_H - 44.0);
         let centre = ui::FRAME_W * 0.5;
 
-        if Menu::len() > 1 {
+        if menu.count() > 1 {
             let pressed = self.arrows_pressed < 0.14;
             for (dx, dir) in [(-122.0, -1.0), (-86.0, 1.0)] {
                 let at = MqVec2::new(centre + dx, y);

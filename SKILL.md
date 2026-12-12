@@ -78,6 +78,10 @@ not. Both are split the same way, project first and prototype second.
 - `src/lib.rs` — the library root.
 - `src/shell.rs` — the menu's state: `GameId`, and where the pointer is.
   Unit-tested; adding a prototype starts with a variant here.
+  `GameId::delisted` keeps one off the carousel, which stops at its ends,
+  until a key is pressed against an end `MASHES` times in a row
+  (`Menu::press`). `?game=` still opens it. wirenook.net/games is the public
+  list, kept in the site's repository (`content/games.md`), and has to agree.
 - `src/shell/back.rs` — where the on-screen back button goes: in a
   letterbox bar when there is room, else on the prototype's `back_spot`.
 - `src/shell/sfx.rs` — the menu's sounds (move, hover, bump, launch,
