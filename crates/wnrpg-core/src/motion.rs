@@ -9,7 +9,9 @@
 //!    ordinary token. Whoever is in the cell it enters is *rammed* and left
 //!    for the caller to knock aside; an ordinary mover stepping into the
 //!    cell a heavy one is entering is cancelled. Two heavies entering one
-//!    cell both stop.
+//!    cell both stop. A heavy may be several cells long: its cars follow
+//!    its front ([`Mover::tail`]), and only the cell its last car leaves
+//!    comes free.
 //! 3. **Clash.** Two or more movers stepping into the same cell all stop.
 //!    Nobody wins a tie; that is the point of the rule.
 //! 4. **Swap.** Two movers stepping into each other's cells both stop:
@@ -34,13 +36,32 @@ use crate::hex::{Dir, Hex};
 pub type Id = u32;
 
 /// One token's step this tick.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Mover {
     pub id: Id,
     pub from: Hex,
     pub to: Hex,
     /// Never stopped by ordinary tokens; rams them instead.
     pub heavy: bool,
+    /// A heavy mover's other cells, from its front back. Each is filled by
+    /// the one ahead of it, and `from` by the first of them. Empty for
+    /// anything one cell long.
+    pub tail: Vec<Hex>,
+}
+
+impl Mover {
+    /// The cells it still fills after a step that goes through, besides
+    /// the one it enters.
+    fn followed(&self) -> impl Iterator<Item = Hex> + '_ {
+        std::iter::once(self.from)
+            .chain(self.tail.iter().copied())
+            .take(self.tail.len())
+    }
+
+    /// The cell that comes free when its step goes through.
+    fn leaves(&self) -> Hex {
+        self.tail.last().copied().unwrap_or(self.from)
+    }
 }
 
 /// Why a step was cancelled.
@@ -92,8 +113,8 @@ impl Report {
 
 /// Resolve one tick of simultaneous steps.
 ///
-/// `occupants` is every token on the map, movers included, by the cell it
-/// stands in at the start of the tick. `passable(id, cell)` says whether
+/// `occupants` is every token on the map, movers included, by the cells it
+/// fills at the start of the tick. `passable(id, cell)` says whether
 /// that mover could enter that cell if it were empty.
 #[must_use]
 pub fn resolve_moves(
@@ -106,7 +127,7 @@ pub fn resolve_moves(
 
     for m in movers {
         if passable(m.id, m.to) {
-            active.insert(m.id, *m);
+            active.insert(m.id, m.clone());
         } else {
             report
                 .outcomes
@@ -115,7 +136,7 @@ pub fn resolve_moves(
     }
 
     // Heavies first: they only answer to each other.
-    let heavies: Vec<Mover> = active.values().filter(|m| m.heavy).copied().collect();
+    let heavies: Vec<Mover> = active.values().filter(|m| m.heavy).cloned().collect();
     let mut heavy_cells: BTreeMap<Hex, Id> = BTreeMap::new();
     for h in &heavies {
         let rivals: Vec<Id> = heavies
@@ -154,12 +175,19 @@ pub fn resolve_moves(
     let vacated: BTreeSet<Hex> = heavies
         .iter()
         .filter(|h| report.moved(h.id))
-        .map(|h| h.from)
+        .map(Mover::leaves)
         .collect();
+    for h in heavies.iter().filter(|h| report.moved(h.id)) {
+        heavy_cells.extend(h.followed().map(|cell| (cell, h.id)));
+    }
     let stopped_heavies: BTreeMap<Hex, Id> = heavies
         .iter()
         .filter(|h| !report.moved(h.id))
-        .map(|h| (h.from, h.id))
+        .flat_map(|h| {
+            std::iter::once(h.from)
+                .chain(h.tail.iter().copied())
+                .map(|cell| (cell, h.id))
+        })
         .collect();
     let ids: Vec<Id> = active.keys().copied().collect();
     for id in ids {
@@ -330,6 +358,7 @@ pub fn resolve_pushes(
                 from: at[&id],
                 to: at[&id].step(dir),
                 heavy: false,
+                tail: vec![],
             })
             .collect();
         let report = resolve_moves(&movers, &occupants, &passable);
@@ -380,6 +409,7 @@ mod tests {
             from,
             to: from.step(dir),
             heavy: false,
+            tail: vec![],
         }
     }
 
@@ -422,24 +452,9 @@ mod tests {
         // A, B and the cell south-east of A are mutual neighbours.
         let d = A.step(Dir::SE);
         let movers = [
-            Mover {
-                id: 1,
-                from: A,
-                to: B,
-                heavy: false,
-            },
-            Mover {
-                id: 2,
-                from: B,
-                to: d,
-                heavy: false,
-            },
-            Mover {
-                id: 3,
-                from: d,
-                to: A,
-                heavy: false,
-            },
+            mv(1, A, Dir::E),
+            mv(2, B, Dir::between(B, d).unwrap()),
+            mv(3, d, Dir::between(d, A).unwrap()),
         ];
         let r = resolve_moves(&movers, &occ(&[(1, A), (2, B), (3, d)]), |_, _| true);
         assert!(r.moved(1) && r.moved(2) && r.moved(3));
@@ -453,6 +468,7 @@ mod tests {
                 from: A,
                 to: B,
                 heavy: true,
+                tail: vec![],
             },
             mv(2, C, Dir::W),
         ];
@@ -468,6 +484,38 @@ mod tests {
             }]
         );
         assert_eq!(r.outcomes[&2], Outcome::Blocked(Blocked::Heavy(9)));
+    }
+
+    #[test]
+    fn a_long_heavy_frees_only_the_cell_its_last_car_leaves() {
+        // Front on B with a car on A, rolling east.
+        let train = Mover {
+            id: 9,
+            from: B,
+            to: C,
+            heavy: true,
+            tail: vec![A],
+        };
+        let behind = A.step(Dir::W);
+        let beside = A.step(Dir::SE);
+        let occupied = occ(&[(9, B), (9, A), (1, behind), (2, beside)]);
+        let r = resolve_moves(
+            &[
+                train,
+                mv(1, behind, Dir::E),
+                mv(2, beside, Dir::between(beside, B).unwrap()),
+            ],
+            &occupied,
+            |_, _| true,
+        );
+        assert!(r.moved(9));
+        assert!(r.moved(1), "one may follow the last car");
+        assert_eq!(
+            r.outcomes[&2],
+            Outcome::Blocked(Blocked::Heavy(9)),
+            "the car rolls into the cell the front left"
+        );
+        assert_eq!(r.rams, vec![]);
     }
 
     #[test]

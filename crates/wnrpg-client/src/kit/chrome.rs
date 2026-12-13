@@ -4,8 +4,10 @@
 //! the top line, tick rulers and four-pointed sparkles (see the menu, and
 //! wirenook.net/style). Here they are redrawn for a night scene: dark
 //! glass with violet stripes, an ice outer line and a violet inner one,
-//! gems at the corners, and a ruler along the top that a panel's accent
-//! colour runs through. Ornament is welcome; it never sits where words do.
+//! gems at the corners, and three chips set into the top line in the
+//! panel's accent colour. The rulers belong to the drawing board, so they
+//! run down the two sides of the map ([`ruler`]) and nowhere else.
+//! Ornament is welcome; it never sits where words do.
 
 use macroquad::color::Color;
 use macroquad::math::{Rect, Vec2, vec2};
@@ -35,7 +37,7 @@ impl Chrome {
     }
 
     /// A panel: shadow, striped glass, double border, corner gems, and a
-    /// ruler along the top in the accent colour.
+    /// run of chips on the top line in the accent colour.
     pub fn panel(&self, r: Rect, accent: Color, clock: f32) {
         let (x, y, w, h) = (r.x.floor(), r.y.floor(), r.w.round(), r.h.round());
         rect(x + 2.0, y + 2.0, w, h, alpha(INK, 0.7));
@@ -50,20 +52,18 @@ impl Chrome {
         // Double border.
         frame_lines(x, y, w, h, alpha(ICE, 0.85));
         frame_lines(x + 2.0, y + 2.0, w - 4.0, h - 4.0, alpha(VIOLET, 0.9));
-        // The ruler.
-        let mut tx = x + 4.0;
-        let mut i = 0;
-        while tx < x + w - 4.0 {
-            let tall = if i % 4 == 0 { 2.0 } else { 1.0 };
+        // The chips, long to short, set into the top line.
+        let mut cx = x + 5.0;
+        for (i, len) in [9.0, 5.0, 2.0].into_iter().enumerate() {
+            rect(cx - 1.0, y, len + 2.0, 1.0, INK);
             rect(
-                tx,
-                y + 3.0,
-                1.0,
-                tall,
-                alpha(mix(LAVENDER, accent, 0.5), 0.6),
+                cx,
+                y - 1.0,
+                len,
+                2.0,
+                mix(accent, LAVENDER, i as f32 * 0.35),
             );
-            tx += 3.0;
-            i += 1;
+            cx += len + 2.0;
         }
         // Corner gems, one of which glints now and then.
         let corners = [
@@ -135,6 +135,35 @@ impl Chrome {
 impl Default for Chrome {
     fn default() -> Self {
         Self::new()
+    }
+}
+
+/// An engineering rule down one side of the map.
+///
+/// A tick every `unit` pixels, longer on the fives, marked off from `zero` and running from
+/// `top` to `bottom`. `inward` is the way the ticks point, 1 or -1. It is
+/// marked from a point on the map, so it slides as the map does.
+pub fn ruler(x: f32, (top, bottom): (f32, f32), zero: f32, unit: f32, inward: f32) {
+    let edge = if inward > 0.0 { x } else { x - 1.0 };
+    rect(edge, top, 1.0, bottom - top, alpha(LAVENDER, 0.45));
+    let first = ((top - zero) / unit).ceil() as i32;
+    let last = ((bottom - zero) / unit).floor() as i32;
+    for i in first..=last {
+        let (len, strong) = match i.rem_euclid(10) {
+            0 => (8.0, 0.85),
+            5 => (5.0, 0.6),
+            _ => (2.0, 0.4),
+        };
+        let y = (zero + i as f32 * unit).round();
+        let from = if inward > 0.0 { x } else { x - len };
+        rect(from, y, len, 1.0, alpha(LAVENDER, strong));
+        if i == 0 {
+            let tip = x + inward * 11.0;
+            for k in 0..3 {
+                let k = k as f32;
+                rect(tip + inward * k, y - k, 1.0, 1.0 + 2.0 * k, alpha(ICE, 0.8));
+            }
+        }
     }
 }
 

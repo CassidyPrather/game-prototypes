@@ -21,7 +21,7 @@ use wnrpg_lantern::map::{Board, Feature, LANTERN_FULL};
 use wnrpg_lantern::run::{Sight, TICKS, View};
 use wnrpg_lantern::token::{FRIENDLY, HOSTILE, Kind, Mood, TokenId};
 
-use super::world::{Puppet, puppets};
+use super::world::{Car, Puppet, puppets};
 
 /// One slice of the round.
 #[derive(Clone, Debug)]
@@ -205,6 +205,18 @@ impl Stage {
                 _ => Sight::Never,
             }
         });
+        // Land first seen this round is blank in the view before it; fill it
+        // in as it was found, or it would pop up only once the round is over.
+        let mut board = before.board.clone();
+        for (h, _) in before
+            .sight
+            .iter()
+            .filter(|(h, s)| **s == Sight::Never && after.knows(*h))
+        {
+            if let Some(c) = board.get_mut(h) {
+                *c = after.board.at(h);
+            }
+        }
         let mut ghosts = BTreeMap::new();
         for t in &before.tokens {
             if let Some(p) = plans.get(&t.id) {
@@ -217,9 +229,9 @@ impl Stage {
             }
         }
         Self {
-            board: before.board.clone(),
+            puppets: puppets(&before.tokens, &board),
+            board,
             sight,
-            puppets: puppets(&before.tokens, &before.board),
             slots,
             index: 0,
             t: 0.0,
@@ -488,6 +500,31 @@ impl Stage {
                     );
                 }
             }
+            Beat::Reversed { id, .. } => {
+                if let Some(p) = self.puppet_mut(*id) {
+                    let mut cells: Vec<Hex> = p.token.cells().collect();
+                    cells.reverse();
+                    p.token.at = cells[0];
+                    p.token.tail = cells[1..].to_vec();
+                }
+            }
+            Beat::Looked { at, .. } => {
+                self.fx(FxKind::Rings(crate::kit::palette::ICE, false), *at, 0.7);
+            }
+            Beat::Rang { at } => {
+                for k in 0..3 {
+                    self.fx(
+                        FxKind::Rings(crate::kit::palette::BANANA, false),
+                        *at,
+                        0.8 + 0.4 * k as f32,
+                    );
+                }
+            }
+            Beat::Delivered { at, crates, .. } => {
+                for k in 0..*crates {
+                    self.fx(FxKind::Star, *at, 0.8 + 0.2 * f32::from(k));
+                }
+            }
             Beat::Lit { at } => self.fx(FxKind::Burst(crate::kit::palette::LAMPLIGHT), *at, 0.7),
             Beat::Ignited { at } => self.fx(FxKind::Burst(crate::kit::palette::FIRE), *at, 0.6),
             Beat::Cleared { at } | Beat::Grew { at } => self.fx(FxKind::Leaves, *at, 0.7),
@@ -560,11 +597,15 @@ impl Stage {
 
     fn finish(&mut self, b: &Beat) {
         match b {
-            Beat::Moved { id, to, .. } => {
+            Beat::Moved { id, from, to } => {
                 let g = self.height(*to);
                 if let Some(p) = self.puppet_mut(*id) {
                     p.token.at = *to;
                     p.ground = g;
+                    if !p.token.tail.is_empty() {
+                        p.token.tail.insert(0, *from);
+                        p.token.tail.pop();
+                    }
                 }
             }
             Beat::Rammed { victim, to, .. } => {
@@ -594,7 +635,12 @@ impl Stage {
             }
             Beat::Gone { id, .. } => self.puppets.retain(|p| p.token.id != *id),
             Beat::Lit { at } => {
-                self.set_cell(*at, |c| c.feature = Feature::Lantern { fuel: LANTERN_FULL });
+                self.set_cell(*at, |c| {
+                    c.feature = match c.feature {
+                        Feature::Beacon { .. } => Feature::Beacon { lit: true },
+                        _ => Feature::Lantern { fuel: LANTERN_FULL },
+                    };
+                });
             }
             Beat::Dimmed { at, fuel } => {
                 let fuel = *fuel;
@@ -644,6 +690,19 @@ impl Stage {
                 }
                 if !home {
                     self.set_cell(*at, |c| c.feature = Feature::Crate);
+                }
+            }
+            Beat::Loaded { id, tram, .. } => {
+                if let Some(p) = self.puppet_mut(*id) {
+                    p.token.carrying = false;
+                }
+                if let Some(p) = self.puppet_mut(*tram) {
+                    p.token.cargo += 1;
+                }
+            }
+            Beat::Delivered { tram, .. } => {
+                if let Some(p) = self.puppet_mut(*tram) {
+                    p.token.cargo = 0;
                 }
             }
             Beat::Given { from, to, .. } => {
@@ -701,6 +760,23 @@ impl Stage {
         let ease = p * p * (3.0 - 2.0 * p);
         let board = &self.board;
         for pup in &mut self.puppets {
+            // Each car follows into the cell the one ahead of it leaves.
+            let rolling = matches!(
+                self.anims.get(&pup.token.id),
+                Some(Anim::Slide { bump: false, .. })
+            );
+            let along = if rolling { ease } else { 0.0 };
+            let height = |h: Hex| f32::from(board.at(h).height);
+            pup.cars = pup
+                .token
+                .tail
+                .iter()
+                .zip(pup.token.cells())
+                .map(|(&own, next)| Car {
+                    at: lerp2(own.to_plane(), next.to_plane(), along),
+                    ground: height(own) + (height(next) - height(own)) * along,
+                })
+                .collect();
             let Some(anim) = self.anims.get(&pup.token.id) else {
                 pup.at = pup.token.at.to_plane();
                 pup.ground = f32::from(board.at(pup.token.at).height);

@@ -8,9 +8,14 @@
 //! - **Intentions** (moths, scrappers) are dashed arrows in their colour,
 //!   numbered the same way: one round out, and only when telegraphs say so.
 //! - **Forecasts** (tram, briar, fire) are drawn *on the ground*, as the
-//!   physics they are: rail pips, buds, flame outlines. Solid for this
-//!   round, hollow or faint for the next.
-//! - **Hazards** are a red diamond with a bang, pulsing.
+//!   physics they are: the stretch of rail the tram will cover, buds, flame
+//!   outlines. Solid for this round, hollow or faint for the next.
+//! - **Where you can walk** is a wash of the walker's colour with a line
+//!   round it.
+//! - **Hazards** are a red diamond with a bang, pulsing. A step into the
+//!   dark is a yellow one with a question mark: not danger, but a guess.
+
+use std::collections::BTreeSet;
 
 use macroquad::color::Color;
 use macroquad::math::{Vec2, vec2};
@@ -23,6 +28,7 @@ use wnrpg_lantern::map::Board;
 use wnrpg_lantern::token::Mood;
 
 use super::art::{self, icon, ink};
+use super::choices::Choice;
 use super::stage::{Fx, FxKind};
 use crate::kit::chrome::{hex_pip, sparkle};
 use crate::kit::iso::IsoCamera;
@@ -52,6 +58,9 @@ pub const fn action_icon(a: Action) -> crate::kit::pixel::Rows {
         Action::Rally(_) => icon::RALLY,
         Action::Throw | Action::Signal(_) => icon::SWITCH,
         Action::Whistle => icon::WHISTLE,
+        Action::Load(_) => icon::LOAD,
+        Action::Ring(_) => icon::BELL,
+        Action::Look => icon::EYE,
         Action::Nibble(_) => icon::BITE,
     }
 }
@@ -61,12 +70,36 @@ pub const fn action_icon(a: Action) -> crate::kit::pixel::Rows {
 pub const fn action_colour(a: Action) -> Color {
     match a {
         Action::Light(_) | Action::Burn(_) => crate::kit::palette::ORANGE,
+        Action::Load(_) | Action::Ring(_) => BANANA,
         Action::Clear(_) | Action::Cut(_) => LEAF,
         Action::Give(_) | Action::Rally(_) => crate::kit::palette::CYAN,
         Action::Nibble(_) => crate::kit::palette::PINK,
         Action::Shove(_) | Action::Heave(_) | Action::Grab(_) => MAGENTA,
         _ => ICE,
     }
+}
+
+/// The icon and colour for a choice on a menu or over a cell.
+#[must_use]
+pub const fn choice_icon(c: Choice) -> (crate::kit::pixel::Rows, Color) {
+    match c {
+        Choice::Act(a) | Choice::Spent(a) => (action_icon(a), action_colour(a)),
+        Choice::SetDown => (icon::DROP, BANANA),
+        Choice::Walk => (icon::STEP, ICE),
+        Choice::Wait => (icon::WAIT, ICE),
+    }
+}
+
+/// A crate where one is about to be set down.
+pub fn crate_ghost(sprites: &Sprites, foot: Vec2) {
+    sprites.draw(
+        art::CRATE,
+        1,
+        |c| ink(c, ICE),
+        foot + vec2(0.0, 2.0),
+        Color::new(1.0, 1.0, 1.0, 0.75),
+        false,
+    );
 }
 
 /// Draw a small icon centred on a point, on a dark backing.
@@ -139,14 +172,64 @@ pub fn cursor(cam: &IsoCamera, board: &Board, h: Hex, colour: Color, clock: f32)
     }
 }
 
-/// A faint fill on cells that can be walked to.
-pub fn reachable(cam: &IsoCamera, board: &Board, cells: impl Iterator<Item = Hex>, colour: Color) {
-    for h in cells {
-        let c = ground(cam, board, h);
-        crate::kit::pixel::rect(c.x, c.y, 1.0, 1.0, alpha(colour, 0.9));
-        crate::kit::pixel::rect(c.x - 2.0, c.y, 1.0, 1.0, alpha(colour, 0.4));
-        crate::kit::pixel::rect(c.x + 2.0, c.y, 1.0, 1.0, alpha(colour, 0.4));
+/// The line round the cells that can be walked to. The wash inside it is
+/// the ground's: see [`super::world::Scene::wash`].
+pub fn reachable(cam: &IsoCamera, board: &Board, cells: &BTreeSet<Hex>, colour: Color) {
+    for &h in cells {
+        let top = cam.corners(h, f32::from(board.at(h).height), 0.0);
+        for i in 0..6 {
+            if !cells.contains(&h.step(super::world::edge_dir(i))) {
+                line(top[i], top[(i + 1) % 6], alpha(colour, 0.85));
+            }
+        }
     }
+}
+
+/// The line a switch is set to send the tram down, lit along its rails to
+/// the end.
+pub fn spur(cam: &IsoCamera, board: &Board, from: Hex, cells: &[Hex], clock: f32) {
+    let mut prev = ground(cam, board, from);
+    for h in cells {
+        let p = ground(cam, board, *h);
+        for off in [0.0, 1.0] {
+            let o = vec2(0.0, off);
+            dotted(
+                prev + o,
+                p + o,
+                4.0,
+                3.0,
+                -clock * 14.0,
+                crate::kit::palette::CYAN,
+            );
+        }
+        prev = p;
+    }
+}
+
+/// A hand pointing at `tip`, tapping.
+pub fn hand(sprites: &Sprites, tip: Vec2, clock: f32) {
+    let tap = (clock * 4.0).sin().abs() * 4.0;
+    sprites.draw(
+        art::HAND,
+        4,
+        |c| ink(c, ICE),
+        tip + vec2(5.0 + tap * 0.6, 12.0 + tap),
+        crate::kit::pixel::PLAIN,
+        false,
+    );
+}
+
+/// A cell lit up and beaten out from, so that it is the one thing on the
+/// map to look at.
+pub fn spotlight(cam: &IsoCamera, board: &Board, h: Hex, colour: Color, clock: f32) {
+    let height = f32::from(board.at(h).height);
+    fill(&cam.corners(h, height, 0.0), alpha(colour, 0.3));
+    outline(&cam.corners(h, height, 0.0), colour);
+    let k = (clock * 1.1).fract();
+    outline(
+        &cam.corners(h, height, -0.1 - k * 0.8),
+        alpha(colour, colour.a * (1.0 - k)),
+    );
 }
 
 /// A plan as a trail: dotted (yours) or dashed (theirs), tick pips, and
@@ -228,40 +311,77 @@ pub fn trail(
 }
 
 fn pip(text: &Text, p: Vec2, tick: u8, colour: Color, theirs: bool) {
-    hex_pip(p, 5.0, true, alpha(if theirs { NIGHT } else { INK }, 0.95));
-    hex_pip(p, 5.0, false, colour);
+    hex_pip(p, 6.5, true, alpha(if theirs { NIGHT } else { INK }, 0.95));
+    hex_pip(p, 6.5, false, colour);
     text.put(
         &format!("{}", tick + 1),
-        p + vec2(1.0, 3.0),
+        p + vec2(1.0, 4.0),
         1,
         if theirs { colour } else { ICE },
         Align::Centre,
     );
 }
 
-/// The tram's next two rounds, on its rails.
-pub fn tram_forecast(cam: &IsoCamera, board: &Board, text: &Text, steps: &[TramStep], clock: f32) {
-    for (i, s) in steps.iter().enumerate() {
+/// The tram's way ahead, from `front` (where it stands, if seen).
+///
+/// This round's stretch of rail is lit, with arrowheads running
+/// along it the way the tram will go, and a flag over each cell it stops
+/// on says on which tick. The round after is only outlined.
+pub fn tram_forecast(
+    cam: &IsoCamera,
+    board: &Board,
+    text: &Text,
+    front: Option<Hex>,
+    steps: &[TramStep],
+    clock: f32,
+) {
+    let c = mix(TRAM, ICE, 0.35);
+    let mut from = front;
+    for s in steps {
         let p = ground(cam, board, s.at);
+        let height = f32::from(board.at(s.at).height);
         if s.halt {
             hazard(p + vec2(0.0, -4.0), clock);
             continue;
         }
-        let pulse = 0.75 + 0.25 * ((clock * 4.0) - i as f32 * 0.6).sin();
-        if s.round == 0 {
-            let c = mix(TRAM, ICE, 0.2);
-            hex_pip(p, 5.0, true, alpha(INK, 0.85));
-            hex_pip(p, 5.0, false, alpha(c, pulse));
-            text.put(
-                &format!("{}", s.tick + 1),
-                p + vec2(1.0, 3.0),
-                1,
-                c,
-                Align::Centre,
-            );
-        } else {
-            hex_pip(p, 3.0, false, alpha(TRAM, 0.45));
+        // A step that is the cell next along: arrowheads run down it. One
+        // that is not is a tram changing ends.
+        let before = from.filter(|f| f.distance(s.at) == 1);
+        from = Some(s.at);
+        if s.round > 0 {
+            outline(&cam.corners(s.at, height, 0.25), alpha(TRAM, 0.5));
+            continue;
         }
+        outline(&cam.corners(s.at, height, 0.0), alpha(c, 0.9));
+        if let Some(b) = before {
+            let a = ground(cam, board, b);
+            let dir = (p - a).normalize_or_zero();
+            let side = vec2(-dir.y, dir.x);
+            for k in 0..2 {
+                // From the edge of the cell, clear of the tram itself.
+                let t = (clock * 0.9 + k as f32 / 2.0).fract();
+                let tip = a.lerp(p, 0.55 + 0.45 * t);
+                for back in [0.0, 1.0] {
+                    let tip = tip - dir * back;
+                    line(tip, tip - dir * 4.0 + side * 3.5, c);
+                    line(tip, tip - dir * 4.0 - side * 3.5, c);
+                }
+            }
+        }
+    }
+    // The flags last, over everything.
+    for s in steps.iter().filter(|s| s.round == 0 && !s.halt) {
+        let p = ground(cam, board, s.at);
+        crate::kit::pixel::rect(p.x, p.y - 17.0, 1.0, 17.0, ICE);
+        crate::kit::pixel::rect(p.x - 5.0, p.y - 27.0, 11.0, 12.0, c);
+        crate::kit::pixel::rect(p.x - 4.0, p.y - 26.0, 9.0, 10.0, INK);
+        text.put(
+            &format!("{}", s.tick + 1),
+            p + vec2(1.0, -18.0),
+            1,
+            ICE,
+            Align::Centre,
+        );
     }
 }
 
@@ -302,9 +422,7 @@ pub fn fire_forecast(cam: &IsoCamera, board: &Board, cells: &[Hex], clock: f32) 
     }
 }
 
-/// A red diamond with a bang in it.
-pub fn hazard(p: Vec2, clock: f32) {
-    let r = 4.5 + (clock * 6.0).sin().abs();
+fn diamond(p: Vec2, r: f32, colour: Color) {
     let pts = [
         p + vec2(0.0, -r),
         p + vec2(r, 0.0),
@@ -312,7 +430,20 @@ pub fn hazard(p: Vec2, clock: f32) {
         p + vec2(-r, 0.0),
     ];
     fill(&pts, alpha(INK, 0.9));
-    outline(&pts, DANGER);
+    outline(&pts, colour);
+}
+
+/// A yellow diamond with a question mark: a step into the dark, which may
+/// come to nothing.
+pub fn guess(text: &Text, p: Vec2) {
+    diamond(p, 7.0, BANANA);
+    text.put("?", p + vec2(1.0, 4.0), 1, BANANA, Align::Centre);
+}
+
+/// A red diamond with a bang in it.
+pub fn hazard(p: Vec2, clock: f32) {
+    let r = 4.5 + (clock * 6.0).sin().abs();
+    diamond(p, r, DANGER);
     crate::kit::pixel::rect(p.x, p.y - 2.0, 1.0, 3.0, DANGER);
     crate::kit::pixel::rect(p.x, p.y + 2.0, 1.0, 1.0, DANGER);
 }

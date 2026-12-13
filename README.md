@@ -72,7 +72,8 @@ one.
 - **[Sand Nomad](docs/SAND_NOMAD.md)** — a trading circuit of a dry ocean,
   where everything you grow attached to gathers weight and weighs on you.
   Visit every waystone and come home carrying as little as you can; barter
-  on a scale with traders who never mention how heavy their goods are.
+  on a scale with traders who never mention how heavy their goods are. It
+  has a how to play, and keeps your voyage between visits.
 - **[Space Trucking](docs/SPACE_TRUCKING.md)** — an ambient game of hauling
   cargo across the solar system, meant to be played in the background:
   launch, go do something else, come back to barter cargo for cargo. The
@@ -100,8 +101,8 @@ one.
 - **[Lantern Line](docs/LANTERN_LINE.md)**: a night shift of lamplighters
   on an overgrown tram line. You plan with three crew while a tram, moths,
   scrappers and the briar each pursue their own ends, then every plan plays
-  out at once, tick by tick. The night has no objective. It watches what
-  you keep doing and asks for more of it. This is the pilot of
+  out at once, tick by tick. Last until dawn; past that, the night watches
+  what you keep doing and asks for more of it. This is the pilot of
   **[wnrpg](docs/WNRPG.md)**, a framework for simultaneous-turn hex tactics
   that is meant to grow into a networked TTRPG table.
 

@@ -1,8 +1,10 @@
 //! What each beat sounds like, and how loud. The sounds themselves are
 //! baked by `wnrpg-sfx`; this only chooses between them.
 
+use wnrpg_core::Hex;
 use wnrpg_lantern::action::Action;
 use wnrpg_lantern::event::{Beat, Bump};
+use wnrpg_lantern::map::Ground;
 use wnrpg_lantern::token::{Kind, Mood, TokenId};
 
 /// Every sound the pilot plays, by file name.
@@ -19,7 +21,12 @@ pub const NAMES: &[&str] = &[
     "lesson",
     "tick",
     "downbeat",
-    "step",
+    "step-grass-1",
+    "step-grass-2",
+    "step-grass-3",
+    "step-stone-1",
+    "step-stone-2",
+    "step-stone-3",
     "flutter",
     "tram",
     "tram-bell",
@@ -55,6 +62,10 @@ pub const NAMES: &[&str] = &[
     "hostile",
     "heard",
     "mark",
+    "load",
+    "deliver",
+    "bell",
+    "look",
     "storm",
     "round-end",
     "dawn",
@@ -65,16 +76,32 @@ pub const NAMES: &[&str] = &[
     "plot-4",
 ];
 
-/// The sound for a beat, if it has one.
+/// A footstep on `ground`, one of three by which step it is.
+const fn step(ground: Ground, which: u32) -> &'static str {
+    match (ground, which % 3) {
+        (Ground::Grass, 0) => "step-grass-1",
+        (Ground::Grass, 1) => "step-grass-2",
+        (Ground::Grass, _) => "step-grass-3",
+        (_, 0) => "step-stone-1",
+        (_, 1) => "step-stone-2",
+        (_, _) => "step-stone-3",
+    }
+}
+
+/// The sound for a beat, if it has one. `ground` is what is underfoot.
 #[must_use]
-pub fn for_beat(b: &Beat, kind: impl Fn(TokenId) -> Option<Kind>) -> Option<(&'static str, f32)> {
+pub fn for_beat(
+    b: &Beat,
+    kind: impl Fn(TokenId) -> Option<Kind>,
+    ground: impl Fn(Hex) -> Ground,
+) -> Option<(&'static str, f32)> {
     Some(match b {
         Beat::Tick(0) => ("downbeat", 0.6),
         Beat::Tick(_) => ("tick", 0.5),
-        Beat::Moved { id, .. } => match kind(*id) {
+        Beat::Moved { id, to, .. } => match kind(*id) {
             Some(Kind::Tram) => ("tram", 0.55),
             Some(Kind::Moth) => ("flutter", 0.35),
-            _ => ("step", 0.45),
+            _ => (step(ground(*to), super::world::cell_hash(*to, *id)), 0.45),
         },
         Beat::Bumped { why, .. } => match why {
             Bump::Clash | Bump::Swap => ("clash", 0.8),
@@ -98,9 +125,14 @@ pub fn for_beat(b: &Beat, kind: impl Fn(TokenId) -> Option<Kind>) -> Option<(&'s
             ..
         } => ("watch", 0.5),
         Beat::Acted { .. }
+        | Beat::Reversed { .. }
         | Beat::Turned {
             mood: Mood::Wary, ..
         } => return None,
+        Beat::Loaded { .. } => ("load", 0.6),
+        Beat::Delivered { .. } => ("deliver", 0.8),
+        Beat::Rang { .. } => ("bell", 0.85),
+        Beat::Looked { .. } => ("look", 0.5),
         Beat::Lit { .. } => ("lit", 0.75),
         Beat::Dimmed { .. } => ("dimmed", 0.5),
         Beat::Ignited { .. } => ("ignite", 0.6),

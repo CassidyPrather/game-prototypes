@@ -166,6 +166,12 @@
         <div class="center">This toy is WebAssembly in a canvas; it needs JavaScript to run.</div>
     </noscript>
     <canvas id="glcanvas" tabindex="1"></canvas>
+    <script>
+        // The right button belongs to the games: it takes back a step in some
+        // of them, and the browser's own menu would open over the board.
+        document.getElementById("glcanvas")
+            .addEventListener("contextmenu", (e) => e.preventDefault());
+    </script>
     <!-- Space Trucking's telemetry consent (docs/space-trucking/TELEMETRY.md):
          asked once, before first play of it — not on loading the menu, which
          is why it starts hidden and the consent script below waits for the
@@ -196,7 +202,7 @@
          suspended until the user presses something. -->
     <script src="audio.js"></script>
     <!-- sapp_jsutils.js is sapp-jsutils' miniquad plugin, vendored likewise; it owns
-         the rust<->js object handoff (Space Trucking's saves ride on it). Same load-bearing order as audio.js: it calls
+         the rust<->js object handoff (Space Trucking's and Sand Nomad's saves ride on it). Same load-bearing order as audio.js: it calls
          miniquad_add_plugin() at parse time, so after gl.js and before load(). It
          must also come before quad-storage.js, which leans on its helpers. -->
     <script src="sapp_jsutils.js"></script>

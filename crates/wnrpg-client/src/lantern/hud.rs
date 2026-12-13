@@ -26,7 +26,7 @@ use crate::kit::chrome::{frame_lines, hex_pip, sparkle};
 use crate::kit::palette::{
     BANANA, CYAN, DANGER, ICE, INK, LAVENDER, MAGENTA, NIGHT, ORANGE, VIOLET, alpha, mix,
 };
-use crate::kit::pixel::{PLAIN, rect};
+use crate::kit::pixel::{PLAIN, Rows, rect};
 use crate::kit::text::{Align, CAP, line_height};
 
 /// Every rectangle on the interface, in canvas pixels.
@@ -39,7 +39,7 @@ pub mod layout {
     pub const GAUGE: Rect = Rect {
         x: 4.0,
         y: 4.0,
-        w: 90.0,
+        w: 101.0,
         h: 17.0,
     };
     pub const ASPIRE: Rect = Rect {
@@ -136,8 +136,9 @@ pub struct Card {
     pub colour: Color,
     pub statuses: Vec<Status>,
     pub demo: Option<Demo>,
-    /// A dim second line, rarely: "remembered".
-    pub aside: Option<&'static str>,
+    /// Pictured lines under the title: what someone can do, what there is
+    /// to do.
+    pub rows: Vec<(Rows, Color, String)>,
 }
 
 impl Card {
@@ -148,7 +149,7 @@ impl Card {
             colour: ICE,
             statuses: Vec::new(),
             demo: None,
-            aside: None,
+            rows: Vec::new(),
         }
     }
 }
@@ -165,9 +166,9 @@ impl Button {
             Self::Undo => "Undo (Backspace, right click)",
             Self::Wait => "Wait a tick (X)",
             Self::Clear => "Clear (C)",
-            Self::Row(_) => "Tab, 1-3",
             Self::Again => "Enter",
-            Self::Setting(_)
+            Self::Row(_)
+            | Self::Setting(_)
             | Self::Close
             | Self::Lesson
             | Self::AgainFlipped
@@ -181,7 +182,7 @@ impl Button {
 
 /// Settings rows, in order.
 pub const SETTINGS: [&str; 7] = [
-    "Telegraphs",
+    "Foresight",
     "Playback speed",
     "Reduced motion",
     "Large text",
@@ -274,7 +275,8 @@ impl LanternLine {
             }
             Panel::None => {}
         }
-        if !self.details && self.lesson_rect().is_some_and(|r| r.contains(p)) {
+        if !self.details && self.menu.is_none() && self.lesson_rect().is_some_and(|r| r.contains(p))
+        {
             return Some(Button::Lesson);
         }
         let tools = [
@@ -292,7 +294,7 @@ impl LanternLine {
         if layout::GAUGE.contains(p) {
             return Some(Button::Gauge);
         }
-        if self.view.ledger.posted().is_some() && layout::ASPIRE.contains(p) {
+        if layout::ASPIRE.contains(p) {
             return Some(Button::Aspiration);
         }
         if finished {
@@ -324,6 +326,50 @@ impl LanternLine {
 
     /// The card for pointing at a button.
     pub(super) fn button_card(&self, b: Button) -> Option<Card> {
+        if b == Button::Aspiration {
+            // Everything the night counts, and how far along each is.
+            let ledger = &self.view.ledger;
+            let mut c = Card::text(match ledger.posted() {
+                Some((line, target)) => format!("{}.", line.aspiration(target)),
+                None => "Do any of these. The night asks for more.".to_owned(),
+            });
+            c.rows = Line::ALL
+                .into_iter()
+                .map(|line| {
+                    let have = ledger.progress[line.index()];
+                    let of = ledger
+                        .target(line)
+                        .map_or_else(String::new, |t| format!("/{t}"));
+                    (
+                        line_icon(line),
+                        line_colour(line),
+                        format!("{} {have}{of}", line.calling()),
+                    )
+                })
+                .collect();
+            return Some(c);
+        }
+        if let Button::Row(i) = b {
+            let id = *self.crew_ids().get(i)?;
+            let t = self.view.token(id)?;
+            let mut c = Card::text(t.kind.name());
+            c.colour = art::crew_colour(super::world::crew_index(t.kind));
+            c.rows = trade(t.kind);
+            if t.active() {
+                let steps = self.draft.moves_left(&self.view, id);
+                c.rows.push((
+                    icon::STEP,
+                    ICE,
+                    format!("{steps} step{} left", if steps == 1 { "" } else { "s" }),
+                ));
+                c.rows.push(if self.draft.can_act(id) {
+                    (icon::STAR, BANANA, "1 action left".to_owned())
+                } else {
+                    (icon::STAR, LAVENDER, "Action spent".to_owned())
+                });
+            }
+            return Some(c);
+        }
         if let Button::Status(row, j) = b {
             let st = *status::of(self.view.token(*self.crew_ids().get(row)?)?).get(j)?;
             let mut c = Card::text(st.name());
@@ -335,25 +381,14 @@ impl LanternLine {
 
     /// Words for pointing at a button that has more to say than a label.
     pub(super) fn button_text(&self, b: Button) -> Option<String> {
-        match b {
-            Button::Gauge => Some(format!("Round {} of {ROUNDS}", self.view.round.min(ROUNDS))),
-            Button::Aspiration => self.view.ledger.posted().map(|(line, target)| {
-                format!(
-                    "{}. Marks so far: {}.",
-                    line.aspiration(target),
-                    self.view.ledger.marks.len()
-                )
-            }),
-            Button::AgainFlipped => Some(if self.view.settings.telegraphs {
-                "Hidden plans. Minds change. Watch.".to_owned()
-            } else {
-                "Plans shown.".to_owned()
-            }),
-            _ => {
-                let l = b.label();
-                (!l.is_empty()).then(|| l.to_owned())
-            }
+        if b == Button::Gauge {
+            return Some(match ROUNDS.saturating_sub(self.view.round) {
+                0 => "Last round, then dawn".to_owned(),
+                n => format!("{} rounds until dawn", n + 1),
+            });
         }
+        let l = b.label();
+        (!l.is_empty()).then(|| l.to_owned())
     }
 
     /// The canvas point the ledger sits at, for stars to fly to.
@@ -417,16 +452,45 @@ impl LanternLine {
                 );
             }
         }
+        // What it is counting to.
+        self.sprites.draw(
+            art::DAWN,
+            5,
+            |c| ink(c, ORANGE),
+            vec2(r.x + r.w - 10.0, r.y + r.h - 4.0),
+            PLAIN,
+            false,
+        );
     }
 
+    /// What there is to do: all four lines until the player has leaned
+    /// toward one, and then what the night is asking for.
     fn draw_aspiration(&self) {
         let ledger = &self.view.ledger;
-        // Nothing is posted until the player has leaned toward something;
-        // until then, nothing is drawn at all.
+        let r = layout::ASPIRE;
         let Some((line, target)) = ledger.posted() else {
+            self.chrome.panel(r, ICE, self.clock);
+            for (i, line) in Line::ALL.into_iter().enumerate() {
+                let x = r.x + 14.0 + i as f32 * 27.0;
+                badge(
+                    &self.sprites,
+                    line_icon(line),
+                    vec2(x, r.y + 9.0),
+                    line_colour(line),
+                    false,
+                );
+                let have = ledger.progress[line.index()];
+                let of = ledger.target(line).unwrap_or(have);
+                self.text.put(
+                    &format!("{have}/{of}"),
+                    vec2(x + 1.0, r.y + 22.0),
+                    1,
+                    mix(ICE, line_colour(line), 0.3),
+                    Align::Centre,
+                );
+            }
             return;
         };
-        let r = layout::ASPIRE;
         let colour = line_colour(line);
         self.chrome.panel(r, colour, self.clock);
         badge(
@@ -509,6 +573,9 @@ impl LanternLine {
                     self.hover_button == Some(Button::Status(i, j)),
                 );
             }
+            if t.active() && self.stage.is_none() {
+                self.draw_budget(*id, row, colour);
+            }
             let plan = self.draft.plan(*id);
             for k in 0..TICKS {
                 let cell = tick_rect(i, k);
@@ -570,6 +637,32 @@ impl LanternLine {
                     );
                 }
             }
+        }
+    }
+
+    /// What is left of someone's round: a dot for each step, and a star for
+    /// the one action, which goes hollow once it is spent.
+    fn draw_budget(&self, id: TokenId, row: Rect, colour: Color) {
+        let Some(t) = self.view.token(id) else { return };
+        let left = self.draft.moves_left(&self.view, id);
+        let x = layout::COL_X - 5.0;
+        for k in 0..t.moves() {
+            let y = row.y + row.h - 4.0 - f32::from(k) * 4.0;
+            let lit = k < left;
+            rect(
+                x,
+                y,
+                2.0,
+                2.0,
+                if lit { colour } else { alpha(LAVENDER, 0.3) },
+            );
+        }
+        let c = vec2(x - 7.0, row.y + row.h / 2.0);
+        if self.draft.can_act(id) {
+            sparkle(c, 3.0, BANANA);
+            hex_pip(c, 1.5, true, BANANA);
+        } else {
+            hex_pip(c, 2.0, false, alpha(LAVENDER, 0.35));
         }
     }
 
@@ -775,7 +868,23 @@ impl LanternLine {
                     ));
                 }
             }
-            Anchor::Cell(_) | Anchor::Token(_) => {}
+            Anchor::Cell(h) => {
+                super::overlay::spotlight(&self.cam, self.scene_board(), h, glow, self.clock);
+            }
+            Anchor::Token(id) => {
+                if let Some(t) = self.view.token(id) {
+                    super::overlay::spotlight(
+                        &self.cam,
+                        self.scene_board(),
+                        t.at,
+                        glow,
+                        self.clock,
+                    );
+                }
+            }
+        }
+        if let Some(p) = self.lesson_point() {
+            super::overlay::hand(&self.sprites, p + vec2(2.0, 2.0), self.clock);
         }
     }
 
@@ -784,7 +893,7 @@ impl LanternLine {
     pub(super) fn draw_cards(&self) {
         let card_open = self.panel != Panel::None || self.view.finished && self.stage.is_none();
         // Details mode is "show me everything"; a note would only cover it.
-        if !card_open && !self.details {
+        if !card_open && !self.details && self.menu.is_none() {
             self.draw_lesson_zone();
             if let (Some((lesson, _)), Some(r), Some(p)) = (
                 self.lessons.current,
@@ -793,7 +902,6 @@ impl LanternLine {
             ) {
                 let foot = vec2(p.x.clamp(r.x + 3.0, r.x + r.w - 3.0), r.y + r.h);
                 crate::kit::pixel::dotted(foot, p, 2.0, 2.0, self.clock * 8.0, alpha(BANANA, 0.8));
-                sparkle(p, 2.0 + (self.clock * 4.0).sin().abs(), BANANA);
                 self.chrome.panel(r, BANANA, self.clock);
                 let s = self.text.card();
                 self.text.put(
@@ -837,19 +945,21 @@ impl LanternLine {
         let s = self.text.card();
         let lines = self.text.wrap(&card.title, s, 180.0);
         let chips = card.statuses.len() as f32 * 11.0;
+        let rows = card
+            .rows
+            .iter()
+            .map(|(_, _, l)| self.text.width(l, s) + 12.0);
         let mut w = lines
             .iter()
             .map(|l| self.text.width(l, s))
-            .fold(0.0, f32::max)
-            .max(chips)
+            .chain(rows)
+            .fold(chips, f32::max)
             + 10.0;
         let mut h = lines.len() as f32 * line_height(s) + 7.0;
         if !card.statuses.is_empty() {
             h += 12.0;
         }
-        if card.aside.is_some() {
-            h += line_height(1);
-        }
+        h += card.rows.len() as f32 * (line_height(s) + 1.0);
         if card.demo.is_some() {
             w = w.max(demo::SIZE.x + 10.0);
             h += demo::SIZE.y + 2.0;
@@ -857,6 +967,16 @@ impl LanternLine {
         let mut p = self.mouse + vec2(10.0, 10.0);
         p.x = p.x.min(396.0 - w).max(2.0);
         p.y = p.y.min(296.0 - h).max(2.0);
+        if let Some(menu) = self.menu.as_ref().map(|m| self.menu_rect(m)) {
+            // Beside the menu, not over the rest of what is on it.
+            let right = menu.x + menu.w + 4.0;
+            p.x = if right + w > 396.0 {
+                menu.x - 4.0 - w
+            } else {
+                right
+            };
+            p.y = menu.y;
+        }
         rect(p.x + 1.0, p.y + 1.0, w, h, alpha(INK, 0.8));
         rect(p.x, p.y, w, h, alpha(NIGHT, 0.97));
         frame_lines(p.x, p.y, w, h, alpha(mix(LAVENDER, card.colour, 0.5), 0.9));
@@ -871,15 +991,23 @@ impl LanternLine {
             );
             y += line_height(s);
         }
-        if let Some(aside) = card.aside {
+        for (rows, colour, words) in &card.rows {
+            let tall = line_height(s) + 1.0;
+            badge(
+                &self.sprites,
+                rows,
+                vec2(p.x + 8.0, y + tall / 2.0 - 1.0),
+                *colour,
+                false,
+            );
             self.text.put(
-                aside,
-                vec2(p.x + 5.0, y + CAP),
-                1,
-                alpha(LAVENDER, 0.8),
+                words,
+                vec2(p.x + 15.0, y + CAP * f32::from(s)),
+                s,
+                ICE,
                 Align::Left,
             );
-            y += line_height(1);
+            y += tall;
         }
         if !card.statuses.is_empty() {
             y += 1.0;
@@ -955,7 +1083,7 @@ impl LanternLine {
         }
         if self.prefs.telegraphs != self.view.settings.telegraphs {
             self.text.put(
-                "Telegraphs change next night.",
+                "Foresight changes next night.",
                 vec2(r.x + 10.0, r.y + r.h - 8.0),
                 1,
                 alpha(LAVENDER, 0.9),
@@ -1122,9 +1250,9 @@ impl LanternLine {
             self.clock,
         );
         let label = if self.view.settings.telegraphs {
-            "Telegraphs off"
+            "Foresight off"
         } else {
-            "Telegraphs on"
+            "Foresight on"
         };
         self.text.put(
             label,
@@ -1190,15 +1318,30 @@ pub const fn line_icon(line: Line) -> crate::kit::pixel::Rows {
     }
 }
 
-/// What a kind is like, in a line, for the hover card.
+/// What each of the crew can do that nobody else can.
 #[must_use]
-pub const fn kind_blurb(kind: Kind) -> &'static str {
-    match kind {
-        Kind::Lamplighter => "Lights lanterns, burns briar.",
-        Kind::Hauler => "Heaves two cells, clears briar, carries at full speed.",
-        Kind::Surveyor => "Sees far, signals switches, whistles moths off.",
-        Kind::Tram => "Keeps its schedule. Knocks aside anyone on the rails.",
-        Kind::Moth => "Wants light. Eats lanterns. Flies into fire.",
-        Kind::Scrapper => "Wants crates. Remembers kindness, and shoves.",
-    }
+pub fn trade(kind: Kind) -> Vec<(Rows, Color, String)> {
+    let rows: &[(Rows, Color, &str)] = match kind {
+        Kind::Lamplighter => &[
+            (icon::LIGHT, ORANGE, "Lights lanterns"),
+            (icon::BURN, ORANGE, "Burns briar"),
+        ],
+        Kind::Hauler => &[
+            (icon::HEAVE, MAGENTA, "Heaves people 2 cells"),
+            (
+                icon::CLEAR,
+                crate::kit::palette::LEAF,
+                "Clears briar by hand",
+            ),
+        ],
+        Kind::Surveyor => &[
+            (icon::SWITCH, ICE, "Throws switches from 3 away"),
+            (icon::WHISTLE, ICE, "Whistles moths off"),
+            (icon::EYE, ICE, "Sees farthest"),
+        ],
+        _ => &[],
+    };
+    rows.iter()
+        .map(|(i, c, s)| (*i, *c, (*s).to_owned()))
+        .collect()
 }

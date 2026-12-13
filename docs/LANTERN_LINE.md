@@ -3,8 +3,9 @@
 wnrpg's pilot. You run the night shift on an overgrown tram line with three
 lamplighters, on a floating hexagon of land, for nine rounds until dawn.
 Everyone plans at once, and then the round plays out together, tick by
-tick. The night has no objective. It notices what you keep doing and asks
-you for more of it.
+tick. The only fixed goal is dawn. Past that there are four things worth
+doing, and the night asks for more of whichever you keep doing. The opening
+title says exactly that.
 
 Play it at <https://wirenook.net/game-prototypes/?game=lantern-line>, or run it with
 `cargo run -p lantern-line` from the repository root, so it can find its
@@ -19,21 +20,27 @@ The framework under it is described in [WNRPG.md](WNRPG.md).
 | Who | Steps | Hit points | Sight | Their own actions |
 | --- | --- | --- | --- | --- |
 | Lamplighter | 3 | 3 | 3 | Light a lantern, Burn briar |
-| Hauler | 3, even when carrying | 3 | 2 | Heave (shove 2), Clear briar by hand |
+| Hauler | 3, even when carrying | 3 | 3 | Heave (shove 2), Clear briar by hand |
 | Surveyor | 3 | 2 | 4 | Signal a switch from up to 3 away, Whistle moths off |
 
-Every crew member can Shove, Lift a crate, Set it down, Give it to a
-scrapper, Rally a sleeping or downed friend, and Throw a switch they are
-standing on. Only the Lamplighter starts awake. The Hauler sleeps three
-cells away and the Surveyor sleeps on the northern heights. A Rally wakes
+Every crew member can Shove, Lift a crate, Set it down, Load it onto the
+tram, Give it to a scrapper, Rally a sleeping or downed friend, Throw a
+switch they are standing on, Ring the night bell, and Look out (see two
+cells further for the rest of the round). Nobody can shove a sleeper: the
+only thing to do with one is Rally them. Only the Lamplighter starts awake.
+The Hauler and the Surveyor both sleep within a round's walk. A Rally wakes
 them, and so does anything loud enough nearby, such as the tram's horn.
+
+**One action a round.** Set down and Load are the exceptions. Letting go of
+a crate takes a tick but not the action, once a round, so a crate can be
+lifted, carried and set down in the same round.
 
 **The neighbours** (not yours, and not a team):
 
 | Who | Wants | How far you can predict them |
 | --- | --- | --- |
 | The night tram | to keep its schedule | Exactly, two rounds out. It follows rails and switches and turns back at the end of a spur. |
-| Moths | light: lanterns, fire, the Lamplighter's own lamp | One round, and only if telegraphs are on. They flutter at uneven moments. |
+| Moths | light: lanterns, fire, the Lamplighter's own lamp | One round, and only with foresight on. They flutter at uneven moments. |
 | Scrappers | salvage for their camp | One round. Beyond that they weigh errands, remember slights and kindness, and change their minds. |
 | Briar | the dark | Two rounds. It grows away from light, thickest where it is already thick. |
 
@@ -54,7 +61,18 @@ None of them is the enemy:
 - Noise wakes sleepers and spooks moths. Noise comes from horns, heaves,
   whistles and anything hitting anything.
 - A crate left on the rails stops the tram, and its horn goes off.
+- The tram is two cells long, a car and a flatcar, and it carries crates. It
+  starts with two and has room for four. Wherever the line ends, it
+  delivers them: at the depot they count for you as crates home, and at the
+  scrappers' camp as crates given. **The switches decide which.** Point at a
+  switch to see where each way of it sends the tram.
 - A downed crew member stays where they fell until someone rallies them.
+
+**Two things are far from the start**, and nothing tells you about them. In
+the far west a beacon the Lamplighter can light once lights up that whole
+side for good, and no moth can eat it. In the southwest the night bell wakes
+everyone on the island, at whatever else that much noise does. Both can be
+walked to from round 1, and a first night usually goes the other way.
 
 **Small numbers throughout.** Each round has 4 ticks. Steps per round are 2
 or 3, hit points 1 to 3, and every hit does 1. A night is 9 rounds.
@@ -77,7 +95,8 @@ same snapshot. The rules for when things collide are rigid:
   if any, still happens from where it stands.
 - **Tram.** It is never stopped by a token. It knocks aside whoever is in
   the cell it enters (to its right, else its left), for 1 damage. A crate,
-  a stone or a lantern on the rails stops it.
+  a stone or a lantern on the rails stops it. Only the cell behind its last
+  car is free to step into as it passes.
 - **Shoves** resolve together, one cell at a time. A token shoved into
   something takes 1 damage, and so does whoever it hit. Two shoves on one
   token in different directions pinch it. A fall of two levels or more
@@ -103,9 +122,9 @@ When the four ticks are done, the night takes its turn:
 6. Newcomers arrive.
 7. The neighbours plan the next round.
 
-## Telegraphs, on and off
+## Foresight, on and off
 
-With **telegraphs on** (the default), the moths' and scrappers' plans for
+With **foresight on** (the default), the moths' and scrappers' plans for
 the coming round are drawn as numbered arrows. Those plans are binding: an
 NPC carries out exactly what it showed, even when the board has changed
 under it. You get the Into the Breach puzzle:
@@ -114,7 +133,7 @@ under it. You get the Into the Breach puzzle:
 - Stand where a scrapper's grab will miss.
 - Hit someone on tick 1 to cancel their tick 3.
 
-With **telegraphs off**, those plans are hidden, and NPCs **look again at
+With **foresight off**, those plans are hidden, and NPCs **look again at
 the start of every tick**. They replan with whatever steps they have left,
 so a moth tracks the Lamplighter's lamp as she walks and a hostile scrapper
 re-aims its shove. That changes what is possible:
@@ -131,7 +150,7 @@ re-aims its shove. That changes what is possible:
 - **Lost:** exploiting committed plans. Nobody walks into a trap they
   could see coming.
 - **Unchanged:** the forecasts. The tram and the briar are physics, not
-  minds, so they are drawn either way. With telegraphs off they become what
+  minds, so they are drawn either way. With foresight off they become what
   you plan around.
 
 The switch is in Settings. It applies to the next night, or to the current
@@ -145,13 +164,13 @@ There are four lines of aspiration:
 | Line | What counts | Tiers |
 | --- | --- | --- |
 | Keeper | lanterns lit at the end of a round | 2, 3, 4, 5 |
-| Hauler | crates set down on the depot | 1, 3, 5, 7 |
-| Friend | crates given to scrappers | 1, 2, 4, 6 |
+| Hauler | crates set down on the depot, or brought to it by the tram | 1, 3, 5, 7 |
+| Friend | crates given to scrappers, or brought to their camp by the tram | 1, 2, 4, 6 |
 | Warden | briar burnt or cleared by the crew | 3, 6, 10, 15 |
 
 Every action in a line adds to your **leaning**, which halves each round.
 The line you lean toward most is the one posted at the top right, together
-with its next target. Meeting any line's target earns a **mark** and raises
+with its next target. Until you lean anywhere, all four are posted. Meeting any line's target earns a **mark** and raises
 that line's target, so the goalposts move as soon as you reach them.
 Progress counts in every line all the time, so you can switch lines without
 losing anything.
@@ -173,27 +192,35 @@ The end is soft. A night ends at dawn (after round 9) or when nobody in the
 crew is left standing. Either way you get the same card: your marks, what
 the night was like, and an offer to go again.
 
-A purposeful but not clever bot, in `src/tests.rs`, earns about 4 marks a
+A purposeful but not clever bot, in `src/tests.rs`, earns about 5 marks a
 night and always reaches dawn. Treat that as the floor for a player who
 means it. The test fails if the night becomes too stingy (under 2 marks a
 night) or too deadly (fewer than half of its crews reach dawn).
 
 ## Onboarding
 
+The night opens on a title over the island: nine rounds until dawn, the
+four things worth doing, and that nobody will order you to do any of them.
+Later nights skip the title and only fade in.
+
 There is no tutorial level. Instead, the night is staged so that things
 arrive one at a time:
 
 1. One crew member stands next to a lantern.
-2. A sleeper lies within reach.
+2. Two sleepers lie within reach.
 3. The tram starts in round 2.
 4. Moths arrive once something is lit (or by round 4).
 5. Scrappers arrive in round 3.
 
 The first time a new thing is worth knowing about, a note of a few words
-appears beside it ("Click to walk."), with a dotted line pointing at it.
-Notes never block play. Instructions go away once you have done what they
-say; everything else fades after a few seconds; a click closes any of
-them. Notes can be turned off in Settings.
+appears beside it ("Click to walk."). A dotted line runs to what it is
+about, that part of the screen lights up, and a hand taps on it. Notes never
+block play. Instructions go away once you have done what they say, or when
+you click on them or on nothing. Any click closes every other kind, and they
+fade by themselves after a few seconds. Notes can be turned off in Settings.
+
+A note has to earn its place. Anything that is obvious the first time it
+happens gets none: the tram had one and lost it.
 
 Things are shown rather than said:
 
@@ -202,9 +229,34 @@ Things are shown rather than said:
   at once.
 - The first round plays back slower. Each tick is called out in a chip at
   the top, and its column glows in the timeline.
-- Notes about new neighbours (the tram, moths, scrappers, briar, a
-  sleeper, a stagger) carry a looping two-second demo of what that thing
-  does, acted out with the game's own sprites.
+- Notes about new things (moths, scrappers, briar, a sleeper, a stagger,
+  the Surveyor, the tram's crates) carry a looping two-second demo of what
+  that thing does, acted out with the game's own sprites.
+
+## Planning
+
+- **What is lit can be walked to.** The cells in reach of whoever is
+  selected are washed in their colour. A cell somebody else will have left
+  by the time you get there counts, and so does going back the way you came.
+- **What is drawn over a cell can be done there.** One thing to do: a click
+  does it. Several: a click opens a menu that names them. Open ground always
+  means walking, even with a crate in hand. Setting a crate down is one item
+  on your own cell, and then you pick where.
+- **What is left is on the timeline.** A star for the action and a dot a
+  step, beside each crew member. An action you have already spent stays in
+  the menu, greyed out, so the reason is visible.
+- **You can walk into the dark.** A step onto a cell nobody has seen is
+  marked with a yellow "?". If something is in the way, the walk stops
+  there.
+
+**Sight and steps: a soft rule.** A round where every useful step ends at
+the edge of the fog is a wasted one. So sight should normally be at least as
+long as a walk, and where it is not (behind a hill, in the dark) there must
+be something worth doing anyway: step in blind, or Look out. It is not a
+hard rule, because hills and walls are meant to hide things.
+
+**Nothing unseen leaks.** The view a seat is given has never-seen cells
+blanked, so no icon, hover card or refusal can tell you what is in the fog.
 
 ## Accessibility
 
@@ -213,8 +265,8 @@ Things are shown rather than said:
   way the map is turned. Enter acts. Space plays the round.
 - **Shape before colour.** Each faction has a ground mark in a shape of its
   own: hexagon for crew, diamond for scrappers (with spikes when hostile),
-  plain for moths. The tram is a box. Hazards are a red diamond with a
-  bang.
+  plain for moths. The tram is a long car on wheels. Hazards are a red
+  diamond with a bang, and guesses are a yellow one with a question mark.
 - **Sound and picture say the same thing.** Every beat of a round has a
   sound and a visible effect. Something out of sight but loud enough shows
   as rings and a "?" where it happened, with a muffled thump.
@@ -222,8 +274,8 @@ Things are shown rather than said:
   of it (status chips), and a looping demo of what it does. Statuses
   (asleep, down, hurt, carrying, friendly, grudge, spooked) are icon chips
   in the timeline, and each chip can be hovered for its name.
-- **Details on demand.** Alt, or the eye button, shows every name and status
-  over the map, plus next round's forecasts.
+- **Details on demand.** Alt, or the eye button, shows every status over the
+  map, plus next round's forecasts.
 - **Readable text.** A pixel face on the art's own grid, scaling with the
   window. Large text in Settings doubles hover cards, notes and the log.
 - **Your pace.** Playback speed can be ½×, 1× or 2×. Space skips a round's
@@ -237,12 +289,13 @@ Things are shown rather than said:
 | Key | Does |
 | --- | --- |
 | Click a crew member, Tab, 1-3 | Select |
-| Click a cell, arrows + Enter | Walk there, or pick an action shown on that cell |
-| 1-5 | Choose from a cell that offers more than one action |
+| Click a cell, arrows + Enter | Walk there, or do what is drawn on that cell |
+| Click their own cell | What can be done on the spot: Set down, Look out, Wait |
+| 1-6 | Choose from an open menu |
 | X / Backspace, right click / C | Wait a tick / take back a step / clear the plan |
 | Space | Go; during playback, skip to the end |
 | Q / E | Turn the map a sixth |
-| Alt | Details: names and statuses over everything, next round's forecasts |
+| Alt | Details: statuses over everything, next round's forecasts |
 | R | Watch the last round again |
 | L / O | The log / Settings |
 | F8 | Play the round unwatched (for development) |
@@ -264,7 +317,8 @@ a way to play.
     crates are conserved, fog never leaks), determinism, the purposeful
     bot.
 - `crates/wnrpg-client/src/lantern/`: the frontend.
-  - `draft.rs`: the plans in progress. It is pure and tested.
+  - `draft.rs`: the plans in progress. `choices.rs`: what a click on a cell
+    can mean. Both are pure and tested.
   - `world.rs`: the board drawn. `overlay.rs`: plans, intentions,
     forecasts and hazards.
   - `stage.rs`: a round played back. `hud.rs`: the interface.
@@ -276,7 +330,10 @@ a way to play.
 
 These are the numbers to tune first:
 
-- **Lanterns:** `LANTERN_FULL` (3, in `map.rs`).
+- **Lanterns:** `LANTERN_FULL` (3), `LANTERN_SIGHT` and `BEACON_SIGHT`, in
+  `map.rs`.
+- **Looking and ringing:** `LOOK_BONUS` and `BELL_RANGE` in `action.rs`.
+- **The tram's load:** `CARGO_START` in `run.rs`, `CARGO_MAX` in `token.rs`.
 - **Tokens:** steps, hit points and sight per kind in `token.rs`.
 - **The schedule** (`brain.rs`): `tram_ticks`, `growth`, `LIGHT_HOLDS`.
 - **Arrivals:** the moth caps and scrapper counts in `run.rs`'s
@@ -290,7 +347,7 @@ purposeful -- --nocapture` (the purposeful bot).
 
 ## What is not known yet
 
-- **Whether telegraphs off is fun, or just foggy.** The mechanics it
+- **Whether foresight off is fun, or just foggy.** The mechanics it
   changes are built, but no person has played enough nights to say.
 - **Whether moths are too strong.** The purposeful bot keeps three lanterns
   lit mid-night, but they are usually dark by dawn. That is intended as
@@ -301,6 +358,9 @@ purposeful -- --nocapture` (the purposeful bot).
   are; Friend and Warden have not been tried as the main line.
 - **The fog.** Only the crew's sight, lit lanterns and fire reveal the
   board, so a cautious player can spend the early rounds seeing very
-  little. That might want a different first map.
+  little. Look out, the Hauler's longer sight and walking in blind are the
+  first answers to that; nobody has played with them yet.
+- **Whether the tram is now too generous.** It delivers two crates nobody
+  carried if a switch is thrown at the right time.
 
 Reflection: not yet written.

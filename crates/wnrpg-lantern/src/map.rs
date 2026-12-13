@@ -16,9 +16,15 @@
 //! | `C` | a crate of salvage |
 //! | `B` | briar |
 //! | `b` | briar grown over a crate |
+//! | `O` | the night bell: ringing it wakes everyone asleep |
+//! | `T` | the beacon: a lantern nothing can dim |
 //! | `D` | the depot platform: the crew's home |
 //! | `K` | the scrappers' camp |
 //! | `_` | nothing: the edge of the world |
+//!
+//! The crew starts in the south-west and the rails pull it east, so the far
+//! west holds the two things worth going out of the way for: the bell and
+//! the beacon, one of each.
 
 use wnrpg_core::fov::Terrain;
 use wnrpg_core::grid::Hexagon;
@@ -35,12 +41,12 @@ pub const MAP: &str = "
         .1  .1  .1  =1  =1  =1  =1  =1  .1  C1  .1
       .1  #1  .1  =1  .1  B1  .1  .1  =1  L1  .1  .1
     .1  .1  .1  =1  C1  .1  B1  B1  .1  =1  .1  .1  .1
-  #1  .1  .1  =1  ~0  .1  .2  .2  #2  .1  =1  .1  K1  ,1
+  T2  .1  .1  =1  ~0  .1  .2  .2  #2  .1  =1  .1  K1  ,1
 _1  .1  .1  =1  .1  ~0  ~0  .1  .2  .1  .1  +1  =1  =1  _1
   .1  L1  .1  =1  ~0  ~0  .1  L1  .1  .1  =1  .1  K1  .1
     .1  C1  .1  =1  .1  .1  .1  .1  .1  =1  .1  B1  #1
       .1  .1  #1  =1  .1  .1  .1  .1  =1  .1  B1  .1
-        .1  C1  .1  +1  =1  =1  =1  =1  .1  L1  b1
+        O1  C1  .1  +1  =1  =1  =1  =1  .1  L1  b1
           .1  .1  =1  .1  .1  L1  .1  .0  B0  B0
             .1  =1  D1  .1  .1  .1  C1  .0  .0
               _1  ,1  .1  ,1  .1  .1  .1  _0
@@ -82,7 +88,25 @@ pub enum Feature {
     },
     Depot,
     Camp,
+    /// The night bell.
+    Bell,
+    /// The beacon on its tower: a lantern that, once lit, stays lit.
+    Beacon {
+        lit: bool,
+    },
 }
+
+/// Where a line ends, and so who gets what the tram is carrying.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Stop {
+    Depot,
+    Camp,
+}
+
+/// How far a lit lantern lights the ground for the crew.
+pub const LANTERN_SIGHT: i32 = 2;
+/// How far the beacon does.
+pub const BEACON_SIGHT: i32 = 5;
 
 /// A rail junction's switch.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -117,7 +141,8 @@ pub struct Cell {
 }
 
 impl Cell {
-    const VOID: Self = Self {
+    /// Nothing at all: off the edge, or not yet seen.
+    pub const VOID: Self = Self {
         ground: Ground::Void,
         height: 0,
         feature: Feature::None,
@@ -138,7 +163,10 @@ impl Cell {
     #[must_use]
     pub const fn flyable(&self) -> bool {
         !matches!(self.ground, Ground::Void)
-            && !matches!(self.feature, Feature::Stone | Feature::Lantern { .. })
+            && !matches!(
+                self.feature,
+                Feature::Stone | Feature::Lantern { .. } | Feature::Beacon { .. } | Feature::Bell
+            )
     }
 
     /// A lit lantern's fuel, or 0.
@@ -146,6 +174,17 @@ impl Cell {
     pub const fn light(&self) -> u8 {
         match self.feature {
             Feature::Lantern { fuel } => fuel,
+            Feature::Beacon { lit: true } => LANTERN_FULL,
+            _ => 0,
+        }
+    }
+
+    /// How far it lights the ground for the crew, or 0.
+    #[must_use]
+    pub const fn light_reach(&self) -> i32 {
+        match self.feature {
+            Feature::Lantern { fuel } if fuel > 0 => LANTERN_SIGHT,
+            Feature::Beacon { lit: true } => BEACON_SIGHT,
             _ => 0,
         }
     }
@@ -251,11 +290,94 @@ impl Board {
         }
     }
 
+    /// Where a train standing on `cells` (front first) and travelling
+    /// `heading` stands after one step, and which way it then faces.
+    ///
+    /// Its cars follow its front. A train cannot turn round on the spot, so
+    /// at the end of a line it changes ends, as trams do: the last car
+    /// becomes the front and leads the way back, all in the same step.
+    /// `None` if there is nowhere to go.
+    #[must_use]
+    pub fn train_next(&self, cells: &[Hex], heading: Dir) -> Option<TrainStep> {
+        let (to, dir) = self.rail_next(*cells.first()?, heading)?;
+        let follow = |cells: &[Hex], to: Hex| -> Vec<Hex> {
+            std::iter::once(to)
+                .chain(cells.iter().copied().take(cells.len() - 1))
+                .collect()
+        };
+        if cells.get(1) != Some(&to) {
+            return Some(TrainStep {
+                cells: follow(cells, to),
+                heading: dir,
+                reversed: false,
+            });
+        }
+        let back: Vec<Hex> = cells.iter().rev().copied().collect();
+        let facing = Dir::between(back[1], back[0])?;
+        let (to, dir) = self.rail_next(back[0], facing)?;
+        (!back.contains(&to)).then(|| TrainStep {
+            cells: follow(&back, to),
+            heading: dir,
+            reversed: true,
+        })
+    }
+
+    /// What waits at the end of the line at `h`, if a line ends there.
+    #[must_use]
+    pub fn stop_at(&self, h: Hex) -> Option<Stop> {
+        let cell = self.at(h);
+        let rails = h.neighbours().iter().filter(|n| self.at(**n).rail).count();
+        if !cell.rail || cell.switch.is_some() || rails != 1 {
+            return None;
+        }
+        h.neighbours()
+            .iter()
+            .find_map(|n| match self.at(*n).feature {
+                Feature::Depot => Some(Stop::Depot),
+                Feature::Camp => Some(Stop::Camp),
+                _ => None,
+            })
+    }
+
+    /// The line a switch sends a tram down when set to its branch `state`:
+    /// the cells from the switch to the end, and what is there. `None` for
+    /// the branch that only goes on round the ring.
+    #[must_use]
+    pub fn spur(&self, at: Hex, state: u8) -> Option<(Vec<Hex>, Stop)> {
+        let sw = self.at(at).switch?;
+        let mut heading = sw.branches[usize::from(state & 1)];
+        let mut cells = vec![at.step(heading)];
+        // No line is longer than the map is wide.
+        for _ in 0..=2 * RADIUS {
+            let here = *cells.last()?;
+            if let Some(stop) = self.stop_at(here) {
+                return Some((cells, stop));
+            }
+            if self.at(here).switch.is_some() {
+                return None;
+            }
+            let (next, dir) = self.rail_next(here, heading)?;
+            heading = dir;
+            cells.push(next);
+        }
+        None
+    }
+
     /// Lit lanterns, with their fuel.
     pub fn lit_lanterns(&self) -> impl Iterator<Item = (Hex, u8)> + '_ {
         self.iter()
             .filter_map(|(h, c)| (c.light() > 0).then_some((h, c.light())))
     }
+}
+
+/// One step of a train.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct TrainStep {
+    /// Where its cars stand now, front first.
+    pub cells: Vec<Hex>,
+    pub heading: Dir,
+    /// It changed ends before it moved.
+    pub reversed: bool,
 }
 
 impl Default for Board {
@@ -297,6 +419,8 @@ fn parse_cell(token: &str) -> Cell {
         'b' => Feature::Briar { crate_inside: true },
         'D' => Feature::Depot,
         'K' => Feature::Camp,
+        'O' => Feature::Bell,
+        'T' => Feature::Beacon { lit: false },
         _ => Feature::None,
     };
     cell
@@ -387,6 +511,55 @@ mod tests {
             path[path.len() - 1].distance(Hex::ORIGIN),
             4,
             "and comes back"
+        );
+    }
+
+    #[test]
+    fn a_train_keeps_its_cars_together_and_changes_ends_at_a_buffer() {
+        let mut board = Board::new();
+        let mut cells = vec![Hex::new(-4, 1), Hex::new(-4, 0)];
+        let mut heading = Dir::SE;
+        // Once round the ring: the car is always where the front just was.
+        for _ in 0..24 {
+            let next = board.train_next(&cells, heading).unwrap();
+            assert!(!next.reversed);
+            assert_eq!(next.cells[1], cells[0]);
+            (cells, heading) = (next.cells, next.heading);
+        }
+        assert_eq!(cells, vec![Hex::new(-4, 1), Hex::new(-4, 0)]);
+
+        let junction = JUNCTIONS[0].0;
+        assert_eq!(
+            board.spur(junction, 0),
+            None,
+            "the ring has no end to run to"
+        );
+        let (line, stop) = board.spur(junction, 1).unwrap();
+        assert_eq!(stop, Stop::Depot);
+        assert_eq!(board.spur(JUNCTIONS[1].0, 1).unwrap().1, Stop::Camp);
+        board
+            .get_mut(junction)
+            .unwrap()
+            .switch
+            .as_mut()
+            .unwrap()
+            .state = 1;
+        for _ in 0..3 + line.len() {
+            let next = board.train_next(&cells, heading).unwrap();
+            (cells, heading) = (next.cells, next.heading);
+        }
+        assert_eq!(Some(&cells[0]), line.last());
+        let next = board.train_next(&cells, heading).unwrap();
+        assert!(next.reversed);
+        assert_eq!(
+            next.cells,
+            vec![junction, line[0]],
+            "the last car led the way out"
+        );
+        assert!(
+            board
+                .train_next(&next.cells, next.heading)
+                .is_some_and(|s| !s.reversed && s.cells[1] == junction)
         );
     }
 }

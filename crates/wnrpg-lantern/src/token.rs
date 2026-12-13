@@ -3,7 +3,7 @@
 //!
 //! | Who | Wants | How predictable |
 //! | --- | --- | --- |
-//! | the **tram** | to keep its schedule | entirely: rails and switches, forecast two rounds out |
+//! | the **tram** | to keep its schedule, and drop its crates at the end of a line | entirely: rails and switches, forecast two rounds out |
 //! | **moths** | light, any light, even fire | one round, and only if you can see them think |
 //! | **scrappers** | salvage for their camp | one round; beyond that they weigh, remember and change their minds |
 //!
@@ -62,12 +62,13 @@ impl Kind {
         }
     }
 
-    /// How far it sees.
+    /// How far it sees. On open ground nobody on the crew sees less far than
+    /// they can walk, so a round is never cut short just by the dark; where
+    /// something is in the way they may still step into it, or look out.
     #[must_use]
     pub const fn sight(self) -> i32 {
         match self {
-            Self::Lamplighter | Self::Scrapper => 3,
-            Self::Hauler => 2,
+            Self::Lamplighter | Self::Hauler | Self::Scrapper => 3,
             Self::Surveyor => 4,
             Self::Moth | Self::Tram => 0,
         }
@@ -134,7 +135,15 @@ pub struct Token {
     pub trust: i8,
     /// A moth spooked by noise: it flees next round.
     pub spooked: bool,
+    /// The cells its other cars stand on, from the front back. Only the
+    /// tram has any.
+    pub tail: Vec<Hex>,
+    /// Crates on the tram's flatcar.
+    pub cargo: u8,
 }
+
+/// The most crates the tram's flatcar holds.
+pub const CARGO_MAX: u8 = 4;
 
 impl Token {
     #[must_use]
@@ -152,7 +161,20 @@ impl Token {
             heading: Dir::E,
             trust: 0,
             spooked: false,
+            tail: Vec::new(),
+            cargo: 0,
         }
+    }
+
+    /// Every cell it fills, front first.
+    pub fn cells(&self) -> impl Iterator<Item = Hex> + '_ {
+        std::iter::once(self.at).chain(self.tail.iter().copied())
+    }
+
+    /// Whether any part of it stands on `h`.
+    #[must_use]
+    pub fn covers(&self, h: Hex) -> bool {
+        self.at == h || self.tail.contains(&h)
     }
 
     /// On the board and able to do anything at all.

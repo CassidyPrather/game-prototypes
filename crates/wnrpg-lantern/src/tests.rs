@@ -10,12 +10,24 @@ use wnrpg_core::{Dir, Hex};
 
 use crate::action::{Action, offered};
 use crate::event::Beat;
-use crate::map::Feature;
-use crate::run::{Orders, PLAYER, ROUNDS, Run, Settings, View};
-use crate::token::Kind;
+use crate::map::{Cell, Feature, Ground};
+use crate::run::{CARGO_START, Orders, PLAYER, ROUNDS, Run, Settings, Sight, View};
+use crate::story::Line;
+use crate::token::{Kind, Token, TokenId};
 
 fn orders(plans: Vec<(u32, Plan<Action>)>) -> BTreeMap<u8, Orders> {
     BTreeMap::from([(PLAYER, Orders { plans })])
+}
+
+/// The one token of a kind there is when the night begins.
+fn the(run: &Run, kind: Kind) -> TokenId {
+    run.tokens.iter().find(|t| t.kind == kind).unwrap().id
+}
+
+fn go(run: &mut Run, id: TokenId, steps: Vec<Step<Action>>) {
+    let o = orders(vec![(id, Plan { steps })]);
+    run.check(PLAYER, &o[&PLAYER]).expect("legal orders");
+    run.play(&o);
 }
 
 #[test]
@@ -121,9 +133,11 @@ fn crates_accounted(run: &Run) -> u16 {
         })
         .count() as u16;
     let carried = run.tokens.iter().filter(|t| t.carrying && !t.gone).count() as u16;
+    let riding: u16 = run.tokens.iter().map(|t| u16::from(t.cargo)).sum();
     on_board
         + carried
-        + run.ledger.progress[crate::story::Line::Hauler.index()]
+        + riding
+        + run.ledger.progress[Line::Hauler.index()]
         + run.tally.stashed
         + run.tally.crates_burnt
         + run.tally.crates_lost
@@ -138,9 +152,23 @@ fn play_night(seed: u64, telegraphs: bool) -> Run {
         // Fog: nothing but the crew is shown where the crew cannot see.
         for t in &view.tokens {
             assert!(
-                t.owner == Some(PLAYER) || view.sees(t.at),
+                t.owner == Some(PLAYER) || t.cells().any(|h| view.sees(h)),
                 "{t:?} shown in the dark"
             );
+        }
+        for (h, c) in view.board.iter() {
+            assert!(
+                view.knows(h) || *c == Cell::VOID,
+                "{h:?} given away before it was seen"
+            );
+        }
+        for t in view.crew().filter(|t| t.active()) {
+            for a in offered(&view.board, &view.tokens, t, t.at, view.context()) {
+                assert!(
+                    view.knows(a.target(t.at)),
+                    "{a:?} offered on a cell nobody has seen"
+                );
+            }
         }
         let o = careless(&view, &mut rng);
         run.check(PLAYER, &o)
@@ -150,7 +178,7 @@ fn play_night(seed: u64, telegraphs: bool) -> Run {
             .tokens
             .iter()
             .filter(|t| !t.gone)
-            .map(|t| t.at)
+            .flat_map(Token::cells)
             .collect();
         let unique: BTreeSet<Hex> = cells.iter().copied().collect();
         assert_eq!(
@@ -164,7 +192,10 @@ fn play_night(seed: u64, telegraphs: bool) -> Run {
             assert!(t.hp <= t.kind.max_hp());
             let c = run.board.at(t.at);
             match t.kind {
-                Kind::Tram => assert!(c.rail),
+                Kind::Tram => {
+                    assert!(t.cells().all(|h| run.board.at(h).rail));
+                    assert_eq!(t.at.distance(t.tail[0]), 1, "its cars came apart");
+                }
                 Kind::Moth => assert!(c.flyable(), "{t:?} on {c:?}"),
                 _ => assert!(c.walkable(), "{t:?} on {c:?} in round {}", run.round),
             }
@@ -295,6 +326,178 @@ fn hitting_first_cancels_a_later_action() {
     );
 }
 
+#[test]
+fn the_dark_gives_nothing_away_but_the_shape_of_the_land() {
+    let run = Run::new(Settings::default());
+    let view = run.view(PLAYER);
+    let camp = Hex::new(5, 1);
+    assert_eq!(run.board.at(camp).feature, Feature::Camp);
+    assert!(!view.knows(camp));
+    assert_eq!(view.board.at(camp), Cell::VOID);
+    // The edge is known, and is not the same thing as the dark.
+    let edge = run
+        .board
+        .iter()
+        .find(|(_, c)| c.ground == Ground::Void)
+        .unwrap()
+        .0;
+    assert!(view.knows(edge));
+    assert!(
+        view.sight
+            .iter()
+            .any(|(h, s)| *s == Sight::Never && run.board.at(h).ground != Ground::Void)
+    );
+}
+
+#[test]
+fn a_crate_can_be_lifted_and_set_down_in_one_round() {
+    let mut run = Run::new(Settings::default());
+    let lamp = the(&run, Kind::Lamplighter);
+    // Between the crate in the far west and open ground.
+    let crate_at = Hex::new(-6, 2);
+    let stand = crate_at.step(Dir::E);
+    assert_eq!(run.board.at(crate_at).feature, Feature::Crate);
+    run.token_mut(lamp).unwrap().at = stand;
+    let lift = Action::Lift(Dir::W);
+    let back = Action::Drop(Dir::SW);
+    go(&mut run, lamp, vec![Step::Act(lift), Step::Act(back)]);
+    assert_eq!(run.board.at(crate_at).feature, Feature::None);
+    assert_eq!(run.board.at(stand.step(Dir::SW)).feature, Feature::Crate);
+    assert!(!run.token(lamp).unwrap().carrying);
+
+    // Letting go is free once, and nothing else is.
+    let t = run.token(lamp).unwrap();
+    let allows = |acts: &[Action]| {
+        let steps = acts.iter().copied().map(Step::Act).collect();
+        Run::allows(t, &Plan { steps })
+    };
+    assert!(allows(&[back, lift]));
+    assert!(!allows(&[lift, back, back]));
+    assert!(!allows(&[lift, lift]));
+    assert!(!allows(&[lift, back, lift]));
+}
+
+#[test]
+fn a_loaded_tram_delivers_to_the_line_it_is_sent_down() {
+    for (junction, line) in [
+        (Hex::new(-4, 4), Line::Hauler),
+        (Hex::new(4, 0), Line::Friend),
+    ] {
+        let mut run = Run::new(Settings::default());
+        let sw = run.board.get_mut(junction).unwrap().switch.as_mut();
+        sw.unwrap().state = 1;
+        let lamp = the(&run, Kind::Lamplighter);
+        let tram = the(&run, Kind::Tram);
+        // Beside the flatcar, crate in hand.
+        let flatcar = run.token(tram).unwrap().tail[0];
+        let t = run.token_mut(lamp).unwrap();
+        t.at = flatcar.step(Dir::W);
+        t.carrying = true;
+        go(&mut run, lamp, vec![Step::Act(Action::Load(Dir::E))]);
+        assert_eq!(run.token(tram).unwrap().cargo, CARGO_START + 1);
+        assert!(!run.token(lamp).unwrap().carrying);
+
+        for _ in 0..ROUNDS {
+            if run.tally.delivered > 0 || run.finished {
+                break;
+            }
+            run.play(&orders(vec![]));
+        }
+        let sent = u16::from(CARGO_START) + 1;
+        assert_eq!(run.tally.delivered, sent, "to {line:?}");
+        assert_eq!(run.ledger.progress[line.index()], sent);
+        assert_eq!(run.token(tram).unwrap().cargo, 0);
+    }
+}
+
+#[test]
+fn nobody_walks_through_the_second_car() {
+    let mut run = Run::new(Settings::default());
+    let lamp = the(&run, Kind::Lamplighter);
+    let flatcar = run.token(the(&run, Kind::Tram)).unwrap().tail[0];
+    let beside = flatcar.step(Dir::W);
+    run.token_mut(lamp).unwrap().at = beside;
+    go(&mut run, lamp, vec![Step::Move(Dir::E)]);
+    assert_eq!(run.token(lamp).unwrap().at, beside);
+    assert!(
+        run.events
+            .iter()
+            .any(|e| matches!(e.beat, Beat::Bumped { id, .. } if id == lamp))
+    );
+}
+
+#[test]
+fn the_bell_wakes_everyone_and_the_beacon_never_dims() {
+    let mut run = Run::new(Settings::default());
+    let lamp = the(&run, Kind::Lamplighter);
+    let find = |run: &Run, f: fn(Feature) -> bool| {
+        let found = run.board.iter().find(|(_, c)| f(c.feature));
+        found.unwrap().0
+    };
+    let bell = find(&run, |f| f == Feature::Bell);
+    run.token_mut(lamp).unwrap().at = bell.step(Dir::E);
+    go(&mut run, lamp, vec![Step::Act(Action::Ring(Dir::W))]);
+    assert!(
+        run.tokens
+            .iter()
+            .filter(|t| t.owner.is_some())
+            .all(|t| !t.asleep)
+    );
+
+    let beacon = find(&run, |f| matches!(f, Feature::Beacon { .. }));
+    run.token_mut(lamp).unwrap().at = beacon.step(Dir::E);
+    go(&mut run, lamp, vec![Step::Act(Action::Light(Dir::W))]);
+    run.round = 8;
+    run.play(&orders(vec![]));
+    assert_eq!(
+        run.board.at(beacon).feature,
+        Feature::Beacon { lit: true },
+        "storms dim lanterns, not this"
+    );
+}
+
+#[test]
+fn looking_out_reveals_more_than_standing_there() {
+    let start = Run::new(Settings::default());
+    let lamp = the(&start, Kind::Lamplighter);
+    let known = |run: &Run| {
+        let v = run.view(PLAYER);
+        v.sight.iter().filter(|(h, _)| v.knows(*h)).count()
+    };
+    let (mut idle, mut look) = (start.clone(), start);
+    go(&mut idle, lamp, vec![]);
+    go(&mut look, lamp, vec![Step::Act(Action::Look)]);
+    assert!(known(&look) > known(&idle));
+}
+
+#[test]
+fn every_corner_worth_walking_to_can_be_walked_to() {
+    let run = Run::new(Settings::default());
+    let mut seen = BTreeSet::from([crate::run::LAMPLIGHTER_START]);
+    let mut queue: Vec<Hex> = seen.iter().copied().collect();
+    while let Some(h) = queue.pop() {
+        for n in h.neighbours() {
+            if run.board.can_step(h, n) && seen.insert(n) {
+                queue.push(n);
+            }
+        }
+    }
+    for (h, c) in run.board.iter() {
+        let worth = matches!(
+            c.feature,
+            Feature::Bell | Feature::Beacon { .. } | Feature::Lantern { .. } | Feature::Crate
+        );
+        assert!(
+            !worth || h.neighbours().iter().any(|n| seen.contains(n)),
+            "{h:?} {:?} is out of reach",
+            c.feature
+        );
+    }
+    for t in run.tokens.iter().filter(|t| t.owner.is_some()) {
+        assert!(seen.contains(&t.at), "{:?} starts cut off", t.kind);
+    }
+}
+
 /// `cargo test -p wnrpg-lantern trace_nights -- --ignored --nocapture`:
 /// what careless nights get up to, beat by beat, for tuning.
 #[test]
@@ -338,13 +541,13 @@ fn purposeful(view: &View) -> Orders {
         .tram
         .iter()
         .filter(|s| s.round == 0)
-        .map(|s| (s.at, s.tick))
+        .flat_map(|s| s.cells().map(|h| (h, s.tick)).collect::<Vec<_>>())
         .collect();
     let blocked: BTreeSet<Hex> = view
         .tokens
         .iter()
         .filter(|t| t.owner.is_none() && !t.gone)
-        .map(|t| t.at)
+        .flat_map(Token::cells)
         .collect();
     let mut claimed: BTreeSet<Hex> = BTreeSet::new();
     for t in view.crew().filter(|t| t.active()) {

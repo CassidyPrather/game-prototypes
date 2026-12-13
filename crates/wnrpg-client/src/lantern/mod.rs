@@ -1,9 +1,10 @@
 //! Lantern Line's frontend: plan a round, watch it play, read what the
 //! night makes of it.
 //!
-//! Three modes, decided by state rather than stored: **planning** (no
-//! round playing, the night not over), **playing** (a [`stage::Stage`]
-//! is running), and **dawn** (the night is over). The rules run behind a
+//! Four modes, decided by state rather than stored: the **opening** (the
+//! first night's title, over the island rising out of the dark),
+//! **planning** (no round playing, the night not over), **playing** (a
+//! [`stage::Stage`] is running), and **dawn** (the night is over). The rules run behind a
 //! [`LocalLink`], exactly as they would behind a server: this frontend
 //! only ever holds its seat's [`View`], sends [`Orders`], and plays back
 //! the events it is told it witnessed.
@@ -13,7 +14,8 @@
 //! | Key | Does |
 //! | --- | --- |
 //! | click a crew member, Tab, 1-3 | select |
-//! | click a cell, arrows + Enter | walk there / pick an action shown there |
+//! | click a cell or the icon over it, arrows + Enter | walk there, or do what is shown there |
+//! | click the selected one's own cell | what can be done from here: look out, wait, set down |
 //! | Space | Go (or skip the playback) |
 //! | Backspace, right click | take back a step |
 //! | X / C | wait a tick / clear the plan |
@@ -23,6 +25,7 @@
 //! | F8 | play the round unwatched (for development) |
 
 pub mod art;
+pub mod choices;
 pub mod demo;
 pub mod draft;
 pub mod hud;
@@ -40,16 +43,18 @@ use macroquad::color::Color;
 use macroquad::input::{
     KeyCode, MouseButton, get_char_pressed, is_key_pressed, is_mouse_button_pressed, mouse_position,
 };
-use macroquad::math::{Vec2, vec2};
+use macroquad::math::{Rect, Vec2, vec2};
 use wnrpg_core::host::{FromHost, Host, Link, LocalLink, ToHost};
-use wnrpg_core::plan::Plan;
+use wnrpg_core::plan::{Plan, Step};
 use wnrpg_core::{Dir, Hex};
 use wnrpg_lantern::action::Action;
 use wnrpg_lantern::event::{Beat, Event};
-use wnrpg_lantern::map::Feature;
-use wnrpg_lantern::run::{PLAYER, Run, Settings, Sight, View};
+use wnrpg_lantern::map::{Feature, Stop};
+use wnrpg_lantern::run::{PLAYER, Run, Settings, View};
+use wnrpg_lantern::story::Line;
 use wnrpg_lantern::token::{Kind, TokenId};
 
+use self::choices::Choice;
 use self::draft::{Draft, Hazard};
 use self::hud::{Button, layout};
 use self::lessons::Lessons;
@@ -58,13 +63,18 @@ use self::world::{Puppet, Scene, puppets};
 use crate::kit::Viewport;
 use crate::kit::audio::Bank;
 use crate::kit::canvas::{self, Canvas};
-use crate::kit::chrome::{Chrome, sparkle};
+use crate::kit::chrome::{Chrome, ruler, sparkle};
 use crate::kit::iso::IsoCamera;
 use crate::kit::palette::{
-    BANANA, DANGER, ICE, LAVENDER, NIGHT, NIGHT_HIGH, NIGHT_VIOLET, PINK, alpha, mix,
+    BANANA, ICE, LAVENDER, NIGHT, NIGHT_HIGH, NIGHT_VIOLET, PINK, alpha, mix,
 };
 use crate::kit::pixel::{Sprites, rect};
 use crate::kit::text::Text;
+
+/// Why a second action in a round is refused.
+const SPENT: &str = "One action a round";
+/// How tall a row of the menu over a cell is.
+const MENU_ROW: f32 = 13.0;
 
 /// A card open over the game.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -108,6 +118,13 @@ struct Replay {
     plans: BTreeMap<TokenId, Plan<Action>>,
 }
 
+/// The choices open over a cell.
+#[derive(Clone, Debug)]
+struct Menu {
+    cell: Hex,
+    choices: Vec<Choice>,
+}
+
 /// The pilot, as the shell and the standalone binary run it.
 pub struct LanternLine {
     link: LocalLink<Run>,
@@ -120,7 +137,13 @@ pub struct LanternLine {
     hover_button: Option<Button>,
     mouse: Vec2,
     cursor: Option<Hex>,
-    popup: Option<(Hex, Vec<Action>)>,
+    menu: Option<Menu>,
+    /// Picking where to set a crate down.
+    aiming: bool,
+    /// How long the opening title has been up, while it is.
+    opening: Option<f32>,
+    /// Seconds since the night began, for the island to rise by.
+    risen: f32,
     panel: Panel,
     prefs: Prefs,
     cam: IsoCamera,
@@ -162,7 +185,10 @@ impl LanternLine {
             hover_button: None,
             mouse: Vec2::ZERO,
             cursor: None,
-            popup: None,
+            menu: None,
+            aiming: false,
+            opening: Some(0.0),
+            risen: 0.0,
             panel: Panel::None,
             prefs,
             cam: IsoCamera::new(layout::MAP_CENTRE, layout::HEX),
@@ -209,7 +235,8 @@ impl LanternLine {
         self.stage = None;
         self.replay = None;
         self.selected = None;
-        self.popup = None;
+        self.close_menu();
+        self.risen = 0.0;
         self.panel = Panel::None;
         self.log.clear();
         self.bank.play("go", 0.6);
@@ -218,9 +245,16 @@ impl LanternLine {
     /// Whether Escape is the game's own this frame.
     #[must_use]
     pub fn wants_escape(&self) -> bool {
-        self.popup.is_some()
+        self.menu.is_some()
+            || self.aiming
             || self.panel != Panel::None
+            || self.lessons.current.is_some() && self.opening.is_none()
             || self.selected.is_some() && self.stage.is_none()
+    }
+
+    fn close_menu(&mut self) {
+        self.menu = None;
+        self.aiming = false;
     }
 
     /// Stop anything that would go on sounding.
@@ -229,7 +263,7 @@ impl LanternLine {
     }
 
     const fn planning(&self) -> bool {
-        self.stage.is_none() && !self.view.finished
+        self.stage.is_none() && !self.view.finished && self.opening.is_none()
     }
 
     // ------------------------------------------------------------ update
@@ -238,6 +272,8 @@ impl LanternLine {
     pub fn update(&mut self, dt: f32) {
         let vp = Viewport::current();
         self.clock += dt;
+        // The first frame can be a long one; the island should not miss it.
+        self.risen += dt.min(0.05);
         self.bank.frame();
         self.text.large = self.prefs.large_text;
         if let Some((_, age)) = &mut self.message {
@@ -277,11 +313,21 @@ impl LanternLine {
         if self.hover_button.is_some() && self.hover_button != before_button {
             self.bank.play("hover", 0.25);
         }
+        // The icon over a cell stands for the cell, wherever it is drawn.
         self.hover = if self.hover_button.is_none() && Self::on_map(self.mouse) {
-            self.pick(self.mouse)
+            self.mark_at(self.mouse).or_else(|| self.pick(self.mouse))
         } else {
             None
         };
+        if let Some(age) = &mut self.opening {
+            *age += dt;
+            if pressed && !is_key_pressed(KeyCode::Escape) && *age > 0.4 {
+                self.opening = None;
+                self.risen = self.risen.max(world::RISEN);
+                self.bank.play("go", 0.6);
+            }
+            return;
+        }
 
         self.keys();
         if is_mouse_button_pressed(MouseButton::Left) {
@@ -350,8 +396,10 @@ impl LanternLine {
         let known: Vec<(Hex, f32)> = board
             .iter()
             .filter(|(h, c)| {
+                // Unseen land can be pointed at too: there is something
+                // under the cloud, if not yet anything to say about it.
                 c.ground != wnrpg_lantern::map::Ground::Void
-                    && (self.prefs.omniscient || self.view.knows(*h))
+                    || !self.prefs.omniscient && !self.view.knows(*h)
             })
             .map(|(h, c)| (h, f32::from(c.height)))
             .collect();
@@ -384,15 +432,13 @@ impl LanternLine {
             self.toggle_panel(Panel::Settings);
         }
         if is_key_pressed(KeyCode::Escape) {
-            if self.popup.take().is_some()
-                || self.lessons.current.is_some()
-                    && self.panel == Panel::None
-                    && self.selected.is_none()
-            {
-                self.lessons.dismiss();
+            if self.menu.is_some() || self.aiming {
+                self.close_menu();
             } else if self.panel != Panel::None {
                 self.panel = Panel::None;
                 self.bank.play("close", 0.5);
+            } else if self.lessons.current.is_some() {
+                self.lessons.dismiss();
             } else {
                 self.selected = None;
             }
@@ -417,25 +463,25 @@ impl LanternLine {
             self.go();
             self.skip();
         }
-        if let Some((cell, actions)) = self.popup.clone() {
+        if let Some(menu) = self.menu.clone() {
             for (i, key) in [
                 KeyCode::Key1,
                 KeyCode::Key2,
                 KeyCode::Key3,
                 KeyCode::Key4,
                 KeyCode::Key5,
+                KeyCode::Key6,
             ]
             .into_iter()
             .enumerate()
             {
                 if is_key_pressed(key) {
-                    if let Some(a) = actions.get(i) {
-                        self.choose(*a);
+                    if let Some(c) = menu.choices.get(i) {
+                        self.choose(menu.cell, *c);
                     }
                     return;
                 }
             }
-            let _ = cell;
         } else {
             for (i, key) in [KeyCode::Key1, KeyCode::Key2, KeyCode::Key3]
                 .into_iter()
@@ -491,7 +537,10 @@ impl LanternLine {
                     vec2(lean, dir.y)
                 };
                 let next = from.step(self.cam.nearest_dir(want));
-                if self.view.knows(next) || self.prefs.omniscient {
+                let land = self.scene_board().get(next).is_some_and(|c| {
+                    c.ground != wnrpg_lantern::map::Ground::Void || !self.view.knows(next)
+                });
+                if land {
                     self.cursor = Some(next);
                     self.bank.play("hover", 0.3);
                 }
@@ -531,7 +580,7 @@ impl LanternLine {
         if self.selected != Some(id) {
             self.selected = Some(id);
             self.cursor = None;
-            self.popup = None;
+            self.close_menu();
             self.bank.play("select", 0.6);
         }
     }
@@ -542,6 +591,28 @@ impl LanternLine {
     }
 
     fn click(&mut self) {
+        self.message = None;
+        // A click anywhere puts a note away. If the note is a comment, the
+        // click then goes on to do whatever it was for; if it is an
+        // instruction, only a click on nothing dismisses it, since the rest
+        // may be someone following it.
+        let note = self.lessons.current.map(|(l, _)| l);
+        if note.is_some_and(|l| !l.instructs()) && self.hover_button != Some(Button::Lesson) {
+            self.lessons.dismiss();
+            if self.stage.is_some() {
+                // ...except here, where it would skip what the note is about.
+                return;
+            }
+        }
+        if let Some(menu) = self.menu.take() {
+            if let Some(i) = self.menu_index(&menu, self.mouse) {
+                self.choose(menu.cell, menu.choices[i]);
+                return;
+            }
+            if self.hover_button.is_none() {
+                return;
+            }
+        }
         if let Some(b) = self.hover_button {
             self.press(b);
             return;
@@ -554,15 +625,11 @@ impl LanternLine {
             self.skip();
             return;
         }
-        if let Some((cell, actions)) = self.popup.clone() {
-            if let Some(i) = self.popup_index(self.mouse, cell, actions.len()) {
-                self.choose(actions[i]);
-                return;
-            }
-            self.popup = None;
-        }
         if let Some(h) = self.hover {
             self.cell(h);
+        } else {
+            self.aiming = false;
+            self.lessons.dismiss();
         }
     }
 
@@ -632,43 +699,62 @@ impl LanternLine {
         }
     }
 
-    /// The cell clicked or entered: select, act, or walk.
+    /// The cell clicked or entered: select, act, or walk. What it can mean
+    /// is worked out in [`choices`].
     fn cell(&mut self, h: Hex) {
         if !self.planning() {
             return;
         }
-        if let Some(sel) = self.selected {
-            let end = self.draft.end(&self.view, sel);
-            let here: Vec<Action> = self
-                .draft
-                .offered(&self.view, sel)
-                .into_iter()
-                .filter(|a| a.target(end) == h)
-                .collect();
-            let on_self = h == end;
-            let crew_here = self.crew_at(h);
-            // Clicking another crew member selects them, unless there is
-            // something to do there besides shoving them.
-            let only_shoves = here
-                .iter()
-                .all(|a| matches!(a, Action::Shove(_) | Action::Heave(_)));
-            let other_crew = crew_here.is_some_and(|c| c != sel);
-            let self_ok = !on_self || crew_here.is_none_or(|c| c == sel);
-            let act_here = !here.is_empty() && self_ok && (!other_crew || !only_shoves);
-            if act_here {
-                if here.len() == 1 {
-                    self.choose(here[0]);
-                } else {
-                    self.popup = Some((h, here));
-                    self.bank.play("open", 0.4);
-                }
-                return;
+        let other = self.crew_at(h);
+        let Some(sel) = self.selected else {
+            if let Some(id) = other {
+                self.select(id);
             }
-        }
-        if let Some(id) = self.crew_at(h) {
-            self.select(id);
+            return;
+        };
+        if std::mem::take(&mut self.aiming) {
+            let spots = choices::set_down(&self.draft, &self.view, sel);
+            if let Some((_, a)) = spots.into_iter().find(|(at, _)| *at == h) {
+                self.act(a);
+            }
             return;
         }
+        let on_offer = choices::at(&self.draft, &self.view, sel, h);
+        // Clicking another crew member selects them, unless there is
+        // something to do there besides shoving them.
+        let only_shoves = on_offer.iter().all(|c| {
+            matches!(
+                c,
+                Choice::Act(Action::Shove(_) | Action::Heave(_))
+                    | Choice::Spent(Action::Shove(_) | Action::Heave(_))
+            )
+        });
+        let live = on_offer.iter().filter(|c| c.live()).count();
+        let own = h == self.draft.end(&self.view, sel);
+        if live > 0 && !(other.is_some() && only_shoves) {
+            if live == 1 && !own {
+                self.choose(h, on_offer[0]);
+            } else {
+                self.menu = Some(Menu {
+                    cell: h,
+                    choices: on_offer,
+                });
+                self.bank.play("open", 0.4);
+            }
+            return;
+        }
+        if let Some(id) = other {
+            self.select(id);
+        } else if !on_offer.is_empty() {
+            self.deny(SPENT);
+        } else if own {
+            self.deny("No ticks left");
+        } else {
+            self.walk(h);
+        }
+    }
+
+    fn walk(&mut self, h: Hex) {
         let Some(sel) = self.selected else {
             return;
         };
@@ -680,28 +766,42 @@ impl LanternLine {
             let n = self.draft.plan(sel).steps.len().clamp(1, 4);
             self.bank
                 .play(["plot-1", "plot-2", "plot-3", "plot-4"][n - 1], 0.6);
+        } else if !Draft::up(&self.view, sel) {
+            self.deny(self.out_of_it(sel));
         } else if self.draft.ticks_left(sel) == 0 || self.draft.moves_left(&self.view, sel) == 0 {
             self.deny("No steps left");
         } else {
-            self.deny("Too far");
+            self.deny("Can't get there");
         }
     }
 
-    /// The crew member standing at (or planning to end at) a cell.
+    /// The crew member, other than whoever is selected, standing at (or
+    /// planning to end at) a cell. The cell the selected one started from is
+    /// a cell like any other: somewhere to walk back to.
     fn crew_at(&self, h: Hex) -> Option<TokenId> {
-        self.view
-            .crew()
+        let others = || self.view.crew().filter(|t| Some(t.id) != self.selected);
+        others()
             .find(|t| t.at == h)
-            .or_else(|| {
-                self.view
-                    .crew()
-                    .find(|t| self.draft.end(&self.view, t.id) == h && self.draft.any())
-            })
+            .or_else(|| others().find(|t| self.draft.end(&self.view, t.id) == h))
             .map(|t| t.id)
     }
 
-    fn choose(&mut self, a: Action) {
-        self.popup = None;
+    fn choose(&mut self, cell: Hex, c: Choice) {
+        self.menu = None;
+        match c {
+            Choice::Act(a) => self.act(a),
+            Choice::SetDown => {
+                self.aiming = true;
+                self.bank.play("open", 0.4);
+            }
+            Choice::Walk => self.walk(cell),
+            Choice::Wait => self.wait(),
+            Choice::Spent(_) => self.deny(SPENT),
+        }
+    }
+
+    fn act(&mut self, a: Action) {
+        self.close_menu();
         let Some(sel) = self.selected else { return };
         if self.draft.act(&self.view, sel, a) {
             self.bank.play("act", 0.7);
@@ -711,7 +811,8 @@ impl LanternLine {
     }
 
     fn undo(&mut self) {
-        if self.popup.take().is_some() {
+        if self.menu.is_some() || self.aiming {
+            self.close_menu();
             return;
         }
         if let Some(sel) = self.selected {
@@ -721,9 +822,20 @@ impl LanternLine {
         }
     }
 
+    /// Why nobody can plan for this one, in the word for what wakes them.
+    fn out_of_it(&self, id: TokenId) -> &'static str {
+        if self.view.token(id).is_some_and(|t| t.down) {
+            "Down. Rally!"
+        } else {
+            "Asleep. Rally!"
+        }
+    }
+
     fn wait(&mut self) {
         if let Some(sel) = self.selected {
-            if self.draft.wait(sel) {
+            if !Draft::up(&self.view, sel) {
+                self.deny(self.out_of_it(sel));
+            } else if self.draft.wait(sel) {
                 self.bank.play("plot-1", 0.5);
             } else {
                 self.deny("No ticks left");
@@ -775,7 +887,7 @@ impl LanternLine {
                         after: view,
                         plans: plans.clone(),
                     });
-                    self.popup = None;
+                    self.close_menu();
                     self.hold = 0.0;
                 }
                 FromHost::Rejected(why) => self.deny(&why),
@@ -809,7 +921,11 @@ impl LanternLine {
             .chain(stage.after.tokens.iter().map(|t| (t.id, t.kind)))
             .collect();
         for b in &began {
-            if let Some((name, vol)) = sfx::for_beat(b, |id| kinds.get(&id).copied()) {
+            if let Some((name, vol)) = sfx::for_beat(
+                b,
+                |id| kinds.get(&id).copied(),
+                |h| stage.board.at(h).ground,
+            ) {
                 self.bank.play(name, vol);
             }
         }
@@ -843,31 +959,47 @@ impl LanternLine {
         if let Some(b) = self.hover_button {
             return self.button_card(b);
         }
-        if self.panel != Panel::None {
+        if self.panel != Panel::None || self.view.finished && self.stage.is_none() {
             return None;
         }
-        if let Some((cell, actions)) = &self.popup {
-            if let Some(i) = self.popup_index(self.mouse, *cell, actions.len()) {
-                let a = actions[i];
-                let mut c = hud::Card::text(format!("{} ({})", a.name(), i + 1));
-                c.colour = overlay::action_colour(a);
-                c.demo = Some(Demo::for_action(a));
-                return Some(c);
-            }
+        if let Some(menu) = &self.menu {
+            // The names are on the menu; this only acts out the one pointed at.
+            let i = self.menu_index(menu, self.mouse)?;
+            let (a, title) = match menu.choices[i] {
+                Choice::Act(a) => (a, ""),
+                Choice::Spent(a) => (a, SPENT),
+                Choice::SetDown => (Action::Drop(Dir::E), ""),
+                Choice::Walk | Choice::Wait => return None,
+            };
+            let mut c = hud::Card::text(title);
+            c.colour = overlay::action_colour(a);
+            c.demo = Some(Demo::for_action(a));
+            return Some(c);
         }
         let h = self.hover?;
+        if self.aiming {
+            return None;
+        }
         // An action offered here comes first: it is what a click would do.
         if let Some(sel) = self.selected.filter(|_| self.planning()) {
-            let end = self.draft.end(&self.view, sel);
-            let acts: Vec<Action> = self
-                .draft
-                .offered(&self.view, sel)
-                .into_iter()
-                .filter(|a| a.target(end) == h)
-                .collect();
-            if let Some(&first) = acts.first() {
-                let names: Vec<&str> = acts.iter().map(|a| a.name()).collect();
-                let mut c = hud::Card::text(names.join(" / "));
+            let stands = self.view.token(sel).is_some_and(|t| t.at == h);
+            let on_offer = choices::at(&self.draft, &self.view, sel, h);
+            let first = on_offer.iter().find_map(|c| match c {
+                Choice::Act(a) | Choice::Spent(a) => Some(*a),
+                Choice::SetDown => Some(Action::Drop(Dir::E)),
+                _ => None,
+            });
+            if let Some(first) = first.filter(|_| !stands) {
+                let names: Vec<&str> = on_offer
+                    .iter()
+                    .filter(|c| c.live())
+                    .map(|c| c.name())
+                    .collect();
+                let mut c = hud::Card::text(if names.is_empty() {
+                    format!("{}: {SPENT}", first.name())
+                } else {
+                    names.join(" / ")
+                });
                 c.colour = overlay::action_colour(first);
                 c.demo = Some(Demo::for_action(first));
                 return Some(c);
@@ -875,7 +1007,7 @@ impl LanternLine {
         }
         let puppets = self.scene_puppets();
         if let Some(p) = puppets.iter().find(|p| {
-            p.token.at == h
+            p.token.covers(h)
                 && (self.view.sees(h) || p.token.owner.is_some() || self.prefs.omniscient)
         }) {
             let t = &p.token;
@@ -883,6 +1015,11 @@ impl LanternLine {
             c.colour = p.colour();
             c.statuses = status::of(t);
             c.demo = Demo::for_kind(t.kind);
+            c.rows = hud::trade(t.kind);
+            if t.cargo > 0 {
+                c.rows
+                    .push((art::icon::LOAD, BANANA, format!("{} aboard", t.cargo)));
+            }
             return Some(c);
         }
         let cell = self.scene_board().at(h);
@@ -897,6 +1034,9 @@ impl LanternLine {
                 Feature::Briar { .. } => Some("Briar"),
                 Feature::Depot => Some("Depot"),
                 Feature::Camp => Some("Camp"),
+                Feature::Bell => Some("Night bell"),
+                Feature::Beacon { lit: true } => Some("Beacon, lit"),
+                Feature::Beacon { lit: false } => Some("Beacon"),
                 Feature::Stone => Some("Stone"),
                 Feature::None if cell.switch.is_some() => Some("Switch"),
                 Feature::None => None,
@@ -905,20 +1045,69 @@ impl LanternLine {
         let mut c = hud::Card::text(name);
         c.demo = Demo::for_feature(cell.feature, cell.fire)
             .or_else(|| cell.switch.map(|_| Demo::Switch));
-        if self.view.sight.get(h) == Some(&Sight::Remembered) && !self.prefs.omniscient {
-            c.aside = Some("remembered");
-        }
         Some(c)
     }
 
-    fn popup_index(&self, p: Vec2, cell: Hex, n: usize) -> Option<usize> {
-        (0..n).find(|i| self.popup_slot(cell, *i, n).distance(p) < 7.5)
+    /// Where the icon over a cell floats: clear of whatever is standing there.
+    fn mark_point(&self, h: Hex) -> Vec2 {
+        let cell = self.scene_board().at(h);
+        let someone = self.view.tokens.iter().any(|t| t.at == h && !t.gone)
+            || self
+                .selected
+                .is_some_and(|sel| self.draft.end(&self.view, sel) == h);
+        let up = match cell.feature {
+            _ if someone => 24.0,
+            Feature::Lantern { .. } | Feature::Beacon { .. } | Feature::Bell => 22.0,
+            Feature::Crate | Feature::Depot | Feature::Camp => 17.0,
+            _ => 11.0,
+        };
+        self.cam.cell(h, f32::from(cell.height)) - vec2(0.0, up)
     }
 
-    fn popup_slot(&self, cell: Hex, i: usize, n: usize) -> Vec2 {
-        let board = self.scene_board();
-        let c = self.cam.cell(cell, f32::from(board.at(cell).height)) + vec2(0.0, -20.0);
-        c + vec2((i as f32 - (n as f32 - 1.0) / 2.0) * 16.0, 0.0)
+    /// What is on offer for whoever is selected, cell by cell.
+    fn marks(&self) -> Vec<(Hex, Vec<Choice>)> {
+        match self.selected {
+            Some(sel) if self.planning() && !self.aiming && self.menu.is_none() => {
+                choices::marks(&self.draft, &self.view, sel)
+            }
+            _ => Vec::new(),
+        }
+    }
+
+    /// The cell whose icon is under a canvas point.
+    fn mark_at(&self, p: Vec2) -> Option<Hex> {
+        self.marks()
+            .into_iter()
+            .map(|(h, _)| (self.mark_point(h).distance(p), h))
+            .filter(|(d, _)| *d < 8.5)
+            .min_by(|a, b| a.0.total_cmp(&b.0))
+            .map(|(_, h)| h)
+    }
+
+    /// Where the menu opens: beside its cell, inside the map's window.
+    fn menu_rect(&self, menu: &Menu) -> Rect {
+        let names = menu.choices.iter().map(|c| self.text.width(c.name(), 1));
+        let w = names.fold(0.0, f32::max) + 34.0;
+        let h = menu.choices.len() as f32 * MENU_ROW + 6.0;
+        let p = self.cam.cell(
+            menu.cell,
+            f32::from(self.scene_board().at(menu.cell).height),
+        );
+        let x = if p.x + 12.0 + w > canvas::W - 4.0 {
+            p.x - 12.0 - w
+        } else {
+            p.x + 12.0
+        };
+        let y = (p.y - 10.0 - h / 2.0)
+            .min(layout::TIMELINE.y - 4.0 - h)
+            .max(28.0);
+        Rect::new(x.round(), y.round(), w, h)
+    }
+
+    fn menu_index(&self, menu: &Menu, p: Vec2) -> Option<usize> {
+        let r = self.menu_rect(menu);
+        (0..menu.choices.len())
+            .find(|i| Rect::new(r.x, r.y + 3.0 + *i as f32 * MENU_ROW, r.w, MENU_ROW).contains(p))
     }
 
     fn scene_puppets(&self) -> Vec<Puppet> {
@@ -964,8 +1153,25 @@ impl LanternLine {
             sight,
             puppets: &puppets,
             omniscient: self.prefs.omniscient,
+            rise: if self.prefs.reduced_motion {
+                f32::INFINITY
+            } else {
+                self.risen
+            },
+            wash: &self.washes(),
         };
         world::draw(&scene, &cam, &self.chrome, &self.sprites, self.clock);
+        // The drawing board's rules, down the sides and nowhere else.
+        let unit = cam.size * crate::kit::iso::SQUASH / 2.0;
+        let bottom = layout::TIMELINE.y - 4.0;
+        ruler(0.0, (40.0, bottom), cam.centre.y, unit, 1.0);
+        ruler(canvas::W, (34.0, bottom), cam.centre.y, unit, -1.0);
+        if let Some(age) = self.opening {
+            self.draw_opening(age);
+            self.draw_veil();
+            self.canvas.end(vp);
+            return;
+        }
         if self.planning() {
             self.draw_plans(&cam, board);
         } else if let Some(s) = &self.stage {
@@ -986,8 +1192,7 @@ impl LanternLine {
                 let pop = (1.0 - head.fract() * 4.0).max(0.0);
                 let scale = if self.view.round <= 2 { 3 } else { 2 };
                 let side = 10.0 + 8.0 * f32::from(scale);
-                let chip =
-                    macroquad::math::Rect::new(200.0 - side / 2.0, 6.0 - pop * 2.0, side, side);
+                let chip = Rect::new(200.0 - side / 2.0, 6.0 - pop * 2.0, side, side);
                 self.chrome.panel(chip, BANANA, self.clock);
                 self.text.put(
                     &format!("{}", head.floor() as u8 + 1),
@@ -1002,14 +1207,69 @@ impl LanternLine {
             self.draw_details(&cam, board, &puppets);
         }
         self.draw_hud();
-        self.draw_popup(&cam, board);
+        self.draw_menu();
         self.draw_cards();
         if let Some(s) = &self.stage {
             if s.flash > 0.0 {
                 rect(0.0, 0.0, canvas::W, canvas::H, alpha(ICE, s.flash * 0.35));
             }
         }
+        self.draw_veil();
         self.canvas.end(vp);
+    }
+
+    /// Fade in from the dark as a night begins.
+    fn draw_veil(&self) {
+        let a = 1.0 - self.risen / 0.9;
+        if a > 0.0 {
+            rect(0.0, 0.0, canvas::W, canvas::H, alpha(NIGHT, a));
+        }
+    }
+
+    /// The title: what the game is called, how long a night is, and the four
+    /// things there are to do with one. Waits for a click.
+    fn draw_opening(&self, age: f32) {
+        use crate::kit::text::Align;
+        let shown = |from: f32| ((age - from) / 0.6).clamp(0.0, 1.0);
+        let put = |s: &str, at: Vec2, scale: u8, c: Color, from: f32| {
+            self.text
+                .put(s, at, scale, alpha(c, c.a * shown(from)), Align::Centre);
+        };
+        put("LANTERN LINE", vec2(200.0, 30.0), 3, BANANA, 0.5);
+        put("Nine rounds until dawn.", vec2(200.0, 44.0), 1, ICE, 1.0);
+        if shown(1.5) <= 0.0 {
+            return;
+        }
+        let r = Rect::new(34.0, 218.0, 332.0, 62.0);
+        self.chrome.panel(r, BANANA, self.clock);
+        for (i, line) in Line::ALL.into_iter().enumerate() {
+            let (col, row) = ((i % 2) as f32, (i / 2) as f32);
+            let at = vec2(r.x + 18.0 + col * 166.0, r.y + 14.0 + row * 16.0);
+            overlay::badge(
+                &self.sprites,
+                hud::line_icon(line),
+                at,
+                hud::line_colour(line),
+                true,
+            );
+            self.text
+                .put(line.calling(), at + vec2(12.0, 4.0), 1, ICE, Align::Left);
+        }
+        put(
+            "No orders. The night asks for more of what you do.",
+            vec2(200.0, r.y + 54.0),
+            1,
+            LAVENDER,
+            1.5,
+        );
+        let blink = 0.55 + 0.45 * (self.clock * 3.0).sin();
+        put(
+            "Click to begin",
+            vec2(200.0, 293.0),
+            1,
+            alpha(BANANA, blink),
+            1.5,
+        );
     }
 
     fn draw_sky(&self) {
@@ -1057,12 +1317,28 @@ impl LanternLine {
         let tram: Vec<_> = f
             .tram
             .iter()
-            .copied()
             .filter(|t| t.round == 0 || self.details)
+            .cloned()
             .collect();
+        // Where someone can walk goes under everything else.
+        if let Some(sel) = self.selected.filter(|_| !self.aiming) {
+            overlay::reachable(
+                cam,
+                board,
+                &self.draft.reachable(&self.view, sel),
+                self.crew_colour(sel),
+            );
+        }
+        self.draw_switches(cam, board);
         overlay::briar_forecast(cam, board, &self.sprites, &briar, self.clock);
         overlay::fire_forecast(cam, board, &f.fire, self.clock);
-        overlay::tram_forecast(cam, board, &self.text, &tram, self.clock);
+        let front = self
+            .view
+            .tokens
+            .iter()
+            .find(|t| t.kind == Kind::Tram && self.view.sees(t.at))
+            .map(|t| t.at);
+        overlay::tram_forecast(cam, board, &self.text, front, &tram, self.clock);
         for (id, plan) in &self.view.intents {
             if let Some(t) = self.view.token(*id) {
                 let c = Puppet::new(t, board, None).colour();
@@ -1080,18 +1356,6 @@ impl LanternLine {
                 );
             }
         }
-        if let Some(sel) = self.selected {
-            let colour = self
-                .view
-                .token(sel)
-                .map_or(ICE, |t| art::crew_colour(world::crew_index(t.kind)));
-            overlay::reachable(
-                cam,
-                board,
-                self.draft.reachable(&self.view, sel).into_iter(),
-                alpha(colour, 0.7),
-            );
-        }
         for t in self.view.crew() {
             let plan = self.draft.plan(t.id);
             let colour = art::crew_colour(world::crew_index(t.kind));
@@ -1108,6 +1372,12 @@ impl LanternLine {
                 self.clock,
             );
         }
+        for t in self.view.crew() {
+            for h in self.draft.dark_steps(&self.view, t.id) {
+                let p = cam.cell(h, f32::from(board.at(h).height)) + vec2(8.0, -11.0);
+                overlay::guess(&self.text, p);
+            }
+        }
         for (_, hz) in &self.hazards {
             let at = match hz {
                 Hazard::Tram { at, .. } | Hazard::Fire { at } => *at,
@@ -1115,57 +1385,128 @@ impl LanternLine {
             let p = cam.cell(at, f32::from(board.at(at).height)) + vec2(7.0, -10.0);
             overlay::hazard(p, self.clock);
         }
-        if let Some(sel) = self.selected {
-            let end = self.draft.end(&self.view, sel);
-            let mut by_cell: BTreeMap<Hex, Vec<Action>> = BTreeMap::new();
-            for a in self.draft.offered(&self.view, sel) {
-                by_cell.entry(a.target(end)).or_default().push(a);
-            }
-            for (h, acts) in by_cell {
-                let p = cam.cell(h, f32::from(board.at(h).height)) + vec2(0.0, -11.0);
-                let hot = self.hover == Some(h) || self.cursor == Some(h);
-                let bob = if hot {
-                    -2.0
-                } else {
-                    (self.clock * 2.5 + h.q as f32).sin()
-                };
-                overlay::badge(
-                    &self.sprites,
-                    overlay::action_icon(acts[0]),
-                    p + vec2(0.0, bob),
-                    overlay::action_colour(acts[0]),
-                    true,
-                );
-                if acts.len() > 1 {
-                    self.text.put(
-                        &format!("+{}", acts.len() - 1),
-                        p + vec2(7.0, bob - 1.0),
-                        1,
-                        BANANA,
-                        crate::kit::text::Align::Left,
-                    );
-                }
-            }
-            let t = self.view.token(sel);
-            if let Some(t) = t {
-                let p = cam.cell(t.at, f32::from(board.at(t.at).height));
-                overlay::cursor(
-                    cam,
-                    board,
-                    t.at,
-                    art::crew_colour(world::crew_index(t.kind)),
-                    self.clock,
-                );
-                let _ = p;
-            }
-        }
+        self.draw_marks(cam, board);
         if let Some(h) = self.hover.or(self.cursor) {
             overlay::cursor(cam, board, h, ICE, self.clock);
         }
-        let _ = DANGER;
     }
 
-    /// Names and status chips over every token in sight: what Alt shows.
+    /// What is painted on the ground while planning: the tram's way ahead,
+    /// and everywhere whoever is selected could walk, fainter where that is
+    /// a guess.
+    fn washes(&self) -> BTreeMap<Hex, Color> {
+        let mut out = BTreeMap::new();
+        if !self.planning() {
+            return out;
+        }
+        if let Some(sel) = self.selected.filter(|_| !self.aiming) {
+            let colour = self.crew_colour(sel);
+            for h in self.draft.reachable(&self.view, sel) {
+                let a = if self.view.knows(h) { 0.2 } else { 0.1 };
+                out.insert(h, alpha(colour, a));
+            }
+        }
+        for s in &self.view.forecast.tram {
+            if s.round == 0 && !s.halt {
+                out.insert(s.at, alpha(mix(crate::kit::palette::TRAM, ICE, 0.35), 0.3));
+            }
+        }
+        out
+    }
+
+    fn crew_colour(&self, id: TokenId) -> Color {
+        self.view
+            .token(id)
+            .map_or(ICE, |t| art::crew_colour(world::crew_index(t.kind)))
+    }
+
+    /// What can be done and where, for whoever is selected: an icon over
+    /// each cell, or, while a crate is being set down, the cells it fits on.
+    fn draw_marks(&self, cam: &IsoCamera, board: &wnrpg_lantern::map::Board) {
+        let Some(sel) = self.selected else { return };
+        if let Some(t) = self.view.token(sel) {
+            overlay::cursor(cam, board, t.at, self.crew_colour(sel), self.clock);
+        }
+        if self.aiming {
+            for (h, _) in choices::set_down(&self.draft, &self.view, sel) {
+                let hot = self.hover == Some(h) || self.cursor == Some(h);
+                let height = f32::from(board.at(h).height);
+                let top = cam.corners(h, height, 0.06);
+                crate::kit::pixel::fill(&top, alpha(BANANA, if hot { 0.45 } else { 0.2 }));
+                crate::kit::pixel::outline(&top, alpha(BANANA, 0.9));
+                if hot {
+                    overlay::crate_ghost(&self.sprites, cam.cell(h, height));
+                }
+            }
+            return;
+        }
+        for (h, on_offer) in self.marks() {
+            let hot = self.hover == Some(h) || self.cursor == Some(h);
+            let bob = if hot {
+                -2.0
+            } else {
+                (self.clock * 2.5 + h.q as f32).sin()
+            };
+            let p = self.mark_point(h) + vec2(0.0, bob);
+            if let Some(second) = on_offer.get(1) {
+                // More than one thing to do: more than one badge to see.
+                let (rows, colour) = overlay::choice_icon(*second);
+                overlay::badge(&self.sprites, rows, p + vec2(7.0, 2.0), colour, true);
+            }
+            let (rows, colour) = overlay::choice_icon(on_offer[0]);
+            overlay::badge(&self.sprites, rows, p, colour, true);
+        }
+    }
+
+    /// Where the switches send the tram: the one pointed at, and any that a
+    /// plan is going to throw.
+    fn draw_switches(&self, cam: &IsoCamera, board: &wnrpg_lantern::map::Board) {
+        let mut show: BTreeMap<Hex, u8> = BTreeMap::new();
+        if let Some(h) = self.hover.or(self.cursor) {
+            if let Some(sw) = self.view.board.at(h).switch {
+                show.insert(h, sw.state);
+            }
+        }
+        for t in self.view.crew() {
+            let mut at = t.at;
+            for step in self.draft.plan(t.id).steps {
+                match step {
+                    Step::Move(d) => at = at.step(d),
+                    Step::Act(a @ (Action::Throw | Action::Signal(_))) => {
+                        let h = a.target(at);
+                        if let Some(sw) = self.view.board.at(h).switch {
+                            show.insert(h, sw.state ^ 1);
+                        }
+                    }
+                    _ => {}
+                }
+            }
+        }
+        for (h, state) in show {
+            // Set to go on round the ring, it has no one line to show.
+            let Some((cells, stop)) = self.view.board.spur(h, state) else {
+                continue;
+            };
+            overlay::spur(cam, board, h, &cells, self.clock);
+            if let Some(end) = cells.last() {
+                let line = match stop {
+                    Stop::Depot => Line::Hauler,
+                    Stop::Camp => Line::Friend,
+                };
+                let p = cam.cell(*end, f32::from(board.at(*end).height));
+                overlay::badge(
+                    &self.sprites,
+                    hud::line_icon(line),
+                    p + vec2(0.0, -13.0),
+                    hud::line_colour(line),
+                    true,
+                );
+            }
+        }
+    }
+
+    /// Status chips over every token in sight that has any: what Alt shows.
+    /// No names; what they are is what they look like.
     fn draw_details(&self, cam: &IsoCamera, board: &wnrpg_lantern::map::Board, puppets: &[Puppet]) {
         // Labels are placed nearest the viewer first and nudged up past
         // any already placed, so a crowd stacks instead of overprinting.
@@ -1174,7 +1515,7 @@ impl LanternLine {
             cam.depth_xy(b.at.0, b.at.1)
                 .total_cmp(&cam.depth_xy(a.at.0, a.at.1))
         });
-        let mut placed: Vec<macroquad::math::Rect> = Vec::new();
+        let mut placed: Vec<Rect> = Vec::new();
         for p in order {
             let t = &p.token;
             let shown = self.prefs.omniscient || t.owner.is_some() || self.view.sees(t.at);
@@ -1184,22 +1525,18 @@ impl LanternLine {
             let mut head = cam.project(p.at.0, p.at.1, f32::from(board.at(t.at).height))
                 + vec2(0.0, -24.0 - p.lift);
             let sts = status::of(t);
+            if sts.is_empty() {
+                continue;
+            }
             let w = sts.len() as f32 * 11.0 - 2.0;
-            let name_w = self.text.width(t.kind.name(), 1);
-            let tall = if sts.is_empty() { 9.0 } else { 21.0 };
-            let mut bounds = macroquad::math::Rect::new(
-                head.x - name_w.max(w) / 2.0,
-                head.y - tall,
-                name_w.max(w),
-                tall + 2.0,
-            );
+            let mut bounds = Rect::new(head.x - w / 2.0, head.y - 10.0, w, 11.0);
             while placed.iter().any(|r| r.overlaps(&bounds)) {
                 bounds.y -= 10.0;
                 head.y -= 10.0;
             }
             placed.push(bounds);
             for (i, st) in sts.iter().enumerate() {
-                let r = macroquad::math::Rect::new(
+                let r = Rect::new(
                     (head.x - w / 2.0 + i as f32 * 11.0).round(),
                     head.y - 10.0,
                     9.0,
@@ -1207,42 +1544,51 @@ impl LanternLine {
                 );
                 self.chip(r, *st, false);
             }
-            let y = if sts.is_empty() {
-                head.y
-            } else {
-                head.y - 12.0
-            };
-            self.text.put(
-                t.kind.name(),
-                vec2(head.x, y),
-                1,
-                alpha(p.colour(), 0.95),
-                crate::kit::text::Align::Centre,
-            );
         }
     }
 
-    fn draw_popup(&self, cam: &IsoCamera, board: &wnrpg_lantern::map::Board) {
-        let Some((cell, actions)) = &self.popup else {
+    /// The choices over a cell, by name.
+    fn draw_menu(&self) {
+        let Some(menu) = &self.menu else {
             return;
         };
-        let _ = (cam, board);
-        for (i, a) in actions.iter().enumerate() {
-            let p = self.popup_slot(*cell, i, actions.len());
-            let hot = self.popup_index(self.mouse, *cell, actions.len()) == Some(i);
+        let r = self.menu_rect(menu);
+        self.chrome.panel(r, BANANA, self.clock);
+        let hot = self.menu_index(menu, self.mouse);
+        for (i, c) in menu.choices.iter().enumerate() {
+            let row = Rect::new(r.x, r.y + 3.0 + i as f32 * MENU_ROW, r.w, MENU_ROW);
+            let (rows, colour) = overlay::choice_icon(*c);
+            let fade = if c.live() { 1.0 } else { 0.35 };
+            if hot == Some(i) {
+                rect(
+                    row.x + 3.0,
+                    row.y,
+                    row.w - 6.0,
+                    row.h,
+                    alpha(colour, 0.25 * fade),
+                );
+            }
+            let mid = row.y + row.h / 2.0;
             overlay::badge(
                 &self.sprites,
-                overlay::action_icon(*a),
-                p + vec2(0.0, if hot { -2.0 } else { 0.0 }),
-                overlay::action_colour(*a),
-                true,
+                rows,
+                vec2(row.x + 11.0, mid - 0.5),
+                alpha(colour, fade),
+                false,
+            );
+            self.text.put(
+                c.name(),
+                vec2(row.x + 19.0, mid + 3.0),
+                1,
+                alpha(ICE, fade),
+                crate::kit::text::Align::Left,
             );
             self.text.put(
                 &format!("{}", i + 1),
-                p + vec2(0.0, 16.0),
+                vec2(row.x + row.w - 5.0, mid + 3.0),
                 1,
-                BANANA,
-                crate::kit::text::Align::Centre,
+                alpha(LAVENDER, 0.8 * fade),
+                crate::kit::text::Align::Right,
             );
         }
     }

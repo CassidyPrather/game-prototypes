@@ -193,15 +193,92 @@ pub const DEPOT: Rows = &[
     "kssssssssSk",
 ];
 
+/// The night bell, hung in its frame.
+pub const BELL: Rows = &[
+    "kkkkkkkkkkk",
+    "kdhhhhhhhdk",
+    "kkkkkkkkkkk",
+    ".kd..k..dk.",
+    ".kd.kbk.dk.",
+    ".kdkbybkdk.",
+    ".kdkbbokdk.",
+    ".kkbbbookk.",
+    ".kdkkkkkdk.",
+    ".kd..o..dk.",
+    ".kd.....dk.",
+    ".kd.....dk.",
+    ".kk.....kk.",
+];
+
+/// The beacon: a lamp too big for a post, on a stone tower.
+pub const BEACON_DARK: Rows = &[
+    "....k....",
+    "..kkkkk..",
+    ".kSSSSSk.",
+    ".kn.n.nk.",
+    ".kn.n.nk.",
+    ".kn.n.nk.",
+    "kkkkkkkkk",
+    ".kssssSk.",
+    ".ksssSSk.",
+    ".kssslSk.",
+    ".kslssSk.",
+    ".ksssSSk.",
+    "kssssSSSk",
+    "ksslssSSk",
+    "ksssssSSk",
+    "kkkkkkkkk",
+];
+pub const BEACON_LIT: Rows = &[
+    "....k....",
+    "..kkkkk..",
+    ".kbbbbbk.",
+    ".kyfyfyk.",
+    ".kywwwyk.",
+    ".kyfyfyk.",
+    "kkkkkkkkk",
+    ".kssssSk.",
+    ".ksssSSk.",
+    ".kssslSk.",
+    ".kslssSk.",
+    ".ksssSSk.",
+    "kssssSSSk",
+    "ksslssSSk",
+    "ksssssSSk",
+    "kkkkkkkkk",
+];
+
+/// A pointing hand, its fingertip at the top left: where a note means.
+pub const HAND: Rows = &[
+    ".kk.......",
+    "kwwk......",
+    "kwwk......",
+    "kwwkkk....",
+    "kwwkwwkk..",
+    "kwwkwwkwk.",
+    "kwwwwwwwwk",
+    "kbwwwwwwwk",
+    ".kbwwwwwwk",
+    "..kbbwwwk.",
+    "...kkkkk..",
+];
+
+/// The sun, half up: what the nine rounds are counting to.
+pub const DAWN: Rows = &[
+    "....o....",
+    ".o.....o.",
+    "...bbb...",
+    "..bbybb..",
+    "o.bywyb.o",
+    "kkkkkkkkk",
+];
+
 pub const FLAME_A: Rows = &["..e..", ".efe.", ".fyf.", "efyfe", ".eye."];
 pub const FLAME_B: Rows = &["...e.", "..fe.", ".fyfe", "efyfe", ".eyf."];
 pub const FLAME_C: Rows = &[".e...", ".ef..", "efyf.", "efyfe", ".fye."];
 
 pub const TUFT_A: Rows = &["g.g", ".G."];
 pub const TUFT_B: Rows = &[".g..", "gGg."];
-
-/// The tram's lamp, drawn on its front.
-pub const HEADLAMP: Rows = &["ywy"];
 
 /// Little 7x7 icons for actions and lines. `r` is the icon's colour.
 pub mod icon {
@@ -227,6 +304,12 @@ pub mod icon {
     ];
     pub const DROP: Rows = &[
         "khhhhhk", "khdhdhk", "kkkkkkk", "...r...", ".rrrrr.", "..rrr..", "...r...",
+    ];
+    pub const LOAD: Rows = &[
+        "..khhhk", "..khdhk", "..kkkkk", ".......", "rrrrrrr", "r.....r", ".r...r.",
+    ];
+    pub const BELL: Rows = &[
+        "...r...", "..rrr..", "..rrr..", ".rrrrr.", ".rrrrr.", "rrrrrrr", "...r...",
     ];
     pub const GIVE: Rows = &[
         "..r.r..", ".rrrrr.", ".rrrrr.", "..rrr..", "...r...", "r.....r", "rrrrrrr",

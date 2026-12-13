@@ -17,7 +17,7 @@ use super::overlay::badge;
 use crate::kit::chrome::sparkle;
 use crate::kit::palette::{
     BANANA, CYAN, FIRE, GRASS_DARK, GRASS_LIT, ICE, INK, LAMPLIGHT, LAVENDER, LEAF, PAVING_DARK,
-    PINK, SCORCH, TRAM, alpha, mix, shade,
+    PINK, SCORCH, SLEEPER, TRAM, alpha, mix, shade,
 };
 use crate::kit::pixel::{PLAIN, Rows, Sprites, fill, line, outline, rect};
 
@@ -43,6 +43,12 @@ pub enum Demo {
     Switch,
     Whistle,
     Watch,
+    Signal,
+    Look,
+    Ring,
+    Load,
+    /// The tram leaving its crates at the depot.
+    Cargo,
 }
 
 impl Demo {
@@ -52,7 +58,10 @@ impl Demo {
             Kind::Tram => Some(Self::Tram),
             Kind::Moth => Some(Self::Moth),
             Kind::Scrapper => Some(Self::Scrapper),
-            _ => None,
+            // Each of the crew, at the thing nobody else does.
+            Kind::Lamplighter => Some(Self::Light),
+            Kind::Hauler => Some(Self::Shove),
+            Kind::Surveyor => Some(Self::Signal),
         }
     }
 
@@ -67,7 +76,11 @@ impl Demo {
             Action::Drop(_) | Action::Stash(_) => Self::Drop,
             Action::Give(_) => Self::Give,
             Action::Rally(_) => Self::Rally,
-            Action::Throw | Action::Signal(_) => Self::Switch,
+            Action::Throw => Self::Switch,
+            Action::Signal(_) => Self::Signal,
+            Action::Load(_) => Self::Load,
+            Action::Ring(_) => Self::Ring,
+            Action::Look => Self::Look,
             Action::Whistle => Self::Whistle,
             Action::Watch => Self::Watch,
             Action::Nibble(_) => Self::Moth,
@@ -81,7 +94,9 @@ impl Demo {
         }
         match f {
             Feature::Briar { .. } => Some(Self::Briar),
-            Feature::Lantern { .. } => Some(Self::Light),
+            Feature::Lantern { .. } | Feature::Beacon { .. } => Some(Self::Light),
+            Feature::Bell => Some(Self::Ring),
+            Feature::Depot => Some(Self::Cargo),
             _ => None,
         }
     }
@@ -125,13 +140,27 @@ pub fn draw(demo: Demo, r: Rect, t: f32, sprites: &Sprites) {
     let p = (t / 2.2).fract();
     let [a, b, c] = cells(r);
     let ground = match demo {
-        Demo::Tram | Demo::Switch => PAVING_DARK,
+        Demo::Tram | Demo::Switch | Demo::Signal | Demo::Load | Demo::Cargo => PAVING_DARK,
         Demo::Light | Demo::Moth | Demo::Whistle | Demo::Watch => mix(GRASS_DARK, GRASS_LIT, 0.4),
         _ => GRASS_DARK,
     };
     for at in [a, b, c] {
         tile(at, ground);
     }
+    // The tram's two cars, the first of them standing on `at`.
+    let tram = |at: Vec2, crates: usize| {
+        rect(at.x - 7.0, at.y - 9.0, 14.0, 9.0, TRAM);
+        rect(at.x - 8.0, at.y - 11.0, 16.0, 2.0, shade(TRAM, -0.4));
+        for i in 0..3 {
+            rect(at.x - 5.0 + i as f32 * 4.0, at.y - 7.0, 3.0, 3.0, LAMPLIGHT);
+        }
+        rect(at.x + 7.0, at.y - 4.0, 1.0, 2.0, BANANA);
+        rect(at.x - 24.0, at.y - 3.0, 14.0, 3.0, SLEEPER);
+        rect(at.x - 10.0, at.y - 2.0, 3.0, 1.0, ICE);
+        for i in 0..crates {
+            thing(sprites, art::CRATE, at + vec2(-20.0 + i as f32 * 7.0, -3.0));
+        }
+    };
     let at_ = |x: f32| a.lerp(c, x / 2.0);
     let ease = |from: f32, to: f32| ((p - from) / (to - from)).clamp(0.0, 1.0);
     match demo {
@@ -139,8 +168,7 @@ pub fn draw(demo: Demo, r: Rect, t: f32, sprites: &Sprites) {
             line(a - vec2(10.0, 1.0), c + vec2(10.0, -1.0), alpha(ICE, 0.5));
             line(a + vec2(-10.0, 1.0), c + vec2(10.0, 1.0), alpha(ICE, 0.5));
             let hit = 0.45;
-            let x = -0.6 + p * 3.2;
-            let tram = at_(x);
+            let x = -0.6 + p * 4.4;
             // The one in the way, thrown aside when the tram arrives.
             let k = ease(hit, hit + 0.15);
             let victim =
@@ -148,18 +176,9 @@ pub fn draw(demo: Demo, r: Rect, t: f32, sprites: &Sprites) {
             if p < 0.9 {
                 who(sprites, art::LAMPLIGHTER, lamp(), victim, PLAIN);
             }
-            rect(tram.x - 7.0, tram.y - 9.0, 14.0, 9.0, TRAM);
-            rect(tram.x - 7.0, tram.y - 10.0, 14.0, 1.0, shade(TRAM, -0.3));
-            for i in 0..3 {
-                rect(
-                    tram.x - 5.0 + i as f32 * 4.0,
-                    tram.y - 7.0,
-                    2.0,
-                    2.0,
-                    LAMPLIGHT,
-                );
+            if x < 2.4 {
+                tram(at_(x), 1);
             }
-            rect(tram.x + 7.0, tram.y - 4.0, 1.0, 2.0, BANANA);
             if (hit..hit + 0.12).contains(&p) {
                 sparkle(b + vec2(0.0, -8.0), 4.0, ICE);
             }
@@ -295,6 +314,73 @@ pub fn draw(demo: Demo, r: Rect, t: f32, sprites: &Sprites) {
             line(b, to, crate::kit::palette::CYAN);
             sparkle(to, 1.0, CYAN);
             badge(sprites, icon::SWITCH, b + vec2(0.0, -11.0), ICE, false);
+        }
+        Demo::Signal => {
+            // Thrown from where they stand: a flash runs out to it.
+            who(sprites, art::SURVEYOR, art::crew_colour(2), a, PLAIN);
+            let to = if p < 0.5 {
+                c + vec2(8.0, 4.0)
+            } else {
+                c + vec2(8.0, -6.0)
+            };
+            line(c - vec2(8.0, 0.0), c, alpha(ICE, 0.6));
+            line(c, to, CYAN);
+            sparkle(to, 1.0, CYAN);
+            let k = ease(0.2, 0.5);
+            let lens = a + vec2(5.0, -8.0);
+            if k > 0.0 && k < 1.0 {
+                sparkle(lens.lerp(c, k), 3.0, BANANA);
+            }
+            crate::kit::pixel::dotted(lens, c, 1.0, 3.0, 0.0, alpha(BANANA, 0.45));
+        }
+        Demo::Look => {
+            who(sprites, art::LAMPLIGHTER, lamp(), a, PLAIN);
+            let k = ease(0.3, 0.6);
+            for (i, at) in [b, c].into_iter().enumerate() {
+                if k < 0.4 + i as f32 * 0.5 {
+                    tile(at, crate::kit::palette::FOG);
+                    badge(sprites, icon::HEAR, at + vec2(0.0, -4.0), LAVENDER, false);
+                }
+            }
+            badge(sprites, icon::EYE, a + vec2(0.0, -19.0), ICE, false);
+        }
+        Demo::Ring => {
+            thing(sprites, art::BELL, a);
+            let rung = p > 0.3;
+            let tint = if rung {
+                PLAIN
+            } else {
+                Color::new(0.5, 0.5, 0.75, 1.0)
+            };
+            who(sprites, art::HAULER, art::crew_colour(1), c, tint);
+            if rung && p < 0.7 {
+                let k = (p - 0.3) / 0.4;
+                macroquad::shapes::draw_circle_lines(
+                    a.x,
+                    a.y - 6.0,
+                    4.0 + k * 34.0,
+                    1.0,
+                    alpha(BANANA, 1.0 - k),
+                );
+            } else if !rung {
+                badge(sprites, icon::SLEEP, c + vec2(7.0, -16.0), ICE, false);
+            }
+        }
+        Demo::Load => {
+            let up = p > 0.4;
+            tram(c + vec2(4.0, 0.0), usize::from(up));
+            who(sprites, art::HAULER, art::crew_colour(1), a, PLAIN);
+            if !up {
+                thing(sprites, art::CRATE, a + vec2(0.0, -12.0));
+            }
+        }
+        Demo::Cargo => {
+            let x = ease(0.0, 0.4) * 1.3;
+            thing(sprites, art::DEPOT, c + vec2(4.0, 0.0));
+            tram(at_(x) + vec2(0.0, 1.0), if p < 0.5 { 2 } else { 0 });
+            if (0.5..0.75).contains(&p) {
+                sparkle(c + vec2(4.0, -11.0), 4.0, BANANA);
+            }
         }
         Demo::Whistle | Demo::Watch => {
             let whistle = matches!(demo, Demo::Whistle);

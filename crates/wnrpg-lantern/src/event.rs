@@ -8,6 +8,7 @@
 use wnrpg_core::{Dir, Hex};
 
 use crate::action::Action;
+use crate::map::Stop;
 use crate::story::Line;
 use crate::token::{Kind, Mood, TokenId};
 
@@ -62,6 +63,25 @@ pub enum Beat {
     /// The tram could not go on.
     Halted {
         at: Hex,
+    },
+    /// The tram came to the end of its line and changed ends: its last car
+    /// is its front now, standing on `at`.
+    Reversed {
+        id: TokenId,
+        at: Hex,
+    },
+    /// A crate went onto the tram's flatcar.
+    Loaded {
+        id: TokenId,
+        tram: TokenId,
+        at: Hex,
+    },
+    /// The tram left its crates at the end of a line.
+    Delivered {
+        tram: TokenId,
+        at: Hex,
+        crates: u8,
+        stop: Stop,
     },
     /// The tram's horn: everyone near hears it.
     Honk {
@@ -173,6 +193,15 @@ pub enum Beat {
     Whistled {
         at: Hex,
     },
+    /// The night bell rang.
+    Rang {
+        at: Hex,
+    },
+    /// Someone looked out into the dark.
+    Looked {
+        id: TokenId,
+        at: Hex,
+    },
     WatchSprung {
         watcher: TokenId,
         target: TokenId,
@@ -223,6 +252,11 @@ impl Beat {
                 std::iter::once(*from).chain(path.iter().copied()).collect()
             }
             Self::Halted { at }
+            | Self::Reversed { at, .. }
+            | Self::Loaded { at, .. }
+            | Self::Delivered { at, .. }
+            | Self::Rang { at }
+            | Self::Looked { at, .. }
             | Self::Honk { at }
             | Self::Hurt { at, .. }
             | Self::Down { at, .. }
@@ -256,6 +290,7 @@ impl Beat {
     #[must_use]
     pub const fn loudness(&self) -> i32 {
         match self {
+            Self::Rang { .. } => crate::action::BELL_RANGE,
             Self::Honk { .. } | Self::Rammed { .. } => 5,
             Self::Whistled { .. } | Self::Ignited { .. } => 3,
             Self::Bumped { .. } | Self::Hurt { .. } | Self::Halted { .. } => 2,

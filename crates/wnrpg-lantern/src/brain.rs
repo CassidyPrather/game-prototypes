@@ -17,7 +17,7 @@ use wnrpg_core::rng::Rng;
 use wnrpg_core::{Dir, Hex};
 
 use crate::action::{Action, Context, offered};
-use crate::map::{Board, Feature};
+use crate::map::{Board, Feature, Stop};
 use crate::run::{Run, TICKS};
 use crate::token::{Kind, Mood, Token, TokenId};
 
@@ -32,16 +32,28 @@ pub const fn tram_ticks(round: u8) -> &'static [u8] {
     }
 }
 
-/// One cell of the tram's future.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+/// One step of the tram's future.
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub struct TramStep {
+    /// Where its front will be.
     pub at: Hex,
+    /// Where its other cars will be.
+    pub tail: Vec<Hex>,
     pub heading: Dir,
     /// 0 for the round being planned, 1 for the next.
     pub round: u8,
     pub tick: u8,
     /// It will stop here, against something on the rails.
     pub halt: bool,
+    /// It will leave its crates here, if it has any.
+    pub stop: Option<Stop>,
+}
+
+impl TramStep {
+    /// Every cell it will fill, front first.
+    pub fn cells(&self) -> impl Iterator<Item = Hex> + '_ {
+        std::iter::once(self.at).chain(self.tail.iter().copied())
+    }
 }
 
 /// Where the tram will be for the next `rounds` rounds, if nothing but
@@ -49,24 +61,42 @@ pub struct TramStep {
 #[must_use]
 pub fn tram_forecast(board: &Board, tram: &Token, round: u8, rounds: u8) -> Vec<TramStep> {
     let mut out = Vec::new();
-    let (mut at, mut heading) = (tram.at, tram.heading);
+    let mut cells: Vec<Hex> = tram.cells().collect();
+    let mut heading = tram.heading;
     for ahead in 0..rounds {
         for &tick in tram_ticks(round + ahead) {
-            let Some((to, dir)) = board.rail_next(at, heading) else {
+            let Some(next) = board.train_next(&cells, heading) else {
                 break;
             };
-            let blocked = !matches!(board.at(to).feature, Feature::None);
+            let halt = !matches!(board.at(next.cells[0]).feature, Feature::None);
+            if !halt {
+                (cells, heading) = (next.cells, next.heading);
+            }
             out.push(TramStep {
-                at: if blocked { at } else { to },
-                heading: dir,
+                at: cells[0],
+                tail: cells[1..].to_vec(),
+                heading,
                 round: ahead,
                 tick,
-                halt: blocked,
+                halt,
+                stop: board.stop_at(cells[0]).filter(|_| !halt),
             });
-            if !blocked {
-                (at, heading) = (to, dir);
-            }
         }
+    }
+    out
+}
+
+/// The cells the tram fills as the round begins, and then at the end of
+/// each tick: what anyone planning a walk has to keep out of.
+#[must_use]
+pub fn tram_track(tram: &Token, steps: &[TramStep]) -> Vec<Vec<Hex>> {
+    let mut now: Vec<Hex> = tram.cells().collect();
+    let mut out = vec![now.clone()];
+    for tick in 0..TICKS {
+        if let Some(s) = steps.iter().find(|s| s.round == 0 && s.tick == tick) {
+            now = s.cells().collect();
+        }
+        out.push(now.clone());
     }
     out
 }
@@ -201,7 +231,7 @@ fn occupied_by_others(run: &Run, me: TokenId) -> BTreeSet<Hex> {
     run.tokens
         .iter()
         .filter(|t| !t.gone && t.id != me)
-        .map(|t| t.at)
+        .flat_map(Token::cells)
         .collect()
 }
 
@@ -369,10 +399,10 @@ pub fn plan_scrapper(run: &Run, me: &Token, rng: &mut Rng, ticks: u8, moves: u8)
     if let Some(tram) = run.tram() {
         avoid.extend(
             tram_forecast(board, tram, run.round, 1)
-                .into_iter()
-                .map(|s| s.at),
+                .iter()
+                .flat_map(TramStep::cells),
         );
-        avoid.insert(tram.at);
+        avoid.extend(tram.cells());
     }
     let around = |h: Hex| -> BTreeSet<Hex> { h.neighbours().into_iter().collect() };
     let noise = |rng: &mut Rng| i32::try_from(rng.below(3)).unwrap_or(0);

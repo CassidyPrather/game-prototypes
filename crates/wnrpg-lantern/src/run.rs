@@ -15,8 +15,12 @@
 //!    ([`wnrpg_core::motion::resolve_moves`]): clashes, swaps and blocks
 //!    stop the step, and a stopped token **stops moving for the rest of the
 //!    round** (its actions still happen, from where it stands). The tram
-//!    moves here too, on its own schedule, and knocks aside whoever is on
-//!    the rails.
+//!    moves here too, both cars of it, on its own schedule, and knocks
+//!    aside whoever is on the rails. At the end of a line it leaves its
+//!    crates: home at the depot, or to the scrappers at their camp.
+//!
+//! A round is worth one action each. Letting go of a crate is free
+//! ([`Action::is_free`]), once: it takes its tick and nothing else.
 //!
 //! The rigid rules for interruptions:
 //!
@@ -44,12 +48,12 @@ use wnrpg_core::plan::{Budget, PhaseKind, PhaseOrder, Plan, Step};
 use wnrpg_core::rng::Rng;
 use wnrpg_core::{Dir, Hex};
 
-use crate::action::{Action, Context, WHISTLE_RANGE, offered};
+use crate::action::{Action, Context, LOOK_BONUS, WHISTLE_RANGE, offered};
 use crate::brain::{self, TramStep};
 use crate::event::{Beat, Bump, Event, Hurt};
-use crate::map::{Board, Cell, Feature, LANTERN_FULL};
+use crate::map::{Board, Cell, Feature, Ground, LANTERN_FULL, Stop};
 use crate::story::{Ledger, Line};
-use crate::token::{Kind, Mood, Token, TokenId};
+use crate::token::{CARGO_MAX, Kind, Mood, Token, TokenId};
 
 /// Ticks in a round.
 pub const TICKS: u8 = 4;
@@ -57,14 +61,16 @@ pub const TICKS: u8 = 4;
 pub const ROUNDS: u8 = 9;
 /// The one seat in the pilot.
 pub const PLAYER: SeatId = 0;
-/// How far a lit lantern lights the ground for the crew.
-pub const LANTERN_SIGHT: i32 = 2;
 
 /// Where each piece starts.
 pub const LAMPLIGHTER_START: Hex = Hex::new(-4, 6);
 pub const HAULER_START: Hex = Hex::new(-5, 4);
-pub const SURVEYOR_START: Hex = Hex::new(1, -6);
+pub const SURVEYOR_START: Hex = Hex::new(-1, 2);
 pub const TRAM_START: (Hex, Dir) = (Hex::new(-4, 1), Dir::SE);
+/// Where the tram's flatcar starts, behind it.
+pub const FLATCAR_START: Hex = Hex::new(-4, 0);
+/// Crates on it as the night begins: somebody's, depending on the switches.
+pub const CARGO_START: u8 = 2;
 
 /// How a night is played.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -104,8 +110,10 @@ pub struct Tally {
     pub angered: u16,
     /// Briar taken by fire.
     pub briar_burnt: u16,
-    /// Crates put away at the scrappers' camp.
+    /// Crates put away at the scrappers' camp, by hand or by tram.
     pub stashed: u16,
+    /// Crates the tram delivered, to anyone.
+    pub delivered: u16,
     /// Crates dropped where nothing could hold them, and so lost.
     pub crates_lost: u16,
 }
@@ -122,7 +130,8 @@ pub enum Sight {
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Memory {
     /// The board as last seen; cells never seen hold whatever was there at
-    /// the start of the night, and must not be shown.
+    /// the start of the night. They never leave the authority:
+    /// [`Run::view`] blanks them.
     pub board: Board,
     pub sight: Hexagon<Sight>,
 }
@@ -164,7 +173,14 @@ impl Run {
                 PLAYER,
                 Memory {
                     board: board.clone(),
-                    sight: Hexagon::from_fn(crate::map::RADIUS, |_| Sight::Never),
+                    // Where the land ends is no secret, only what is on it.
+                    sight: Hexagon::from_fn(crate::map::RADIUS, |h| {
+                        if board.at(h).ground == Ground::Void {
+                            Sight::Remembered
+                        } else {
+                            Sight::Never
+                        }
+                    }),
                 },
             )]),
             board,
@@ -191,7 +207,10 @@ impl Run {
             t.asleep = asleep;
         }
         let tram = run.spawn(Kind::Tram, TRAM_START.0);
-        run.token_mut(tram).expect("just spawned").heading = TRAM_START.1;
+        let t = run.token_mut(tram).expect("just spawned");
+        t.heading = TRAM_START.1;
+        t.tail = vec![FLATCAR_START];
+        t.cargo = CARGO_START;
         run.remember();
         run
     }
@@ -219,10 +238,38 @@ impl Run {
     }
 
     fn at(&self, h: Hex) -> Option<&Token> {
-        self.tokens.iter().find(|t| t.at == h && !t.gone)
+        self.tokens.iter().find(|t| t.covers(h) && !t.gone)
     }
 
-    /// The budget for one token's plan this round.
+    /// Every cell with somebody or something standing in it.
+    fn occupied(&self) -> BTreeSet<Hex> {
+        self.tokens
+            .iter()
+            .filter(|t| !t.gone)
+            .flat_map(Token::cells)
+            .collect()
+    }
+
+    /// Whether a plan fits one token's round: its ticks, its steps, one
+    /// action, and one letting go of a crate.
+    #[must_use]
+    pub fn allows(token: &Token, plan: &Plan<Action>) -> bool {
+        let free = plan
+            .steps
+            .iter()
+            .filter(|s| matches!(s, Step::Act(a) if a.is_free()))
+            .count();
+        let budget = Self::budget(token);
+        free <= 1
+            && plan.fits(Budget {
+                acts: budget.acts + 1,
+                ..budget
+            })
+            && plan.acts() - free <= usize::from(budget.acts)
+    }
+
+    /// The budget for one token's plan this round, besides letting go of a
+    /// crate (see [`Run::allows`]).
     #[must_use]
     pub const fn budget(token: &Token) -> Budget {
         Budget {
@@ -269,7 +316,8 @@ impl Run {
             }
         }
         for (h, _) in self.board.lit_lanterns() {
-            seen.extend(fov::visible(&self.board, h, LANTERN_SIGHT));
+            let reach = self.board.at(h).light_reach();
+            seen.extend(fov::visible(&self.board, h, reach));
         }
         for (h, _) in self.board.iter().filter(|(_, c)| c.fire) {
             seen.extend(
@@ -303,6 +351,29 @@ impl Run {
                 if let Some(slot) = mem.sight.get_mut(h) {
                     *slot = now;
                 }
+            }
+        }
+    }
+
+    /// Someone on the crew looks out from `at`: whatever they make out is
+    /// known from now on, as it was when they saw it.
+    fn look_out(&mut self, id: TokenId, at: Hex) {
+        let Some((seat, sight)) = self
+            .token(id)
+            .and_then(|t| Some((t.owner?, t.kind.sight())))
+        else {
+            return;
+        };
+        let seen = fov::visible(&self.board, at, sight + LOOK_BONUS);
+        let Some(mem) = self.memory.get_mut(&seat) else {
+            return;
+        };
+        for h in seen {
+            if let (Some(m), Some(c)) = (mem.board.get_mut(h), self.board.get(h)) {
+                *m = *c;
+            }
+            if let Some(s) = mem.sight.get_mut(h).filter(|s| **s == Sight::Never) {
+                *s = Sight::Remembered;
             }
         }
     }
@@ -386,7 +457,7 @@ impl Run {
         let tokens: Vec<Token> = self
             .tokens
             .iter()
-            .filter(|t| !t.gone && (t.owner == Some(seat) || seen.contains(&t.at)))
+            .filter(|t| !t.gone && (t.owner == Some(seat) || t.cells().any(|h| seen.contains(&h))))
             .cloned()
             .collect();
         let visible_ids: BTreeSet<TokenId> = tokens.iter().map(|t| t.id).collect();
@@ -398,14 +469,27 @@ impl Run {
             .collect();
         let known = |h: &Hex| mem.sight.get(*h).is_some_and(|s| *s != Sight::Never);
         let warden = self.ledger.focus == Some(Line::Warden);
+        // Worked out over everything remembered, then cut down to what is
+        // known, so that nothing about an unseen cell gets out.
+        let tram_steps = self
+            .tram()
+            .map(|t| brain::tram_forecast(&mem.board, t, self.round, 2))
+            .unwrap_or_default();
         let forecast = Forecast {
-            tram: self
+            track: self
                 .tram()
-                .filter(|_| self.round >= 2)
-                .map(|t| brain::tram_forecast(&mem.board, t, self.round, 2))
+                .map(|t| brain::tram_track(t, &tram_steps))
                 .unwrap_or_default()
                 .into_iter()
-                .filter(|s| known(&s.at))
+                .map(|cells| cells.into_iter().filter(known).collect())
+                .collect(),
+            tram: tram_steps
+                .into_iter()
+                .filter(|s| self.round >= 2 && known(&s.at))
+                .map(|mut s| {
+                    s.tail.retain(known);
+                    s
+                })
                 .collect(),
             briar: brain::briar_forecast(&mem.board, self.round, warden)
                 .into_iter()
@@ -416,11 +500,17 @@ impl Run {
                 .filter(|h| known(h))
                 .collect(),
         };
+        let mut board = mem.board.clone();
+        for (h, _) in mem.sight.iter().filter(|(_, s)| **s == Sight::Never) {
+            if let Some(c) = board.get_mut(h) {
+                *c = Cell::VOID;
+            }
+        }
         View {
             seat,
             round: self.round,
             settings: self.settings,
-            board: mem.board.clone(),
+            board,
             sight: mem.sight.clone(),
             tokens,
             intents,
@@ -464,9 +554,10 @@ impl Turn {
         let mut plans = run.intents.clone();
         for (seat, o) in orders {
             for (id, plan) in &o.plans {
-                if run.token(*id).is_some_and(|t| {
-                    t.owner == Some(*seat) && t.active() && plan.fits(Run::budget(t))
-                }) {
+                if run
+                    .token(*id)
+                    .is_some_and(|t| t.owner == Some(*seat) && t.active() && Run::allows(t, plan))
+                {
                     plans.insert(*id, plan.clone());
                 }
             }
@@ -653,7 +744,7 @@ impl Turn {
                 );
             }
         }
-        // Two claims on the same crate cancel out.
+        // Two claims on the same crate, or the same room for one, cancel out.
         let claim = |a: Action, at: Hex, run: &Run| -> Option<Hex> {
             match a {
                 Action::Lift(_) | Action::Grab(_) => {
@@ -664,23 +755,24 @@ impl Turn {
                             .map_or(target, |t| t.at),
                     )
                 }
-                Action::Drop(_) | Action::Give(_) | Action::Stash(_) => Some(at),
+                Action::Drop(_) | Action::Load(_) | Action::Give(_) | Action::Stash(_) => Some(at),
                 _ => None,
             }
         };
+        let fills = |a: Action| matches!(a, Action::Drop(_) | Action::Load(_));
         let mut claims: BTreeMap<Hex, usize> = BTreeMap::new();
         for (_, a, at) in &valid {
             if let Some(c) = claim(*a, *at, run) {
                 *claims.entry(c).or_default() += 1;
             }
-            if let Action::Drop(_) = a {
+            if fills(*a) {
                 *claims.entry(a.target(*at)).or_default() += 1;
             }
         }
         let mut pushes: Vec<(TokenId, Push)> = Vec::new();
         for (id, a, at) in valid {
             let contested = claim(a, at, run).is_some_and(|c| claims[&c] > 1)
-                || matches!(a, Action::Drop(_)) && claims[&a.target(at)] > 1;
+                || fills(a) && claims[&a.target(at)] > 1;
             if contested {
                 self.emit(tick, 0, Beat::Fizzled { id, at, action: a });
                 continue;
@@ -725,7 +817,7 @@ impl Turn {
             }
             Action::Light(_) => {
                 if let Some(c) = run.board.get_mut(target) {
-                    c.feature = Feature::Lantern { fuel: LANTERN_FULL };
+                    c.feature = lit_up(c.feature);
                 }
                 run.first_light.get_or_insert(run.round);
                 run.ledger.lean(Line::Keeper, 2);
@@ -813,6 +905,30 @@ impl Turn {
                         home,
                     },
                 );
+            }
+            Action::Load(_) => {
+                if let Some(t) = run.token_mut(id) {
+                    t.carrying = false;
+                }
+                if let Some(tram) = run.tokens.iter_mut().find(|t| t.tail.contains(&target)) {
+                    tram.cargo = (tram.cargo + 1).min(CARGO_MAX);
+                    let tram = tram.id;
+                    run.ledger.lean(Line::Hauler, 1);
+                    self.emit(
+                        tick,
+                        0,
+                        Beat::Loaded {
+                            id,
+                            tram,
+                            at: target,
+                        },
+                    );
+                }
+            }
+            Action::Ring(_) => self.emit(tick, 0, Beat::Rang { at: target }),
+            Action::Look => {
+                run.look_out(id, at);
+                self.emit(tick, 0, Beat::Looked { id, at });
             }
             Action::Give(_) => {
                 if let Some(to) = run.at(target).map(|t| t.id) {
@@ -928,7 +1044,17 @@ impl Turn {
         let kinds: BTreeMap<TokenId, Kind> = run.tokens.iter().map(|t| (t.id, t.kind)).collect();
         let list: Vec<Push> = pushes.iter().map(|(_, p)| *p).collect();
         let board = run.board.clone();
+        // The tram's cars are as good as a wall to be shoved into.
+        let cars: BTreeSet<Hex> = run
+            .tokens
+            .iter()
+            .filter(|t| !t.gone)
+            .flat_map(|t| t.tail.iter().copied())
+            .collect();
         let outcomes = motion::resolve_pushes(&list, &positions, |id, h| {
+            if cars.contains(&h) {
+                return false;
+            }
             let from = positions.get(&id).copied().unwrap_or(h);
             match kinds.get(&id) {
                 Some(Kind::Moth) => board.at(h).flyable(),
@@ -1009,37 +1135,53 @@ impl Turn {
                     from: t.at,
                     to: t.at.step(*d),
                     heavy: false,
+                    tail: vec![],
                 });
             }
         }
         // The tram, on its schedule.
         let mut tram_halt = None;
         if let Some(tram) = run.tram().cloned() {
-            if brain::tram_ticks(run.round).contains(&tick) {
-                if let Some((to, dir)) = run.board.rail_next(tram.at, tram.heading) {
-                    let cell = run.board.at(to);
-                    let victim = run.at(to).cloned();
-                    let aside = victim
-                        .as_ref()
-                        .and_then(|v| knock_aside(run, v, to, dir, &[]));
-                    if !matches!(cell.feature, Feature::None) || victim.is_some() && aside.is_none()
-                    {
-                        tram_halt = Some((tram.id, tram.at, victim.map(|v| v.id)));
-                    } else {
-                        movers.push(Mover {
-                            id: tram.id,
-                            from: tram.at,
-                            to,
-                            heavy: true,
-                        });
-                        if let Some(t) = run.token_mut(tram.id) {
-                            t.heading = dir;
-                        }
+            let cells: Vec<Hex> = tram.cells().collect();
+            let next = run.board.train_next(&cells, tram.heading);
+            if let Some(next) = next.filter(|_| brain::tram_ticks(run.round).contains(&tick)) {
+                let (to, dir) = (next.cells[0], next.heading);
+                let cell = run.board.at(to);
+                let victim = run.at(to).cloned();
+                let aside = victim
+                    .as_ref()
+                    .and_then(|v| knock_aside(run, v, to, dir, &[]));
+                if !matches!(cell.feature, Feature::None) || victim.is_some() && aside.is_none() {
+                    tram_halt = Some((tram.at, victim.map(|v| v.id)));
+                } else {
+                    let mut cells = cells;
+                    if next.reversed {
+                        cells.reverse();
+                        self.emit(
+                            tick,
+                            1,
+                            Beat::Reversed {
+                                id: tram.id,
+                                at: cells[0],
+                            },
+                        );
                     }
+                    if let Some(t) = run.token_mut(tram.id) {
+                        t.at = cells[0];
+                        t.tail = cells[1..].to_vec();
+                        t.heading = dir;
+                    }
+                    movers.push(Mover {
+                        id: tram.id,
+                        from: cells[0],
+                        to,
+                        heavy: true,
+                        tail: cells[1..].to_vec(),
+                    });
                 }
             }
         }
-        if let Some((_, at, victim)) = tram_halt {
+        if let Some((at, victim)) = tram_halt {
             self.emit(tick, 1, Beat::Halted { at });
             self.emit(tick, 1, Beat::Honk { at });
             self.noises.push((at, 4));
@@ -1054,7 +1196,7 @@ impl Turn {
             .tokens
             .iter()
             .filter(|t| !t.gone)
-            .map(|t| (t.at, t.id))
+            .flat_map(|t| t.cells().map(|h| (h, t.id)))
             .collect();
         let froms: BTreeMap<TokenId, (Hex, Kind)> =
             run.tokens.iter().map(|t| (t.id, (t.at, t.kind))).collect();
@@ -1071,6 +1213,10 @@ impl Turn {
                 Outcome::Moved => {
                     if let Some(t) = run.token_mut(m.id) {
                         t.at = m.to;
+                        if !t.tail.is_empty() {
+                            t.tail.insert(0, m.from);
+                            t.tail.pop();
+                        }
                         if let Some(d) = Dir::between(m.from, m.to) {
                             t.heading = d;
                         }
@@ -1113,18 +1259,14 @@ impl Turn {
             }
         }
         // Rams: knock the victim aside.
-        let mut taken: Vec<Hex> = Vec::new();
         for ram in &report.rams {
             let Some(victim) = run.token(ram.victim).cloned() else {
                 continue;
             };
             let dir = ram.dir.unwrap_or(Dir::E);
-            let tram_from = movers
-                .iter()
-                .find(|m| m.id == ram.heavy)
-                .map_or(ram.at, |m| m.from);
-            let to = knock_aside(run, &victim, ram.at, dir, &taken).unwrap_or(tram_from);
-            taken.push(to);
+            let to = knock_aside(run, &victim, ram.at, dir, &[])
+                .or_else(|| nearest_free(run, &victim, ram.at))
+                .unwrap_or(ram.at);
             if let Some(t) = run.token_mut(ram.victim) {
                 t.at = to;
             }
@@ -1152,7 +1294,60 @@ impl Turn {
                 }
             }
         }
+        for &id in &moved {
+            self.deliver(run, id, tick);
+        }
         self.after_moves(run, tick, &moved);
+    }
+
+    /// A tram at the end of a line leaves its crates with whoever is there.
+    fn deliver(&mut self, run: &mut Run, id: TokenId, tick: u8) {
+        let Some((at, crates)) = run
+            .token(id)
+            .filter(|t| t.kind == Kind::Tram && t.cargo > 0)
+            .map(|t| (t.at, t.cargo))
+        else {
+            return;
+        };
+        let Some(stop) = run.board.stop_at(at) else {
+            return;
+        };
+        if let Some(t) = run.token_mut(id) {
+            t.cargo = 0;
+        }
+        let n = u16::from(crates);
+        run.tally.delivered += n;
+        self.emit(
+            tick,
+            2,
+            Beat::Delivered {
+                tram: id,
+                at,
+                crates,
+                stop,
+            },
+        );
+        match stop {
+            Stop::Depot => {
+                run.ledger.lean(Line::Hauler, 3);
+                run.ledger.count(Line::Hauler, n);
+            }
+            Stop::Camp => {
+                run.ledger.lean(Line::Friend, 3);
+                run.ledger.count(Line::Friend, n);
+                run.tally.stashed += n;
+                // The whole camp hears who sent it.
+                let scrappers: Vec<TokenId> = run
+                    .tokens
+                    .iter()
+                    .filter(|t| t.kind == Kind::Scrapper && !t.gone)
+                    .map(|t| t.id)
+                    .collect();
+                for s in scrappers {
+                    self.trust(run, s, 2, tick);
+                }
+            }
+        }
     }
 
     fn after_moves(&mut self, run: &mut Run, tick: u8, moved: &[TokenId]) {
@@ -1264,16 +1459,19 @@ impl Turn {
             .board
             .iter()
             .filter(|(h, c)| {
-                matches!(c.feature, Feature::Lantern { fuel: 0 })
-                    && h.neighbours()
-                        .iter()
-                        .any(|n| out.contains(n) || spread.contains(n))
+                matches!(
+                    c.feature,
+                    Feature::Lantern { fuel: 0 } | Feature::Beacon { lit: false }
+                ) && h
+                    .neighbours()
+                    .iter()
+                    .any(|n| out.contains(n) || spread.contains(n))
             })
             .map(|(h, _)| h)
             .collect();
         for h in near_fire {
             if let Some(c) = run.board.get_mut(h) {
-                c.feature = Feature::Lantern { fuel: LANTERN_FULL };
+                c.feature = lit_up(c.feature);
             }
             run.ledger.lean(Line::Keeper, 1);
             run.first_light.get_or_insert(run.round);
@@ -1293,12 +1491,7 @@ impl Turn {
             }
         }
         // Briar grows into the dark.
-        let occupied: BTreeSet<Hex> = run
-            .tokens
-            .iter()
-            .filter(|k| !k.gone)
-            .map(|k| k.at)
-            .collect();
+        let occupied = run.occupied();
         let n = brain::growth(run.round, run.ledger.focus == Some(Line::Warden));
         for h in brain::grow(&mut run.board, &occupied, n) {
             self.emit(t, 2, Beat::Grew { at: h });
@@ -1376,12 +1569,7 @@ impl Turn {
                 .filter(|k| k.kind.is_crew())
                 .map(|k| k.at)
                 .collect();
-            let occupied: BTreeSet<Hex> = run
-                .tokens
-                .iter()
-                .filter(|k| !k.gone)
-                .map(|k| k.at)
-                .collect();
+            let occupied = run.occupied();
             let edge: Vec<Hex> = Hex::ORIGIN
                 .ring(crate::map::RADIUS)
                 .into_iter()
@@ -1478,14 +1666,37 @@ fn knock_aside(run: &Run, victim: &Token, at: Hex, dir: Dir, taken: &[Hex]) -> O
         })
 }
 
+/// The nearest cell anyone thrown clear could land in, when there is none
+/// to either side.
+fn nearest_free(run: &Run, victim: &Token, from: Hex) -> Option<Hex> {
+    from.spiral(crate::map::RADIUS).into_iter().find(|h| {
+        let c = run.board.at(*h);
+        let open = if victim.kind.flies() {
+            c.flyable()
+        } else {
+            c.walkable()
+        };
+        open && run.at(*h).is_none()
+    })
+}
+
+/// A lantern or the beacon, burning.
+const fn lit_up(feature: Feature) -> Feature {
+    match feature {
+        Feature::Beacon { .. } => Feature::Beacon { lit: true },
+        _ => Feature::Lantern { fuel: LANTERN_FULL },
+    }
+}
+
 /// What a seat is allowed to know.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct View {
     pub seat: SeatId,
     pub round: u8,
     pub settings: Settings,
-    /// The board as this seat remembers it. Cells it has never seen are in
-    /// here too, but [`View::sight`] says `Never` and they must not be shown.
+    /// The board as this seat remembers it. Cells it has never seen are
+    /// blank ([`Cell::VOID`]); [`View::sight`] tells them from the edge of
+    /// the land, which is known from the start.
     pub board: Board,
     pub sight: Hexagon<Sight>,
     /// Its own crew, and whatever else it can see.
@@ -1538,6 +1749,9 @@ impl View {
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Forecast {
     pub tram: Vec<TramStep>,
+    /// The known cells the tram fills as the round begins, and then at the
+    /// end of each tick of it.
+    pub track: Vec<Vec<Hex>>,
     /// Briar to come, and in which round from now (0 or 1).
     pub briar: Vec<(Hex, u8)>,
     /// Briar that will catch fire when this round ends.
@@ -1567,7 +1781,7 @@ impl Authority for Run {
             if !t.active() {
                 return Err(format!("{} cannot act", t.kind.name()));
             }
-            if !plan.fits(Self::budget(t)) {
+            if !Self::allows(t, plan) {
                 return Err(format!("{}'s plan is too long", t.kind.name()));
             }
             if !seen.insert(*id) {

@@ -250,13 +250,37 @@ pub fn all() -> Vec<Recipe> {
                 pluck(E4, 0.35).gain(0.35),
             ],
         ),
+        // Feet on what they are walking on, three ways each, so that a
+        // walk is not one pebble over and over.
         r(
-            "step",
+            "step-grass-1",
+            0.32,
+            vec![f("kenney-impact/footstep_grass_000.ogg")],
+        ),
+        r(
+            "step-grass-2",
+            0.32,
+            vec![f("kenney-impact/footstep_grass_001.ogg")],
+        ),
+        r(
+            "step-grass-3",
+            0.32,
+            vec![f("kenney-impact/footstep_grass_003.ogg")],
+        ),
+        r(
+            "step-stone-1",
             0.3,
-            vec![
-                f("rubberduck-rpg/stones_01.ogg").cut(0.0, 0.15).pitch(2.0),
-                f("artisticdude-rpg/cloth.wav").cut(0.0, 0.1).gain(0.3),
-            ],
+            vec![f("kenney-impact/footstep_concrete_000.ogg").pitch(-2.0)],
+        ),
+        r(
+            "step-stone-2",
+            0.3,
+            vec![f("kenney-impact/footstep_concrete_001.ogg").pitch(-2.0)],
+        ),
+        r(
+            "step-stone-3",
+            0.3,
+            vec![f("kenney-impact/footstep_concrete_003.ogg").pitch(-2.0)],
         ),
         r(
             "flutter",
@@ -274,12 +298,20 @@ pub fn all() -> Vec<Recipe> {
             "tram",
             0.55,
             vec![
-                f("rubberduck-100/machine_01.ogg").pitch(-5.0),
-                f("rubberduck-rpg/chain_01.ogg").pitch(-7.0).gain(0.4),
-                f("rubberduck-100/metal_04.ogg")
-                    .pitch(-12.0)
-                    .gain(0.25)
-                    .lp(1200.0),
+                f("rubberduck-100/machine_01.ogg").pitch(-5.0).gain(0.8),
+                // Two cars, two axles each, over a joint in the rail.
+                f("kenney-impact/impactMetal_light_000.ogg").pitch(-5.0),
+                f("kenney-impact/impactMetal_light_002.ogg")
+                    .pitch(-6.0)
+                    .at(0.09),
+                f("kenney-impact/impactMetal_light_000.ogg")
+                    .pitch(-7.0)
+                    .at(0.25)
+                    .gain(0.7),
+                f("kenney-impact/impactMetal_light_002.ogg")
+                    .pitch(-8.0)
+                    .at(0.34)
+                    .gain(0.7),
             ],
         )
         .room(0.25, 0.5),
@@ -298,20 +330,16 @@ pub fn all() -> Vec<Recipe> {
             "bump",
             0.5,
             vec![
-                f("rubberduck-100/hit_01.ogg"),
-                f("artisticdude-rpg/cloth-heavy.wav").gain(0.5),
+                f("kenney-impact/impactSoft_medium_000.ogg"),
+                f("artisticdude-rpg/cloth-heavy.wav").gain(0.4),
             ],
         ),
         r(
             "clash",
             0.65,
             vec![
-                f("rubberduck-100/metal_01.ogg"),
-                f("rubberduck-100/hit_02.ogg").gain(0.6),
-                f("rubberduck-100/metal_01.ogg")
-                    .pitch(3.0)
-                    .at(0.02)
-                    .gain(0.5),
+                f("kenney-impact/impactPunch_medium_001.ogg"),
+                f("kenney-impact/impactPlate_medium_000.ogg").gain(0.5),
             ],
         )
         .room(0.2, 0.4),
@@ -319,20 +347,16 @@ pub fn all() -> Vec<Recipe> {
             "push",
             0.6,
             vec![
-                f("artisticdude-rpg/swing.wav").pitch(-2.0),
-                f("rubberduck-100/slam_01.ogg")
-                    .at(0.08)
-                    .gain(0.7)
-                    .lp(3000.0),
+                f("artisticdude-rpg/swing.wav").pitch(-2.0).gain(0.7),
+                f("kenney-impact/impactSoft_heavy_001.ogg").at(0.07),
             ],
         ),
         r(
             "hurt",
             0.6,
             vec![
-                f("rubberduck-100/hit_02.ogg"),
-                f("artisticdude-rpg/cloth-heavy.wav").gain(0.5),
-                f("rubberduck-100/slam_03.ogg").gain(0.4).lp(1500.0),
+                f("kenney-impact/impactPunch_heavy_000.ogg"),
+                f("artisticdude-rpg/cloth-heavy.wav").gain(0.4),
             ],
         ),
         r(
@@ -367,14 +391,18 @@ pub fn all() -> Vec<Recipe> {
             "stagger",
             0.5,
             vec![
-                f("rubberduck-100/glass_01.ogg"),
-                f("rubberduck-100/glass_02.ogg")
-                    .pitch(4.0)
-                    .at(0.03)
-                    .gain(0.6),
+                f("kenney-impact/impactGlass_light_001.ogg"),
+                f("kenney-impact/impactGlass_light_003.ogg")
+                    .pitch(3.0)
+                    .at(0.05)
+                    .gain(0.7),
+                f("kenney-impact/impactGlass_light_001.ogg")
+                    .pitch(6.0)
+                    .at(0.11)
+                    .gain(0.4),
             ],
         )
-        .hp(600.0)
+        .hp(500.0)
         .room(0.2, 0.4),
         r(
             "fizzle",
@@ -449,16 +477,18 @@ pub fn all() -> Vec<Recipe> {
             "lift",
             0.45,
             vec![
-                f("rubberduck-rpg/item_wood_01.ogg"),
-                f("artisticdude-rpg/wood-small.wav").gain(0.4),
+                f("kenney-impact/impactWood_light_000.ogg").pitch(-2.0),
+                f("kenney-rpg/handleSmallLeather.ogg").gain(0.6),
             ],
         ),
         r(
             "drop",
             0.5,
             vec![
-                f("rubberduck-rpg/item_stone_01.ogg").cut(0.0, 0.4),
-                f("rubberduck-100/wooden_02.ogg").pitch(-3.0).gain(0.4),
+                f("kenney-impact/impactPlank_medium_000.ogg").pitch(-2.0),
+                f("kenney-impact/impactWood_light_002.ogg")
+                    .at(0.06)
+                    .gain(0.4),
             ],
         ),
         r(
@@ -524,11 +554,14 @@ pub fn all() -> Vec<Recipe> {
             "switch",
             0.55,
             vec![
-                f("rubberduck-rpg/lock_01.ogg"),
-                f("rubberduck-100/switch_01.ogg").at(0.05).gain(0.6),
-                f("rubberduck-100/metal_01.ogg").pitch(7.0).gain(0.2),
+                f("kenney-rpg/metalLatch.ogg").pitch(-3.0),
+                f("kenney-impact/impactMetal_medium_001.ogg")
+                    .pitch(-4.0)
+                    .at(0.12)
+                    .gain(0.8),
             ],
-        ),
+        )
+        .room(0.2, 0.4),
         r(
             "whistle",
             0.5,
@@ -605,6 +638,60 @@ pub fn all() -> Vec<Recipe> {
             ],
         )
         .room(0.45, 0.7),
+        r(
+            "load",
+            0.5,
+            vec![
+                f("kenney-impact/impactPlank_medium_002.ogg").pitch(-3.0),
+                f("kenney-impact/impactMetal_light_000.ogg")
+                    .pitch(-9.0)
+                    .at(0.05)
+                    .gain(0.35),
+            ],
+        ),
+        r(
+            "deliver",
+            0.65,
+            vec![
+                f("kenney-impact/impactPlank_medium_000.ogg"),
+                f("kenney-impact/impactWood_heavy_000.ogg")
+                    .at(0.16)
+                    .gain(0.8),
+                f("kenney-impact/impactPlank_medium_004.ogg")
+                    .at(0.31)
+                    .gain(0.8),
+                bell(E5, 0.9).gain(0.3).at(0.4),
+                bell(GS5, 0.9).gain(0.25).at(0.49),
+                bell(B5, 1.0).gain(0.25).at(0.58),
+            ],
+        )
+        .room(0.3, 0.5),
+        // Struck twice, the second let ring.
+        r(
+            "bell",
+            0.8,
+            vec![
+                f("kenney-impact/impactBell_heavy_000.ogg").pitch(-5.0),
+                bell(E4, 2.4).gain(0.45),
+                bell(B4, 1.8).gain(0.25),
+                f("kenney-impact/impactBell_heavy_002.ogg")
+                    .pitch(-5.0)
+                    .at(0.55),
+                bell(E4, 2.6).gain(0.4).at(0.55),
+                bell(GS4, 2.0).gain(0.2).at(0.55),
+            ],
+        )
+        .room(0.55, 0.95),
+        r(
+            "look",
+            0.35,
+            vec![
+                f("kenney-rpg/cloth1.ogg").pitch(3.0).gain(0.7),
+                bell(B4, 0.9).gain(0.2).at(0.08),
+                bell(E5, 1.0).gain(0.2).at(0.2),
+            ],
+        )
+        .room(0.4, 0.7),
         r(
             "storm",
             0.6,

@@ -3,6 +3,7 @@
 
 use wnrpg_lantern::action::Action;
 use wnrpg_lantern::event::{Beat, Bump, Hurt};
+use wnrpg_lantern::map::Stop;
 use wnrpg_lantern::run::View;
 use wnrpg_lantern::story::Line;
 use wnrpg_lantern::token::{Kind, Mood, TokenId};
@@ -50,6 +51,17 @@ pub fn line(view: &View, b: &Beat, kinds: &impl Fn(TokenId) -> Option<Kind>) -> 
         },
         Beat::Rammed { victim, .. } => format!("The tram hit {} and threw them aside.", n(*victim)),
         Beat::Halted { .. } => "The tram stopped against something on the rails.".to_owned(),
+        Beat::Loaded { id, .. } => format!("{} put a crate on the tram.", n(*id)),
+        Beat::Delivered { crates, stop, .. } => format!(
+            "The tram left {crates} crate{} {}.",
+            if *crates == 1 { "" } else { "s" },
+            match stop {
+                Stop::Depot => "at the depot",
+                Stop::Camp => "with the scrappers",
+            }
+        ),
+        Beat::Rang { .. } => "The night bell rang out over everything.".to_owned(),
+        Beat::Looked { id, .. } => format!("{} looked out into the dark.", n(*id)),
         Beat::Pushed { id, path, end, .. } => {
             let how = match end {
                 Some(_) => " into something",

@@ -74,6 +74,8 @@ pub const PAVING_LIT: Color = hex(0xb4_a3_c8);
 pub const WATER_DARK: Color = hex(0x10_1f_5a);
 pub const WATER_LIT: Color = hex(0x3a_7c_c8);
 pub const SCORCH: Color = hex(0x2a_1e_3a);
+/// Cloud over land nobody has seen.
+pub const FOG: Color = hex(0x3a_36_7a);
 pub const EARTH: Color = hex(0x24_17_4a);
 pub const STONE: Color = hex(0x5a_4f_8a);
 pub const BRIAR: Color = hex(0x2e_1a_4a);

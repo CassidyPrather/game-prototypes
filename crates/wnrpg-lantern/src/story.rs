@@ -66,6 +66,17 @@ impl Line {
         }
     }
 
+    /// What to do, for somebody who has not started doing it.
+    #[must_use]
+    pub const fn calling(self) -> &'static str {
+        match self {
+            Self::Keeper => "Keep lanterns lit",
+            Self::Hauler => "Haul crates home",
+            Self::Friend => "Give crates away",
+            Self::Warden => "Beat back the briar",
+        }
+    }
+
     /// The aspiration for a target, as a sentence.
     #[must_use]
     pub fn aspiration(self, target: u16) -> String {

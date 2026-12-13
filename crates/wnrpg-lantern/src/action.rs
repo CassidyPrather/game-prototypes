@@ -10,12 +10,16 @@
 use wnrpg_core::{Dir, Hex};
 
 use crate::map::{Board, Feature, LANTERN_FULL};
-use crate::token::{Kind, Token};
+use crate::token::{CARGO_MAX, Kind, Token};
 
 /// How far a Surveyor's signal lamp reaches a switch.
 pub const SIGNAL_RANGE: i32 = 3;
 /// How far a whistle carries to a moth.
 pub const WHISTLE_RANGE: i32 = 2;
+/// How much farther looking out sees than standing there.
+pub const LOOK_BONUS: i32 = 2;
+/// How far the night bell carries: the whole map.
+pub const BELL_RANGE: i32 = 14;
 
 /// One action.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
@@ -34,6 +38,8 @@ pub enum Action {
     Lift(Dir),
     /// Set a crate down; on the depot, it is home.
     Drop(Dir),
+    /// Set a crate on the tram's flatcar, to go wherever the tram goes.
+    Load(Dir),
     /// Hand a crate to a scrapper.
     Give(Dir),
     /// Wake a sleeper, or get a downed friend back up.
@@ -44,6 +50,10 @@ pub enum Action {
     Signal(Hex),
     /// Send nearby moths fluttering off.
     Whistle,
+    /// Ring the night bell.
+    Ring(Dir),
+    /// Stand and look out into the dark, farther than a glance.
+    Look,
     /// Wait for someone to come close, and shove them back when they do.
     /// Only when nobody's intentions are shown.
     Watch,
@@ -69,6 +79,8 @@ impl Action {
             | Self::Clear(d)
             | Self::Lift(d)
             | Self::Drop(d)
+            | Self::Load(d)
+            | Self::Ring(d)
             | Self::Give(d)
             | Self::Rally(d)
             | Self::Nibble(d)
@@ -76,8 +88,16 @@ impl Action {
             | Self::Grab(d)
             | Self::Stash(d) => from.step(d),
             Self::Signal(h) => h,
-            Self::Throw | Self::Whistle | Self::Watch => from,
+            Self::Throw | Self::Whistle | Self::Look | Self::Watch => from,
         }
+    }
+
+    /// Whether it leaves the round's one action unspent. Letting go of a
+    /// crate takes a tick but no effort, so one picked up this round can be
+    /// put down this round.
+    #[must_use]
+    pub const fn is_free(self) -> bool {
+        matches!(self, Self::Drop(_) | Self::Load(_))
     }
 
     /// Its name, for labels and the log.
@@ -91,11 +111,14 @@ impl Action {
             Self::Clear(_) => "Clear",
             Self::Lift(_) => "Lift",
             Self::Drop(_) => "Set down",
+            Self::Load(_) => "Load the tram",
             Self::Give(_) => "Give",
             Self::Rally(_) => "Rally",
             Self::Throw => "Throw switch",
             Self::Signal(_) => "Signal switch",
             Self::Whistle => "Whistle",
+            Self::Ring(_) => "Ring the bell",
+            Self::Look => "Look out",
             Self::Watch => "Watch",
             Self::Nibble(_) => "Nibble",
             Self::Cut(_) => "Cut",
@@ -115,11 +138,14 @@ impl Action {
             Self::Clear(_) => "Pull out one briar by hand. Quiet, slow, safe.",
             Self::Lift(_) => "Pick up the crate. Carrying slows you by one.",
             Self::Drop(_) => "Set the crate down. On the depot, it counts as hauled.",
+            Self::Load(_) => "Put the crate on the tram. The switches decide who gets it.",
             Self::Give(_) => "Hand the crate over. Scrappers remember kindness.",
             Self::Rally(_) => "Wake them, or get them back on their feet.",
             Self::Throw => "Flip the switch: the tram takes the other branch.",
             Self::Signal(_) => "Flip that switch from here.",
             Self::Whistle => "Moths nearby are pushed off, and flee next round.",
+            Self::Ring(_) => "Loud. Wakes every sleeper, and brings everyone else.",
+            Self::Look => "See two cells farther into the dark from here.",
             Self::Watch => "Shove back the first stranger to come close.",
             Self::Nibble(_) => "Eats one light from a lantern.",
             Self::Cut(_) => "Hacks out one briar.",
@@ -134,7 +160,13 @@ impl Action {
         match self {
             Self::Heave(_) => 2,
             Self::Whistle => 3,
-            Self::Shove(_) | Self::Burn(_) | Self::Clear(_) | Self::Cut(_) | Self::Drop(_) => 1,
+            Self::Ring(_) => BELL_RANGE,
+            Self::Shove(_)
+            | Self::Burn(_)
+            | Self::Clear(_)
+            | Self::Cut(_)
+            | Self::Drop(_)
+            | Self::Load(_) => 1,
             _ => 0,
         }
     }
@@ -163,7 +195,7 @@ pub fn offered(
     let other = |h: Hex| {
         tokens
             .iter()
-            .find(|t| t.at == h && !t.gone && t.id != actor.id)
+            .find(|t| t.covers(h) && !t.gone && t.id != actor.id)
     };
     let kind = actor.kind;
     for d in Dir::ALL {
@@ -205,7 +237,11 @@ pub fn offered(
             if t.kind == Kind::Scrapper && actor.carrying && !t.carrying {
                 out.push(Action::Give(d));
             }
-            if !t.kind.heavy() {
+            if t.tail.contains(&n) && actor.carrying && t.cargo < CARGO_MAX {
+                out.push(Action::Load(d));
+            }
+            // Nobody shoves a sleeper: the thing to do is wake them.
+            if !t.kind.heavy() && !t.asleep {
                 out.push(if kind == Kind::Hauler {
                     Action::Heave(d)
                 } else {
@@ -214,9 +250,16 @@ pub fn offered(
             }
         }
         if kind == Kind::Lamplighter
-            && matches!(cell.feature, Feature::Lantern { fuel } if fuel < LANTERN_FULL)
+            && match cell.feature {
+                Feature::Lantern { fuel } => fuel < LANTERN_FULL,
+                Feature::Beacon { lit } => !lit,
+                _ => false,
+            }
         {
             out.push(Action::Light(d));
+        }
+        if matches!(cell.feature, Feature::Bell) {
+            out.push(Action::Ring(d));
         }
         if cell.is_briar() && !cell.fire {
             if kind == Kind::Lamplighter {
@@ -260,5 +303,6 @@ pub fn offered(
     if !ctx.telegraphs {
         out.push(Action::Watch);
     }
+    out.push(Action::Look);
     out
 }

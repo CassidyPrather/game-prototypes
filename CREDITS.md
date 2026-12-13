@@ -20,12 +20,14 @@ it. Thirty seconds now versus archaeology later.
 | `assets/windfall/*.ogg` | Windfall's twelve sounds: recordings from opengameart.org (dry-leaf rustles, bamboo swishes, impact blocks, metal and wood SFX, pop sounds, 100 CC0 SFX, bell dings, a kalimba, park ambiences), trimmed, filtered and re-encoded. Per-file source pages, original filenames and processing in `assets/windfall/SOURCES.md` — <https://opengameart.org/> | qubodup, StarNinjas, rubberduck, cogitollc, PWL, railkill, Thimras | CC0 | 2026-11 |
 | `assets/fonts/monogram.ttf` | monogram, a 5x7 monospace pixel font, from its source repository — <https://datagoblin.itch.io/monogram>, <https://gitlab.com/datagoblin/monogram>; the repository's licence is kept beside it as `assets/fonts/monogram-LICENSE.txt` | Vinícius Menézio (datagoblin) | CC0 (as published on itch.io; the source repository is MIT) | 2026-12 |
 | `assets/wnrpg/sfx-src/kenney-ui/` | "51 UI sound effects (buttons, switches and clicks)", 8 of its WAVs, readme kept beside them — <https://opengameart.org/content/51-ui-sound-effects-buttons-switches-and-clicks> | Kenney (Kenney Vleugels, kenney.nl) | CC0 | 2026-12 |
-| `assets/wnrpg/sfx-src/rubberduck-100/` | "100 CC0 SFX", 24 of its Oggs — <https://opengameart.org/content/100-cc0-sfx> | rubberduck | CC0 | 2026-12 |
-| `assets/wnrpg/sfx-src/rubberduck-rpg/` | "80 CC0 RPG SFX", 21 of its Oggs — <https://opengameart.org/content/80-cc0-rpg-sfx> | rubberduck | CC0 | 2026-12 |
+| `assets/wnrpg/sfx-src/rubberduck-100/` | "100 CC0 SFX", 17 of its Oggs — <https://opengameart.org/content/100-cc0-sfx> | rubberduck | CC0 | 2026-12 |
+| `assets/wnrpg/sfx-src/rubberduck-rpg/` | "80 CC0 RPG SFX", 18 of its Oggs — <https://opengameart.org/content/80-cc0-rpg-sfx> | rubberduck | CC0 | 2026-12 |
 | `assets/wnrpg/sfx-src/rubberduck-scifi/` | "50 CC0 Sci-Fi SFX", 3 of its Oggs — <https://opengameart.org/content/50-cc0-sci-fi-sfx> | rubberduck | CC0 | 2026-12 |
 | `assets/wnrpg/sfx-src/rubberduck-water/` | "40 CC0 water / splash / slime SFX", 2 of its Oggs — <https://opengameart.org/content/40-cc0-water-splash-slime-sfx> | rubberduck | CC0 | 2026-12 |
-| `assets/wnrpg/sfx-src/artisticdude-rpg/` | "RPG Sound Pack", 6 of its WAVs — <https://opengameart.org/content/rpg-sound-pack> | artisticdude | CC0 | 2026-12 |
-| `assets/wnrpg/sfx/*.wav` | Lantern Line's sounds, baked by `crates/wnrpg-sfx` from the six packs above (recipes in `crates/wnrpg-sfx/src/recipes.rs`) | Cassidy Prather, from the CC0 sources above | AGPL-3.0-or-later for the arrangement; the sources stay CC0 | 2026-12 |
+| `assets/wnrpg/sfx-src/artisticdude-rpg/` | "RPG Sound Pack", 5 of its WAVs — <https://opengameart.org/content/rpg-sound-pack> | artisticdude | CC0 | 2026-12 |
+| `assets/wnrpg/sfx-src/kenney-impact/` | "Impact Sounds", 24 of its Oggs — <https://kenney.nl/assets/impact-sounds> | Kenney (Kenney Vleugels, kenney.nl) | CC0 | 2026-12 |
+| `assets/wnrpg/sfx-src/kenney-rpg/` | "RPG Audio", 3 of its Oggs — <https://kenney.nl/assets/rpg-audio> | Kenney (Kenney Vleugels, kenney.nl) | CC0 | 2026-12 |
+| `assets/wnrpg/sfx/*.wav` | Lantern Line's sounds, baked by `crates/wnrpg-sfx` from the eight packs above (recipes in `crates/wnrpg-sfx/src/recipes.rs`) | Cassidy Prather, from the CC0 sources above | AGPL-3.0-or-later for the arrangement; the sources stay CC0 | 2026-12 |
 | Lantern Line's pixel art (`crates/wnrpg-client/src/lantern/art.rs`) | Drawn as data for this project, in the palette of the wirenook.net press kit | Cassidy Prather | AGPL-3.0-or-later | 2026-12 |
 
 The js files are copied verbatim so refreshing them after a `cargo update` is
@@ -38,8 +40,8 @@ theirs, left alone deliberately. Upstream `quad-storage.js` registers plugin
 version `"0.1.2"` while the quad-storage-sys 0.1.0 crate reports its version
 as a packed integer (65536), so gl.js logs a harmless version-mismatch
 `console.error` at startup; also theirs, also left alone. (`sapp_jsutils.js`
-and `quad-storage.js` are Space Trucking's; the other prototypes do not use
-them.)
+and `quad-storage.js` are Space Trucking's and Sand Nomad's, for their saves;
+the other prototypes do not use them.)
 
 Windfall and Lantern Line (wnrpg's pilot) are the exceptions to what
 follows: their sounds come from the CC0 recordings credited above rather

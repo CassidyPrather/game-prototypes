@@ -3,19 +3,24 @@
 //! There is no tutorial level. The night is staged so things arrive one by
 //! one: a single crew member and a lantern, then a sleeper, then the tram,
 //! then moths once there is light, then scrappers. A note appears *beside*
-//! each new thing the first time it is worth knowing about, and says one
-//! thing. Anything that can be shown is shown rather than said: the note
+//! each new thing the first time it is worth knowing about, says one thing,
+//! and has a hand point at what it means, which lights up. Anything that can be shown is shown rather than said: the note
 //! about ticks comes only after the first step has been plotted, and
 //! lights up that step in the timeline and on the map together; the first
 //! round plays back slowed, with each tick called out.
 //!
+//! Nothing gets a note for being there. The tram had one that said it keeps
+//! time, which anyone can see it doing; what a switch is *for* cannot be
+//! seen, so that has one instead.
+//!
 //! Notes never block play. Each goes away once its point has been taken,
-//! or on a click.
+//! or on a click, wherever it lands (see [`Lesson::instructs`]).
 
 use std::collections::BTreeSet;
 
 use wnrpg_core::Hex;
 use wnrpg_core::plan::Step;
+use wnrpg_lantern::action::SIGNAL_RANGE;
 use wnrpg_lantern::map::Feature;
 use wnrpg_lantern::run::View;
 use wnrpg_lantern::token::{Kind, TokenId};
@@ -32,7 +37,12 @@ pub enum Lesson {
     Go,
     Playback,
     Sleeper,
-    Tram,
+    /// What the Surveyor is for.
+    Surveyor,
+    /// What the tram's crates and the switches are for.
+    Cargo,
+    /// Land nobody has seen, within reach.
+    Dark,
     Clash,
     Briar,
     Moths,
@@ -50,7 +60,9 @@ impl Lesson {
         use super::demo::Demo;
         match self {
             Self::Sleeper => Some(Demo::Rally),
-            Self::Tram => Some(Demo::Tram),
+            Self::Surveyor => Some(Demo::Signal),
+            Self::Cargo => Some(Demo::Cargo),
+            Self::Dark => Some(Demo::Look),
             Self::Briar => Some(Demo::Briar),
             Self::Moths => Some(Demo::Moth),
             Self::Scrappers => Some(Demo::Scrapper),
@@ -86,15 +98,26 @@ impl Lesson {
             Self::Go => "Go: all at once.",
             Self::Playback => "Tick by tick.",
             Self::Sleeper => "Asleep. Rally!",
-            Self::Tram => "Tram. Keeps time.",
+            Self::Surveyor => "Surveyor. Throws switches from afar.",
+            Self::Cargo => "Switches pick who gets the crates.",
+            Self::Dark => "Unseen. Step in, or look out.",
             Self::Clash => "Same cell, same tick: bump.",
             Self::Briar => "Briar. Creeps in the dark.",
             Self::Moths => "Moths. Eat light.",
             Self::Scrappers => "Scrappers. Want crates.",
-            Self::Aspiration => "The night noticed.",
+            Self::Aspiration => "The night noticed. It wants more.",
             Self::Stagger => "Hit: plan lost.",
             Self::Hazard => "Danger.",
         }
+    }
+}
+
+impl Lesson {
+    /// Whether the note asks for something to be done. Those wait until it
+    /// has been; the rest fade on their own, and go at any click.
+    #[must_use]
+    pub const fn instructs(self) -> bool {
+        matches!(self, Self::Select | Self::Walk | Self::Act | Self::Go)
     }
 }
 
@@ -160,9 +183,7 @@ impl Lessons {
         }
         self.age += dt;
         if let Some((l, _)) = self.current {
-            // Ambient notes fade on their own; instructions wait to be done.
-            let ambient = !matches!(l, Lesson::Select | Lesson::Walk | Lesson::Act | Lesson::Go);
-            if Self::done(l, cx) || ambient && self.age > 6.0 {
+            if Self::done(l, cx) || !l.instructs() && self.age > 8.0 {
                 self.dismiss();
             }
         }
@@ -236,11 +257,27 @@ impl Lessons {
                     .filter(|_| view.round > 1),
             ),
             (
-                Lesson::Tram,
+                Lesson::Surveyor,
+                view.crew()
+                    .find(|t| t.kind == Kind::Surveyor && t.active())
+                    .map(|t| {
+                        // At a switch they could throw from here, if there is
+                        // one, and otherwise at them.
+                        view.board
+                            .iter()
+                            .find(|(h, c)| c.switch.is_some() && h.distance(t.at) <= SIGNAL_RANGE)
+                            .map_or(Anchor::Token(t.id), |(h, _)| Anchor::Cell(h))
+                    }),
+            ),
+            (
+                Lesson::Cargo,
                 view.tokens
                     .iter()
-                    .find(|t| t.kind == Kind::Tram && view.sees(t.at) && view.round >= 2)
-                    .map(|t| Anchor::Token(t.id)),
+                    .any(|t| t.kind == Kind::Tram && t.cargo > 0)
+                    .then(|| view.board.iter().find(|(_, c)| c.switch.is_some()))
+                    .flatten()
+                    .filter(|_| view.round >= 2)
+                    .map(|(h, _)| Anchor::Cell(h)),
             ),
             (
                 Lesson::Hazard,
@@ -250,6 +287,16 @@ impl Lessons {
                 Lesson::Clash,
                 (view.crew().filter(|t| t.active()).count() > 1 && cx.draft.plans.len() > 1)
                     .then_some(Anchor::Go),
+            ),
+            (
+                Lesson::Dark,
+                cx.selected
+                    .filter(|_| view.round >= 2)
+                    .and_then(|id| {
+                        let reach = cx.draft.reachable(view, id);
+                        reach.into_iter().find(|h| !view.knows(*h))
+                    })
+                    .map(Anchor::Cell),
             ),
             (
                 Lesson::Briar,

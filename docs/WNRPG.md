@@ -83,13 +83,15 @@ reaches a host). Every seat gets only its own `View` and only the events it
 
 Single-player is a `LocalLink`: the host runs in the browser tab. Nothing
 in the client knows that. A networked client would hold exactly the same
-data, so fog of war is enforced by construction, not by trust.
+data, so fog of war is enforced by construction, not by trust. That includes the
+board itself: cells the seat has never seen are blanked in its `View`, so
+no tooltip or menu can leak them.
 `Host::edit` is the door the GM will use.
 
 **Forecasts and intents are different things.** Forecasts are physics:
 rails, growth, fire. Anyone who knows the board can work them out, so they
 are always shown. Intents are minds, telegraphed one round out at most, and
-only when the game says so. The pilot's telegraph switch is an experiment
+only when the game says so. The pilot's foresight switch is an experiment
 in exactly that line.
 
 ## The client kit
@@ -152,8 +154,8 @@ wasm budget. `scripts/build-web.sh` copies them beside the page.
 
 - **Text on screen, sparingly.** Pictures come first: rounds are pips,
   statuses are icon chips, steps are arrows, controls are icons. Words are
-  for names (in hover cards and the details view), a few terse onboarding
-  notes ("Click to walk."), the log, and the night's end. Where a sentence
+  for names (in hover cards and menus), the opening title, a few terse
+  onboarding notes ("Click to walk."), the log, and the night's end. Where a sentence
   would explain what something does, a looping demo shows it instead (see
   `crates/wnrpg-client/src/lantern/demo.rs`).
 - **Sounds from recordings, loaded at runtime.** See above. This was asked
