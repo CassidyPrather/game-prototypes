@@ -31,10 +31,15 @@ use crate::kit::text::{Align, CAP, line_height};
 
 /// Every rectangle on the interface, in canvas pixels.
 pub mod layout {
-    use macroquad::math::{Rect, Vec2, vec2};
+    use macroquad::math::Rect;
 
-    pub const MAP_CENTRE: Vec2 = vec2(200.0, 126.0);
-    pub const HEX: f32 = 13.0;
+    /// The window the map is seen through.
+    pub const MAP: Rect = Rect {
+        x: 0.0,
+        y: 28.0,
+        w: 400.0,
+        h: 206.0,
+    };
 
     pub const GAUGE: Rect = Rect {
         x: 4.0,
@@ -100,6 +105,8 @@ pub mod layout {
 pub enum Button {
     TurnLeft,
     TurnRight,
+    /// Pull back to see the whole island, or come in close.
+    Zoom,
     Settings,
     Log,
     Go,
@@ -160,6 +167,7 @@ impl Button {
     pub const fn label(self) -> &'static str {
         match self {
             Self::TurnLeft | Self::TurnRight => "Turn the map (Q, E)",
+            Self::Zoom => "Zoom (M, wheel)",
             Self::Settings => "Settings (O)",
             Self::Log => "Log (L)",
             Self::Go => "Go (Space)",
@@ -282,6 +290,7 @@ impl LanternLine {
         let tools = [
             Button::TurnLeft,
             Button::TurnRight,
+            Button::Zoom,
             Button::Details,
             Button::Settings,
             Button::Log,
@@ -331,7 +340,7 @@ impl LanternLine {
             let ledger = &self.view.ledger;
             let mut c = Card::text(match ledger.posted() {
                 Some((line, target)) => format!("{}.", line.aspiration(target)),
-                None => "Do any of these. The night asks for more.".to_owned(),
+                None => "Do any of these.".to_owned(),
             });
             c.rows = Line::ALL
                 .into_iter()
@@ -404,6 +413,7 @@ impl LanternLine {
         let tools = [
             (Button::TurnLeft, icon::TURN_L),
             (Button::TurnRight, icon::TURN_R),
+            (Button::Zoom, icon::ZOOM),
             (Button::Details, icon::EYE),
             (Button::Settings, icon::GEAR),
             (Button::Log, icon::LOG),
@@ -802,7 +812,7 @@ impl LanternLine {
     /// The onboarding note's card, sized to its words and placed beside
     /// what it points at.
     pub(super) fn lesson_rect(&self) -> Option<Rect> {
-        let (lesson, _) = self.lessons.current?;
+        let (lesson, anchor) = self.lessons.current?;
         let p = self.lesson_point()?;
         let s = self.text.card();
         let extra = lesson.demo().map_or(0.0, |_| demo::SIZE.y + 2.0);
@@ -814,7 +824,16 @@ impl LanternLine {
         let h = line_height(s) + 9.0 + extra;
         // Above the point, a little to the right; inside the canvas.
         let x = (p.x + 6.0).min(396.0 - w).max(4.0);
-        let y = (p.y - h - 10.0).max(4.0);
+        // ...and clear of any icon over the cell, or under what it is about
+        // if there is no room above.
+        let clear = match anchor {
+            Anchor::Cell(_) | Anchor::Token(_) => 34.0,
+            _ => 10.0,
+        };
+        let y = match p.y - h - clear {
+            y if y < 4.0 => p.y + 14.0,
+            y => y.min(layout::TIMELINE.y - 10.0 - h),
+        };
         Some(Rect::new(x, y, w, h))
     }
 
@@ -893,14 +912,17 @@ impl LanternLine {
     pub(super) fn draw_cards(&self) {
         let card_open = self.panel != Panel::None || self.view.finished && self.stage.is_none();
         // Details mode is "show me everything"; a note would only cover it.
-        if !card_open && !self.details && self.menu.is_none() {
+        // Nor does it talk over the card for what is being pointed at.
+        let card = self.hover_card();
+        if !card_open && !self.details && self.menu.is_none() && card.is_none() {
             self.draw_lesson_zone();
             if let (Some((lesson, _)), Some(r), Some(p)) = (
                 self.lessons.current,
                 self.lesson_rect(),
                 self.lesson_point(),
             ) {
-                let foot = vec2(p.x.clamp(r.x + 3.0, r.x + r.w - 3.0), r.y + r.h);
+                let edge = if r.y > p.y { r.y } else { r.y + r.h };
+                let foot = vec2(p.x.clamp(r.x + 3.0, r.x + r.w - 3.0), edge);
                 crate::kit::pixel::dotted(foot, p, 2.0, 2.0, self.clock * 8.0, alpha(BANANA, 0.8));
                 self.chrome.panel(r, BANANA, self.clock);
                 let s = self.text.card();
@@ -924,6 +946,8 @@ impl LanternLine {
         }
         if let Some((msg, age)) = &self.message {
             let a = (1.5 - age).clamp(0.0, 1.0);
+            let w = self.text.width(msg, 1) + 10.0;
+            rect(200.0 - w / 2.0, 219.0, w, 14.0, alpha(INK, 0.85 * a));
             self.text
                 .put(msg, vec2(200.0, 230.0), 1, alpha(DANGER, a), Align::Centre);
         }
@@ -935,7 +959,7 @@ impl LanternLine {
         if self.view.finished && self.stage.is_none() {
             self.draw_summary();
         }
-        if let Some(card) = self.hover_card() {
+        if let Some(card) = card {
             self.card(&card);
         }
     }

@@ -13,7 +13,12 @@
 //! - **Where you can walk** is a wash of the walker's colour with a line
 //!   round it.
 //! - **Hazards** are a red diamond with a bang, pulsing. A step into the
-//!   dark is a yellow one with a question mark: not danger, but a guess.
+//!   dark is a yellow one with a question mark: not danger, but a guess. So
+//!   is an action whose target will have gone by then.
+//! - **Who will be where**: a solid figure is where someone stands, or will
+//!   once they have done as planned; a faint one is somewhere they are only
+//!   leaving, or have yet to reach. An icon with a number on it waits for
+//!   that tick.
 
 use std::collections::BTreeSet;
 
@@ -83,7 +88,10 @@ pub const fn action_colour(a: Action) -> Color {
 #[must_use]
 pub const fn choice_icon(c: Choice) -> (crate::kit::pixel::Rows, Color) {
     match c {
-        Choice::Act(a) | Choice::Spent(a) => (action_icon(a), action_colour(a)),
+        Choice::Act(a) | Choice::Later(a, _) | Choice::Spent(a) => {
+            (action_icon(a), action_colour(a))
+        }
+        Choice::Select(_, kind) => (icon::STAR, art::crew_colour(super::world::crew_index(kind))),
         Choice::SetDown => (icon::DROP, BANANA),
         Choice::Walk => (icon::STEP, ICE),
         Choice::Wait => (icon::WAIT, ICE),
@@ -274,7 +282,14 @@ pub fn trail(
                             alpha(INK, 0.6),
                         );
                     }
-                    pip(text, p, tick, colour, theirs);
+                    // A figure is drawn where our walks end, and may be
+                    // anywhere along theirs: the number stands at its feet
+                    // there, not over it.
+                    let walks_on = plan.steps[i + 1..]
+                        .iter()
+                        .any(|s| matches!(s, Step::Move(_)));
+                    let foot = if walks_on && !theirs { 0.0 } else { 9.0 };
+                    pip(text, p + vec2(0.0, foot), tick, colour, theirs);
                 }
                 prev = p;
                 at = next;
@@ -431,6 +446,14 @@ fn diamond(p: Vec2, r: f32, colour: Color) {
     ];
     fill(&pts, alpha(INK, 0.9));
     outline(&pts, colour);
+}
+
+/// The tick something waits for, tagged onto its icon.
+pub fn tick_tag(text: &Text, p: Vec2, tick: u8, colour: Color) {
+    crate::kit::pixel::rect(p.x - 4.0, p.y - 5.0, 9.0, 11.0, colour);
+    crate::kit::pixel::rect(p.x - 3.0, p.y - 4.0, 7.0, 9.0, INK);
+    let digit = format!("{}", tick + 1);
+    text.put(&digit, p + vec2(1.0, 4.0), 1, ICE, Align::Centre);
 }
 
 /// A yellow diamond with a question mark: a step into the dark, which may

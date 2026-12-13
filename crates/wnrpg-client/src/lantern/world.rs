@@ -31,7 +31,7 @@ use crate::kit::palette::{
     ORANGE, PAVING_DARK, PAVING_LIT, PINK, RAIL, SCORCH, SLEEPER, TRAM, WATER_DARK, WATER_LIT,
     alpha, mix, shade,
 };
-use crate::kit::pixel::{Sprites, fill, line, outline, pattern};
+use crate::kit::pixel::{Sprites, fill, line, outline, pattern_at};
 
 /// A token as the animation has it right now.
 #[derive(Clone, Debug)]
@@ -297,7 +297,7 @@ fn draw_sides(
                     let hang = 3.0 + (cell_hash(h, 31 + i as u32) % 7) as f32;
                     let tip = (a + b) * 0.5 + drop + vec2(0.0, hang);
                     fill(&[a + drop, b + drop, tip], shade(side, 0.2));
-                    pattern(&quad, &chrome.dither, alpha(NIGHT, 0.4));
+                    pattern_at(&quad, cam.centre, &chrome.dither, alpha(NIGHT, 0.4));
                     line(b, b + drop, alpha(INK, 0.4));
                 }
             }
@@ -333,7 +333,12 @@ fn draw_fog(scene: &Scene, cam: &IsoCamera, chrome: &Chrome, h: Hex, clock: f32)
     let top = cam.corners(h, height, 0.0);
     draw_sides(scene, cam, chrome, h, &top, height, FOG);
     fill(&top, FOG);
-    pattern(&top, &chrome.dither, alpha(shade(FOG, -0.18), 0.3));
+    pattern_at(
+        &top,
+        cam.centre,
+        &chrome.dither,
+        alpha(shade(FOG, -0.18), 0.3),
+    );
     if let Some(c) = scene.wash.get(&h) {
         fill(&top, *c);
     }
@@ -369,10 +374,20 @@ fn draw_cell(scene: &Scene, cam: &IsoCamera, chrome: &Chrome, h: Hex, clock: f32
     fill(&top, colour);
     match cell.ground {
         Ground::Grass if !cell.scorched => {
-            pattern(&top, &chrome.dither, alpha(shade(colour, 0.25), 0.55));
+            pattern_at(
+                &top,
+                cam.centre,
+                &chrome.dither,
+                alpha(shade(colour, 0.25), 0.55),
+            );
         }
-        Ground::Grass => pattern(&top, &chrome.dither, alpha(INK, 0.5)),
-        Ground::Paving => pattern(&top, &chrome.dither_fine, alpha(shade(colour, 0.18), 0.35)),
+        Ground::Grass => pattern_at(&top, cam.centre, &chrome.dither, alpha(INK, 0.5)),
+        Ground::Paving => pattern_at(
+            &top,
+            cam.centre,
+            &chrome.dither_fine,
+            alpha(shade(colour, 0.18), 0.35),
+        ),
         Ground::Water => {
             let w = (clock * 1.5 + (cell_hash(h, 3) % 100) as f32 * 0.06).sin();
             let c = cam.cell(h, height);
@@ -396,7 +411,7 @@ fn draw_cell(scene: &Scene, cam: &IsoCamera, chrome: &Chrome, h: Hex, clock: f32
     if remembered {
         // Memory, not sight: dimmed and stippled.
         fill(&top, alpha(NIGHT, 0.45));
-        pattern(&top, &chrome.dither, alpha(NIGHT, 0.6));
+        pattern_at(&top, cam.centre, &chrome.dither, alpha(NIGHT, 0.6));
     }
     if let Some(c) = scene.wash.get(&h) {
         fill(&top, *c);

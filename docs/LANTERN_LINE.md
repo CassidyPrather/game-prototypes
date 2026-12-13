@@ -5,7 +5,7 @@ lamplighters, on a floating hexagon of land, for nine rounds until dawn.
 Everyone plans at once, and then the round plays out together, tick by
 tick. The only fixed goal is dawn. Past that there are four things worth
 doing, and the night asks for more of whichever you keep doing. The opening
-title says exactly that.
+title lists those four and nothing else.
 
 Play it at <https://wirenook.net/game-prototypes/?game=lantern-line>, or run it with
 `cargo run -p lantern-line` from the repository root, so it can find its
@@ -199,8 +199,7 @@ night) or too deadly (fewer than half of its crews reach dawn).
 
 ## Onboarding
 
-The night opens on a title over the island: nine rounds until dawn, the
-four things worth doing, and that nobody will order you to do any of them.
+The night opens on a title over the island and the four things worth doing.
 Later nights skip the title and only fade in.
 
 There is no tutorial level. Instead, the night is staged so that things
@@ -238,6 +237,21 @@ Things are shown rather than said:
 - **What is lit can be walked to.** The cells in reach of whoever is
   selected are washed in their colour. A cell somebody else will have left
   by the time you get there counts, and so does going back the way you came.
+  If it takes a tick of waiting for the cell to empty, the wait is put in for
+  you.
+- **The crew stand where their plans end.** Once you have planned someone's
+  walk, they are drawn at the end of it, with a faint figure where they are
+  leaving. So the cell they are leaving is open ground that anyone else can
+  be sent to, and a click on the solid figure finds the person.
+- **Anyone who will come within reach can be acted on when they do.** A
+  scrapper or moth on its way past gets an icon where it will be, with the
+  tick on it. Clicking it puts in the waits and then the action. For one of
+  the crew, click on them: the menu lists what can be done to them and on
+  which tick ("Shove on tick 3"). Undo takes back the action and its waits
+  together.
+- **Plans that will not work are flagged.** Two people in one cell on the
+  same tick get the red diamond. An action aimed at somebody who will have
+  gone by then gets the yellow "?".
 - **What is drawn over a cell can be done there.** One thing to do: a click
   does it. Several: a click opens a menu that names them. Open ground always
   means walking, even with a crate in hand. Setting a crate down is one item
@@ -257,6 +271,13 @@ hard rule, because hills and walls are meant to hide things.
 
 **Nothing unseen leaks.** The view a seat is given has never-seen cells
 blanked, so no icon, hover card or refusal can tell you what is in the fog.
+
+**The map scrolls.** Planning happens close up, where a cell has room for
+everything that can be on it, so the island is bigger than its window. Drag
+it, or push it with W A S D. The wheel, M or the magnifier pulls back to show
+all of it. The map moves by itself only as far as it must to show whoever
+you have just selected, and a round plays back framed around the crew,
+pulling back if they are far apart. `lens.rs` does all this.
 
 ## Accessibility
 
@@ -288,13 +309,15 @@ blanked, so no icon, hover card or refusal can tell you what is in the fog.
 
 | Key | Does |
 | --- | --- |
-| Click a crew member, Tab, 1-3 | Select |
+| Click a crew member, Tab, 1-3 | Select. If there is something to do to them too, a menu opens: click them again to select |
 | Click a cell, arrows + Enter | Walk there, or do what is drawn on that cell |
 | Click their own cell | What can be done on the spot: Set down, Look out, Wait |
 | 1-6 | Choose from an open menu |
 | X / Backspace, right click / C | Wait a tick / take back a step / clear the plan |
 | Space | Go; during playback, skip to the end |
 | Q / E | Turn the map a sixth |
+| Drag, W A S D | Scroll the map |
+| Wheel, M | The whole island, or close up |
 | Alt | Details: statuses over everything, next round's forecasts |
 | R | Watch the last round again |
 | L / O | The log / Settings |
@@ -318,7 +341,8 @@ a way to play.
     bot.
 - `crates/wnrpg-client/src/lantern/`: the frontend.
   - `draft.rs`: the plans in progress. `choices.rs`: what a click on a cell
-    can mean. Both are pure and tested.
+    can mean. Both are pure and tested. `lens.rs`: what part of the map is
+    in view.
   - `world.rs`: the board drawn. `overlay.rs`: plans, intentions,
     forecasts and hazards.
   - `stage.rs`: a round played back. `hud.rs`: the interface.

@@ -364,6 +364,9 @@ pub mod icon {
     pub const TURN_R: Rows = &[
         "..rrr..", ".r...r.", "r.....r", "......r", "..r...r", "..rr.r.", "..rrr..",
     ];
+    pub const ZOOM: Rows = &[
+        ".rrr...", "r...r..", "r...r..", "r...r..", ".rrr...", "....rr.", ".....rr",
+    ];
     pub const HEART: Rows = &[
         "...r...", "..rrr..", ".rrrrr.", "rrrwrrr", ".rrrrr.", "..rrr..", "...r...",
     ];

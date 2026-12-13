@@ -25,7 +25,7 @@ use wnrpg_lantern::map::Feature;
 use wnrpg_lantern::run::View;
 use wnrpg_lantern::token::{Kind, TokenId};
 
-use super::draft::Draft;
+use super::draft::{Draft, Hazard};
 
 /// One note.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
@@ -44,6 +44,8 @@ pub enum Lesson {
     /// Land nobody has seen, within reach.
     Dark,
     Clash,
+    /// Something that waits for someone to come within reach.
+    Later,
     Briar,
     Moths,
     Scrappers,
@@ -66,7 +68,7 @@ impl Lesson {
             Self::Briar => Some(Demo::Briar),
             Self::Moths => Some(Demo::Moth),
             Self::Scrappers => Some(Demo::Scrapper),
-            Self::Stagger => Some(Demo::Shove),
+            Self::Stagger | Self::Later => Some(Demo::Shove),
             _ => None,
         }
     }
@@ -102,10 +104,11 @@ impl Lesson {
             Self::Cargo => "Switches pick who gets the crates.",
             Self::Dark => "Unseen. Step in, or look out.",
             Self::Clash => "Same cell, same tick: bump.",
+            Self::Later => "Not here yet. Waits, then acts.",
             Self::Briar => "Briar. Creeps in the dark.",
             Self::Moths => "Moths. Eat light.",
             Self::Scrappers => "Scrappers. Want crates.",
-            Self::Aspiration => "The night noticed. It wants more.",
+            Self::Aspiration => "Objectives updated",
             Self::Stagger => "Hit: plan lost.",
             Self::Hazard => "Danger.",
         }
@@ -136,6 +139,8 @@ pub struct Context<'a> {
     pub view: &'a View,
     pub draft: &'a Draft,
     pub selected: Option<TokenId>,
+    /// Where an icon waits for someone to arrive, if one does.
+    pub later: Option<Hex>,
     pub staggered: bool,
     pub playing: bool,
 }
@@ -196,6 +201,7 @@ impl Lessons {
             .find(|t| t.kind == Kind::Lamplighter)
             .map(|t| t.id);
         let planned = cx.draft.any();
+        let hazards = cx.draft.hazards(view);
         let first_move = cx.selected.and_then(|id| {
             let plan = cx.draft.plan(id);
             matches!(plan.steps.first(), Some(Step::Move(_))).then_some(id)
@@ -281,13 +287,19 @@ impl Lessons {
             ),
             (
                 Lesson::Hazard,
-                (!cx.draft.hazards(view).is_empty()).then_some(Anchor::Go),
+                hazards
+                    .iter()
+                    .any(|(_, h)| !matches!(h, Hazard::Bump { .. }))
+                    .then_some(Anchor::Go),
             ),
             (
                 Lesson::Clash,
-                (view.crew().filter(|t| t.active()).count() > 1 && cx.draft.plans.len() > 1)
-                    .then_some(Anchor::Go),
+                hazards
+                    .iter()
+                    .find(|(_, h)| matches!(h, Hazard::Bump { .. }))
+                    .map(|(_, h)| Anchor::Cell(h.at())),
             ),
+            (Lesson::Later, cx.later.map(Anchor::Cell)),
             (
                 Lesson::Dark,
                 cx.selected

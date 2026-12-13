@@ -65,10 +65,22 @@ pub fn dot(p: Vec2, color: Color) {
 /// Lay a repeating texture over a convex polygon, in canvas space, so the
 /// pattern lines up from cell to cell.
 pub fn pattern(points: &[Vec2], texture: &Texture2D, tint: Color) {
+    pattern_at(points, Vec2::ZERO, texture, tint);
+}
+
+/// The same, laid from `origin`: for things that scroll, so that the
+/// pattern goes with them.
+pub fn pattern_at(points: &[Vec2], origin: Vec2, texture: &Texture2D, tint: Color) {
     let size = vec2(texture.width(), texture.height());
+    // Kept within one repeat of the canvas's corner: the texture only
+    // repeats for coordinates above zero.
+    let origin = vec2(origin.x.rem_euclid(size.x), origin.y.rem_euclid(size.y)) - size;
     let vertices: Vec<Vertex> = points
         .iter()
-        .map(|p| Vertex::new(p.x, p.y, 0.0, p.x / size.x, p.y / size.y, tint))
+        .map(|p| {
+            let uv = (*p - origin) / size;
+            Vertex::new(p.x, p.y, 0.0, uv.x, uv.y, tint)
+        })
         .collect();
     let mut indices = Vec::new();
     for i in 1..points.len().saturating_sub(1) {
