@@ -22,10 +22,8 @@ use macroquad::texture::{DrawTextureParams, draw_texture_ex};
 use super::paint::{
     self, card, disc, dotted, fade, ink, line, outline, px, rect, sprite, sprite_ex,
 };
-use super::{From, Game, Screen, Service, Spot, layout, services};
+use super::{From, Game, Screen, Service, Spot, WHITE, front, layout, services};
 use game_shell::ui::{Frame, MqVec2};
-
-const WHITE: Color = Color::new(1.0, 1.0, 1.0, 1.0);
 
 /// Top left of a cell, in the hold or on the rug.
 pub fn cell_origin(hold: bool, x: u8, y: u8) -> Vec2 {
@@ -79,9 +77,7 @@ pub fn scene(g: &Game) {
     if g.journey.phase() == Phase::Home {
         ending(g);
     }
-    if g.title {
-        title(g);
-    }
+    front::draw(g);
 }
 
 // The map.
@@ -781,6 +777,7 @@ fn deck(g: &Game) {
     if g.audio.is_muted() {
         line(sp.x + 1.0, sp.y + 14.0, sp.x + 14.0, sp.y + 1.0, ink('i'));
     }
+    front::help_button(g, matches!(g.hand.hover, Some(Spot::Help)));
 }
 
 fn hold(g: &Game) {
@@ -996,10 +993,21 @@ fn item_at(g: &Game, it: Item, turned: bool, o: Vec2) {
 /// notches mark the pars, and the pebbles beside it are the load now.
 fn jar(g: &Game) {
     let r = layout::JAR;
+    jar_at(r, g.journey.burden() as f32);
+    // The load, a pebble a point.
+    let load = g.journey.load().min(20);
+    for i in 0..load {
+        let y = (i as f32).mul_add(-3.0, r.y + r.h - 3.0);
+        rect(138.0, y, 3.0, 2.0, ink(if i >= 12 { 'j' } else { 'n' }));
+    }
+}
+
+/// A jar standing in `r` with this much burden in it.
+pub fn jar_at(r: Rect, burden: f32) {
     let top = r.y + 4.0;
     let bottom = r.y + r.h - 2.0;
     let full = PAR[2] as f32 * 1.25;
-    let level = (g.journey.burden() as f32 / full).min(1.0);
+    let level = (burden / full).min(1.0);
     // Body.
     rect(r.x + 3.0, r.y, r.w - 6.0, 3.0, ink('0'));
     rect(r.x + 4.0, r.y + 1.0, r.w - 8.0, 1.0, ink('9'));
@@ -1025,12 +1033,6 @@ fn jar(g: &Game) {
         let c = ['g', 'd', 'a'][i];
         rect(r.x - 3.0, y.round(), 4.0, 1.0, ink(c));
         rect(r.x + r.w - 1.0, y.round(), 3.0, 1.0, ink(c));
-    }
-    // The load, a pebble a point.
-    let load = g.journey.load().min(20);
-    for i in 0..load {
-        let y = (i as f32).mul_add(-3.0, bottom - 1.0);
-        rect(138.0, y, 3.0, 2.0, ink(if i >= 12 { 'j' } else { 'n' }));
     }
 }
 
@@ -1179,44 +1181,6 @@ fn motive_colour(m: Motive) -> char {
     } else {
         art::motive_ink(m)
     }
-}
-
-fn title(g: &Game) {
-    rect(0.0, 0.0, paint::W, paint::H, fade(ink('r'), 0.82));
-    let c = vec2(200.0, 120.0);
-    // The six marks around the hexagon, turning slowly, the ship inside.
-    for (i, &m) in Motive::ALL.iter().enumerate() {
-        let a = g
-            .clock
-            .mul_add(0.1, (i as f32 / 6.0).mul_add(TAU, -PI * 2.0 / 3.0));
-        let p = c + vec2(a.cos(), a.sin()) * 44.0;
-        rect(p.x - 5.0, p.y - 5.0, 10.0, 10.0, ink('0'));
-        sprite(&g.art, art::mark(m), p.x - 4.0, p.y - 4.0);
-        let q = c + vec2((a + TAU / 6.0).cos(), (a + TAU / 6.0).sin()) * 44.0;
-        dotted(p, q, 1, 2, 0.0, fade(ink('7'), 0.5));
-    }
-    let bob = (g.clock * 3.0).sin().round();
-    rect(c.x - 20.0, c.y + 14.0, 40.0, 2.0, ink('9'));
-    for x in 0..60 {
-        let xf = x as f32;
-        let h = (xf.mul_add(0.2, g.clock).sin() * 1.5).round();
-        px(c.x - 30.0 + xf, c.y + 12.0 + h, ink('8'));
-    }
-    paint::sprite_ex(&g.art, art::SHIP, c.x - 8.0, c.y - 4.0 + bob, WHITE, false);
-    // Click to set out.
-    let m = vec2(200.0, 196.0);
-    let pulse = (g.clock * 3.0).sin().mul_add(0.5, 0.5);
-    rect(m.x - 6.0, m.y - 9.0, 13.0, 19.0, ink('7'));
-    rect(
-        m.x - 5.0,
-        m.y - 8.0,
-        5.0,
-        7.0,
-        fade(ink('F'), pulse.mul_add(0.6, 0.4)),
-    );
-    line(m.x, m.y - 9.0, m.x, m.y - 1.0, ink('0'));
-    line(m.x - 6.0, m.y - 1.0, m.x + 6.0, m.y - 1.0, ink('0'));
-    outline(m.x - 6.0, m.y - 9.0, 13.0, 19.0, ink('0'));
 }
 
 fn ending(g: &Game) {

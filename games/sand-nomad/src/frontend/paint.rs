@@ -18,6 +18,7 @@ use macroquad::camera::{Camera2D, set_camera, set_default_camera};
 use macroquad::color::Color;
 use macroquad::math::{Rect, Vec2, vec2};
 use macroquad::shapes::{draw_circle, draw_rectangle};
+use macroquad::text::{Font, TextParams, draw_text_ex, load_ttf_font_from_bytes};
 use macroquad::texture::{
     DrawTextureParams, FilterMode, RenderTarget, RenderTargetParams, Texture2D, draw_texture_ex,
     render_target_ex,
@@ -56,7 +57,17 @@ pub struct Art {
     pub camp: Texture2D,
     /// The deck boards along the bottom.
     pub deck: Texture2D,
+    /// The pixel face the title and how to play are written in.
+    font: Font,
 }
+
+/// monogram: 5x7 letters, 6 pixels apart, drawn pixel for pixel at
+/// multiples of [`EM`].
+const FONT: &[u8] = include_bytes!("../../../../assets/fonts/monogram.ttf");
+/// See [`FONT`].
+const EM: u16 = 16;
+/// From one letter to the next at scale 1.
+const ADVANCE: f32 = 6.0;
 
 /// A sprite's identity: a hash of its pixels. (Not its address: a `const`
 /// may be copied wherever it is used, so the same sprite can live in
@@ -99,11 +110,14 @@ impl Art {
         for site in world::Site::ALL {
             add(art::place(site));
         }
+        let mut font = load_ttf_font_from_bytes(FONT).expect("the vendored font parses");
+        font.set_filter(FilterMode::Nearest);
         Self {
             textures,
             ground: bake_ground(),
             camp: bake_camp(),
             deck: bake_deck(),
+            font,
         }
     }
 
@@ -419,6 +433,49 @@ pub fn sprite_ex(art: &Art, s: Sprite, x: f32, y: f32, tint: Color, flip_x: bool
         DrawTextureParams {
             flip_x,
             ..DrawTextureParams::default()
+        },
+    );
+}
+
+/// A sprite at a whole multiple of its size.
+pub fn sprite_big(art: &Art, s: Sprite, x: f32, y: f32, scale: f32) {
+    draw_texture_ex(
+        art.tex(s),
+        x.floor(),
+        y.floor(),
+        Color::new(1.0, 1.0, 1.0, 1.0),
+        DrawTextureParams {
+            dest_size: Some(vec2(s.width() as f32, s.height() as f32) * scale),
+            ..DrawTextureParams::default()
+        },
+    );
+}
+
+/// Where text sits about its point.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Align {
+    Left,
+    Centre,
+}
+
+/// Words, their baseline at `at`, at a whole multiple of the face's size.
+/// ASCII only: the face has no curly quotes or dashes.
+pub fn text(art: &Art, words: &str, at: Vec2, scale: u8, c: Color, align: Align) {
+    let width = words.chars().count() as f32 * ADVANCE * f32::from(scale);
+    let x = match align {
+        Align::Left => at.x,
+        Align::Centre => at.x - width / 2.0,
+    };
+    draw_text_ex(
+        words,
+        x.floor(),
+        at.y.floor(),
+        TextParams {
+            font: Some(&art.font),
+            font_size: EM * u16::from(scale),
+            font_scale: 1.0,
+            color: c,
+            ..TextParams::default()
         },
     );
 }

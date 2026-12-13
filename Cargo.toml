@@ -66,9 +66,10 @@ publish = false
 # the decoding, so the heavy native decoders never reach this target.
 macroquad = { version = "0.4", features = ["audio"] }
 fastrand = "2"
-# Space Trucking's save slot and black box: localStorage on the web, a data
-# file natively; needs quad-storage's js plugin vendored into web/ before the
-# browser side actually persists (see CREDITS.md).
+# Space Trucking's save slot and black box, and Sand Nomad's save:
+# localStorage on the web, a data file natively; needs quad-storage's js
+# plugin vendored into web/ before the browser side actually persists (see
+# CREDITS.md).
 quad-storage = "0.1"
 criterion = "0.7"
 game-shell = { path = "crates/game-shell" }
@@ -108,3 +109,7 @@ opt-level = "z"
 opt-level = "z"
 [profile.release.package.wnrpg-client]
 opt-level = "z"
+# Sand Nomad is turn-based too, and measured no slower to start this way. It
+# is what keeps the menu's wasm under its ceiling in CI.
+[profile.release.package.sand-nomad]
+opt-level = "s"

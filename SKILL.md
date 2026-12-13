@@ -44,7 +44,8 @@ CC0 samples instead of synthesis. **Lantern Line**: wnrpg's pilot (see below), a
 overgrown tram line. Three crew, a tram, moths, scrappers and briar plan at
 once; everything resolves together tick by tick under rigid collision and
 stagger rules; the goal is whatever the player keeps doing, done better.
-None but Amoeba and Lantern Line has any text, only icons and key caps (the menu
+None but Amoeba, Lantern Line and Sand Nomad's title and how to play has any
+text, only icons and key caps (the menu
 names its cards, and Space Trucking prints a version string in a corner);
 Amoeba is a roguelike, and its message log is the game.
 
@@ -190,6 +191,13 @@ Design, rules and knobs: `docs/SAND_NOMAD.md`.
   no multisample resolve) laid over the frame with `Frame::image`; textures
   are keyed by a hash of the sprite's rows, not its address, because a
   `const` may be copied wherever it is used. `draw.rs` draws everything.
+- `games/sand-nomad/src/frontend/front.rs` — the title (Continue, New game,
+  How to play) and the how-to-play pages. The only words in the game are
+  here, and every page acts its idea out (`front/pictures.rs`). If a rule
+  changes, change the page that teaches it.
+- `games/sand-nomad/src/journey/save.rs` — the voyage as text, saved after
+  every command and watch. New state on `Journey` has to be added here, with
+  a new number in `HEADER`.
 
 ### Space Trucking
 
@@ -373,7 +381,7 @@ Rules, marks, why it is like this and what is not known:
 
 The framework, its architecture and where it is going (networked tables, a
 GM seat, hot-loaded assets, content packs, auth): `docs/WNRPG.md`. The
-pilot's rules, telegraphs on and off, aspirations and knobs:
+pilot's rules, foresight on and off, aspirations and knobs:
 `docs/LANTERN_LINE.md`. The framework and the pilot's rules and frontend live
 in `crates/`. Use `-p` to stay fast: `cargo run -p lantern-line`,
 `cargo test -p wnrpg-lantern`.
@@ -392,7 +400,8 @@ in `crates/`. Use `-p` to stay fast: `cargo run -p lantern-line`,
   `tests.rs`'s purposeful bot.
 - `crates/wnrpg-client/`: `kit` is reusable (canvas, iso camera, pixel
   helpers, wirenook chrome, crisp text, sound bank). `lantern` is the
-  frontend; its `draft.rs` is pure and tested. `games/lantern-line/` is the
+  frontend; its `draft.rs` (plans in progress) and `choices.rs` (what a
+  click can mean) are pure and tested. `games/lantern-line/` is the
   adapter that makes it a `Game`, and the binary.
 - `crates/wnrpg-sfx/`: recipes layering CC0 samples
   (`assets/wnrpg/sfx-src/`) into `assets/wnrpg/sfx/*.wav`.
@@ -401,7 +410,7 @@ in `crates/`. Use `-p` to stay fast: `cargo run -p lantern-line`,
 House rules it breaks, on purpose, as Amoeba and Space Trucking do:
 
 - **Words on screen, sparingly**, in monogram (a CC0 pixel face, drawn into
-  the canvas). Names live in hover cards and the Alt details view; notes
+  the canvas). Names live in hover cards and menus; notes
   are a few words in a terse game voice ("Click to walk."); what a thing
   *does* is a looping demo (`lantern/demo.rs`), not a sentence. Statuses
   are icon chips (`lantern/status.rs`). Controls are icons with hover
@@ -421,6 +430,12 @@ Its own rules:
   picture cannot disagree with the rule.
 - Every beat has a sound (`lantern/sfx.rs`) and a visible effect
   (`lantern/stage.rs`).
+- Cells a seat has never seen are blanked in its `View`. Filter anything
+  drawn or said about a cell by `view.knows` all the same.
+- Soft rule: sight is normally at least as long as a walk, and where it is
+  not there is something worth doing anyway (step in blind, Look out).
+- A note has to earn its place: nothing that is obvious the first time it
+  happens gets one.
 
 ## Commands
 
@@ -536,7 +551,14 @@ an instrument plays is its own buffer. In Leitmotif, `mix::all_voices` is the
 list, built from the song; add a note to a score and it bakes automatically,
 and the tests check that nothing plays unbaked.
 
-No text on screen (Amoeba excepted, see above). If the HUD needs to say something, say it with a shape
+**Onboard the player.** An earlier version of this guide asked for none; that
+is revoked. A game with rules a player cannot guess needs a way to learn
+them: a short how to play before the first game, or notes as things come up.
+Keep it to one idea at a time, acted out rather than explained, skippable,
+and easy to find again.
+
+No text in the HUD (Amoeba and Lantern Line excepted, see above). A title and
+a how to play may use words, few of them. If the HUD needs to say something, say it with a shape
 the world already uses, a colour, or a key cap with one character on it.
 Sand Nomad keeps to this with runes, emotes, tally marks and a burden jar. The
 menu bends this once, for the names on its cards, because a shelf of unnamed

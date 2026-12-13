@@ -26,6 +26,8 @@ use crate::item::{Item, ItemId, JAR_SIPS, Kind};
 use crate::motive::Motive;
 use crate::world::{self, Ids, Site};
 
+mod save;
+
 /// Watches in a day.
 pub const WATCHES_PER_DAY: u32 = 4;
 
@@ -200,6 +202,21 @@ pub struct Voyage {
 }
 
 impl Voyage {
+    /// A voyage about to set out.
+    #[must_use]
+    pub fn between(from: Site, to: Site) -> Self {
+        let (ax, ay) = from.pos();
+        let (bx, by) = to.pos();
+        Self {
+            from,
+            to,
+            covered: 0.0,
+            length: (ax - bx).hypot(ay - by),
+            watches: watches_between(from, to),
+            passed: 0,
+        }
+    }
+
     /// Where the ship is on the map.
     #[must_use]
     pub fn position(&self) -> (f32, f32) {
@@ -765,16 +782,7 @@ impl Journey {
             return self.no(Refusal::Here);
         }
         self.clear_pans();
-        let (ax, ay) = self.at.pos();
-        let (bx, by) = to.pos();
-        self.voyage = Some(Voyage {
-            from: self.at,
-            to,
-            covered: 0.0,
-            length: (ax - bx).hypot(ay - by),
-            watches: watches_between(self.at, to),
-            passed: 0,
-        });
+        self.voyage = Some(Voyage::between(self.at, to));
         self.phase = Phase::Sailing;
         self.cues.push(Cue::SetSail(to));
         Ok(())

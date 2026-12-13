@@ -889,6 +889,7 @@ dependencies = [
  "game-shell",
  "macroquad",
  "pcm",
+ "quad-storage",
 ]
 
 [[package]]

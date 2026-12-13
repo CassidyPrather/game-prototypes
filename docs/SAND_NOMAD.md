@@ -149,9 +149,25 @@ fort lets off fireworks for the warlord-consul's name-day; a comet crosses
 the sky. You hear the guns, the clacking towers and the engines from
 wherever you are. None of it needs you.
 
-### No text
+### Title and how to play
 
-There is no writing in the game. Weight is a rune; faces are emotes; days
+The first version explained nothing, and its reflection says what that
+cost. Now the title offers **Continue** (only when there is a voyage to go
+back to), **New game** and **How to play**. New game over a voyage still
+under way asks once more before it throws that voyage away.
+
+How to play is five pages: the circuit, weight, burden, trading, and what
+is what. Each is one idea in at most three short lines, under a looping
+picture that acts it out with the game's own art. It comes up by itself
+before the first new game, can be skipped from any page, and the `?` on the
+deck brings it back at any time while the basin waits.
+
+The voyage is saved as it goes, at sea too, and the save is forgotten once
+you are home.
+
+### No text past the title
+
+There is no writing in the game itself. Weight is a rune; faces are emotes; days
 are tally marks on the deck, with the sun climbing and setting over them
 each watch; the circuit is a row of little standing stones, lit as they are
 given; burden is the jar and its grains; the load you carry right now is the
@@ -173,6 +189,7 @@ raises a stone for each mark earned.
 | Click the sail (bottom right) | Back to the map |
 | Click a place on the map | Sail there (hover first to see the course: a pip a day, red past your water) |
 | Hold `Space`, or the mouse over the map, while sailing | Sail faster |
+| Click the `?` | How to play; arrow keys turn its pages, `Esc` closes it |
 | `M` | Mute |
 | `R` | Start over, once home |
 
@@ -193,6 +210,9 @@ The pure half lives under `games/sand-nomad/src/` and the macroquad half under
   commands in, `Cue`s out, time passing only when you sail, appraise, burn
   or rebuild. Its tests include a bot that walks the circuit, and checks
   that a good route beats a careless one and that the marks are earned.
+- `games/sand-nomad/src/journey/save.rs` — a voyage as text and back. A save
+  is packed again thing by thing and refused whole if it could not have come
+  from a real voyage. Change `HEADER`'s number when the format changes.
 - `games/sand-nomad/src/art.rs` — every sprite as rows of palette characters, on
   a 16-pixel grid (items a cell each, people and places 32). Pure data, so a
   test checks every sprite is rectangular and in the palette.
@@ -207,6 +227,10 @@ The pure half lives under `games/sand-nomad/src/` and the macroquad half under
 - `games/sand-nomad/src/frontend/paint.rs` — a 400x300 render target the pixel art
   is drawn into at one pixel per pixel, then laid over the shell's frame.
 - `games/sand-nomad/src/frontend/draw.rs` — the map, camp, deck and overlays.
+- `games/sand-nomad/src/frontend/front.rs` — the title and how to play, and
+  their words; `front/pictures.rs` has a picture for each page.
+- `games/sand-nomad/src/frontend/storage.rs` — where the save is kept
+  (`localStorage`, or quad-storage's `local.data` natively).
 - `games/sand-nomad/src/frontend/audio.rs` — the sound bank and the wind.
 
 ### Knobs

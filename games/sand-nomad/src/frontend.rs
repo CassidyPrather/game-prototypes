@@ -6,13 +6,17 @@
 //! the hold — and turns the journey's cues into sound and motion. Drawing
 //! is in [`draw`], onto the low-resolution canvas in [`paint`].
 //!
-//! No text. What a thing weighs is a rune of six dots; a trader's feelings
-//! are the motive emotes; days are tally marks; burden is a jar filling
-//! with grains; the circuit is a row of standing stones.
+//! No text in the game itself. What a thing weighs is a rune of six dots; a
+//! trader's feelings are the motive emotes; days are tally marks; burden is
+//! a jar filling with grains; the circuit is a row of standing stones. The
+//! title and how to play, which do have words, are in [`front`]. The voyage
+//! is saved as it goes, in [`storage`].
 
 mod audio;
 mod draw;
+mod front;
 mod paint;
+mod storage;
 
 use std::collections::HashMap;
 
@@ -22,6 +26,8 @@ use crate::journey::{Cue, Journey, Phase, Refusal};
 use crate::sfx::{Sfx, Stuff};
 use crate::world::{HOLD_SIZE, Site};
 use audio::Audio;
+use front::{Front, Then, View};
+use macroquad::color::Color;
 use macroquad::input::{
     KeyCode, MouseButton, is_key_down, is_key_pressed, is_mouse_button_down,
     is_mouse_button_pressed, is_mouse_button_released, mouse_position,
@@ -30,6 +36,9 @@ use macroquad::math::{Rect, Vec2, vec2};
 use paint::{Art, Canvas};
 
 use game_shell::ui::{Frame, MqVec2};
+
+/// No tint.
+const WHITE: Color = Color::new(1.0, 1.0, 1.0, 1.0);
 
 /// Where everything sits on the canvas. Drawing and hit-testing both read
 /// these, so what you see is what you can grab.
@@ -72,6 +81,8 @@ pub mod layout {
     pub const JAR: Rect = Rect::new(144.0, 232.0, 18.0, 64.0);
     /// The mute toggle.
     pub const SPEAKER: Rect = Rect::new(380.0, 231.0, 16.0, 16.0);
+    /// How to play, again.
+    pub const HELP: Rect = Rect::new(362.0, 232.0, 14.0, 14.0);
     /// First circuit stone.
     pub const STONES: Vec2 = vec2(170.0, 234.0);
     /// Spacing of the circuit stones.
@@ -117,6 +128,7 @@ enum Spot {
     Sail,
     Pit,
     Speaker,
+    Help,
     /// A place on the map.
     Place(Site),
 }
@@ -169,6 +181,8 @@ struct Carried {
 #[derive(Default)]
 struct Hand {
     pos: Vec2,
+    /// Where it was a frame ago.
+    was: Vec2,
     /// Where and on what the button went down.
     press: Option<(Vec2, Option<Spot>)>,
     carried: Option<Carried>,
@@ -248,16 +262,20 @@ pub struct Game {
     hand: Hand,
     fx: Fx,
     clock: f32,
-    /// Whether the title is still up, waiting on a first click.
-    title: bool,
+    /// The title or how to play, while either is up.
+    front: Option<Front>,
+    /// Whether there is a voyage under way to go back to.
+    resumable: bool,
     /// Seconds since the journey ended.
     ended: f32,
 }
 
 impl Game {
     pub async fn load() -> Self {
+        let saved = storage::get(storage::VOYAGE).and_then(|s| Journey::restore(&s));
         Self {
-            journey: Journey::new(),
+            resumable: saved.is_some(),
+            journey: saved.unwrap_or_default(),
             art: Art::bake(),
             canvas: Canvas::new(),
             audio: Audio::load().await,
@@ -265,13 +283,16 @@ impl Game {
             hand: Hand::default(),
             fx: Fx::default(),
             clock: 0.0,
-            title: true,
+            front: Some(Front::new(View::Title)),
             ended: 0.0,
         }
     }
 
+    /// Set out on a new voyage. The one before it is gone.
     fn restart(&mut self) {
         self.journey = Journey::new();
+        self.resumable = false;
+        storage::remove(storage::VOYAGE);
         self.screen = Screen::Camp;
         self.hand = Hand::default();
         self.fx = Fx::default();
@@ -289,6 +310,12 @@ impl game_shell::Game for Game {
             self.audio.toggle_mute();
         }
         self.pointer(dt);
+        if self.front.is_some() {
+            // The basin waits.
+            self.audio.wind(0.35);
+            self.animate(dt);
+            return;
+        }
         if self.journey.phase() == Phase::Sailing {
             // Held down, over the map, the wind picks up.
             let over_map = self.hand.pos.y < layout::HUD_Y && self.hand.carried.is_none();
@@ -326,6 +353,11 @@ impl game_shell::Game for Game {
     fn leave(&mut self) {
         self.audio.hush();
     }
+
+    /// Escape closes how to play before it leaves the game.
+    fn wants_escape(&self) -> bool {
+        matches!(&self.front, Some(f) if matches!(f.view, View::HowTo(..)))
+    }
 }
 
 // The pointer: pressing, carrying, dropping, clicking.
@@ -338,6 +370,12 @@ impl Game {
         );
         let pos = paint::to_canvas(&frame, MqVec2::new(mx, my));
         self.hand.pos = pos;
+        if self.front.is_some() {
+            self.front_input(dt);
+            self.hand.was = pos;
+            return;
+        }
+        self.hand.was = pos;
         let hover = self.spot_at(pos);
         if hover == self.hand.hover {
             self.hand.rest += dt;
@@ -352,14 +390,6 @@ impl Game {
         }
         self.hand.hover = hover;
 
-        if self.title {
-            if is_mouse_button_pressed(MouseButton::Left) || is_key_pressed(KeyCode::Enter) {
-                self.title = false;
-                self.audio.wake();
-                self.audio.play(Sfx::Moor);
-            }
-            return;
-        }
         if self.journey.phase() == Phase::Home {
             if is_mouse_button_pressed(MouseButton::Left) {
                 self.audio.wake();
@@ -548,6 +578,10 @@ impl Game {
                 self.audio.play(Sfx::Turn);
             }
             Spot::Speaker => self.audio.toggle_mute(),
+            Spot::Help => {
+                self.show(View::HowTo(0, Then::Resume));
+                self.audio.play(Sfx::Turn);
+            }
             Spot::Place(site) => {
                 if site == self.journey.at() {
                     if self.journey.phase() == Phase::Camp {
@@ -585,6 +619,9 @@ impl Game {
         }
         if layout::SPEAKER.contains(p) {
             return Some(Spot::Speaker);
+        }
+        if layout::HELP.contains(p) {
+            return Some(Spot::Help);
         }
         if layout::PIT.contains(p) {
             return Some(Spot::Pit);
@@ -710,6 +747,9 @@ impl Game {
     #[allow(clippy::too_many_lines)]
     fn react(&mut self) {
         let cues: Vec<Cue> = self.journey.cues().to_vec();
+        if cues.iter().any(|c| !matches!(c, Cue::No(_) | Cue::Face(_))) {
+            self.keep();
+        }
         let mut grains = 0;
         for cue in cues {
             match cue {
@@ -840,6 +880,16 @@ impl Game {
         }
         if grains > 0 {
             self.pour_grains(grains);
+        }
+    }
+
+    /// Save the voyage as it stands, or forget it once it is over.
+    fn keep(&mut self) {
+        self.resumable = self.journey.phase() != Phase::Home;
+        if self.resumable {
+            storage::set(storage::VOYAGE, &self.journey.save());
+        } else {
+            storage::remove(storage::VOYAGE);
         }
     }
 

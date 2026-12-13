@@ -327,6 +327,18 @@ impl Ids {
         self.0 += 1;
         ItemId(self.0)
     }
+
+    /// The last id handed out.
+    #[must_use]
+    pub const fn last(&self) -> u16 {
+        self.0
+    }
+
+    /// Carry on handing them out after `last`.
+    #[must_use]
+    pub const fn after(last: u16) -> Self {
+        Self(last)
+    }
 }
 
 /// Lay `stock` out on a fresh rug, biggest things first.
