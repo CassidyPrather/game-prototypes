@@ -1,0 +1,29 @@
+[package]
+name = "ship-in-a-bottle"
+description = "Take a submarine from its crew, one comic page at a time, while something outside takes it from you"
+readme = "../../docs/SHIP_IN_A_BOTTLE.md"
+keywords = ["game", "tactics", "comic", "macroquad", "wasm"]
+categories = ["games", "wasm"]
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+authors.workspace = true
+license.workspace = true
+repository.workspace = true
+publish.workspace = true
+
+[features]
+# Plays from a list of commands in SHIP_SCRIPT, for looking at screens without
+# anybody at the keyboard. See docs/SHIP_IN_A_BOTTLE.md.
+script = []
+
+[dependencies]
+macroquad.workspace = true
+game-shell.workspace = true
+gl-bridge.workspace = true
+json-lite.workspace = true
+wnrpg-core.workspace = true
+wnrpg-heist.workspace = true
+
+[lints]
+workspace = true
