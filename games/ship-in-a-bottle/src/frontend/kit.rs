@@ -14,6 +14,9 @@ use macroquad::texture::Texture2D;
 use super::assets::Fonts;
 use super::palette::{PAPER, Palette};
 
+/// How far apart runes are, for their size.
+const RUNE: f32 = 1.3;
+
 /// Where words hang from.
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub enum Align {
@@ -336,7 +339,7 @@ impl Kit<'_> {
     /// A line of runes, `size` to a glyph, with its middle at `at`.
     pub fn runes(&self, text: &str, at: Vec2, size: f32, colour: Color, weight: f32, turn: f32) {
         let s = size * self.u;
-        let gap = s * 1.45;
+        let gap = s * RUNE;
         let wide = gap * text.chars().count() as f32;
         let x = Vec2::from_angle(turn);
         let y = x.perp();
@@ -353,7 +356,7 @@ impl Kit<'_> {
     /// How wide a line of runes is.
     #[must_use]
     pub fn runes_wide(&self, text: &str, size: f32) -> f32 {
-        text.chars().count() as f32 * size * 1.45 * self.u
+        text.chars().count() as f32 * size * RUNE * self.u
     }
 
     /// The odds, as a bar split at the chance of success. Without any it
@@ -383,6 +386,13 @@ impl Kit<'_> {
         if w * chance > self.wide(&win, Face::Shout, size) + 10.0 * self.u {
             let at = vec2(8.0f32.mul_add(self.u, x), base);
             self.text(&win, at, Face::Shout, size, self.ink.ink, Align::Left);
+        }
+        let narrow = w.mul_add(chance, 0.0) <= self.wide(&win, Face::Shout, size) + 10.0 * self.u;
+        if narrow {
+            // No room in its own part: it goes just past it.
+            let at = vec2(w.mul_add(chance, x) + 8.0 * self.u, base);
+            self.text(&win, at, Face::Shout, size, self.ink.rust, Align::Left);
+            return;
         }
         let lose = format!("{}%", 100 - total);
         let small = size * 0.8;

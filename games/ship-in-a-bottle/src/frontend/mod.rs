@@ -9,6 +9,7 @@ mod eye;
 mod input;
 mod kit;
 mod layout;
+mod page;
 mod palette;
 mod plan;
 mod printer;
@@ -25,6 +26,8 @@ pub struct Game {
     loading: Option<assets::Loading>,
     assets: Option<assets::Assets>,
     plan: plan::Planning,
+    page: Option<page::Page>,
+    auto: bool,
     ink: Option<palette::Palette>,
     t: f32,
     pointer: input::Pointer,
@@ -39,7 +42,9 @@ impl Game {
         Self {
             loading: Some(assets::Loading::default()),
             assets: None,
-            plan: plan::Planning::new(wnrpg_heist::Game::new(3)),
+            plan: plan::Planning::new(wnrpg_heist::Game::new(seed())),
+            page: None,
+            auto: false,
             ink: None,
             t: 0.0,
             pointer: input::Pointer::default(),
@@ -85,17 +90,29 @@ impl game_shell::Game for Game {
             still: false,
             dpi: screen_dpi_scale(),
         };
-        let l = layout::Layout::new(screen_width(), screen_height(), false);
-        if let plan::Done::Play(plans) = self.plan.update(&desk, &input, l, dt) {
-            let mut r = wnrpg_heist::Round::new(self.plan.game.clone(), plans);
-            loop {
-                r.run();
-                let Some(q) = r.ask().cloned() else { break };
-                let n = wnrpg_heist::bot::answer(&r, &q);
-                r.choose(n);
-            }
-            self.plan = plan::Planning::new(r.game);
+        if input.key(KeyCode::F8) {
+            self.auto = !self.auto;
         }
+        if let Some(page) = &mut self.page {
+            page.auto = self.auto;
+            if page.update(&desk, &input, vec2(screen_width(), screen_height()), dt) {
+                self.plan = plan::Planning::new(page.after().clone());
+                self.page = None;
+            }
+            return;
+        }
+        let l = layout::Layout::new(screen_width(), screen_height(), false);
+        let done = self.plan.update(&desk, &input, l, dt);
+        let plans = match done {
+            plan::Done::Play(plans) => plans,
+            plan::Done::Not if self.auto && self.plan.game.end.is_none() => {
+                let g = &self.plan.game;
+                wnrpg_heist::bot::everybody(g, wnrpg_heist::bot::plan(g))
+            }
+            plan::Done::Not => return,
+        };
+        let round = wnrpg_heist::Round::new(self.plan.game.clone(), plans);
+        self.page = Some(page::Page::new(round, self.auto));
     }
 
     fn draw(&self, _frame: &Frame) {
@@ -107,10 +124,22 @@ impl game_shell::Game for Game {
             still: false,
             dpi: screen_dpi_scale(),
         };
-        self.plan.draw(&desk);
+        match &self.page {
+            Some(p) => p.draw(&desk),
+            None => self.plan.draw(&desk),
+        }
         #[cfg(feature = "script")]
         self.script.drawn();
     }
+}
+
+/// Which voyage this is.
+fn seed() -> u64 {
+    #[cfg(feature = "script")]
+    if let Some(s) = std::env::var("SHIP_SEED").ok().and_then(|s| s.parse().ok()) {
+        return s;
+    }
+    macroquad::miniquad::date::now().to_bits()
 }
 
 /// The card in the menu.

@@ -217,73 +217,110 @@ fn place(
     } else {
         style.tall
     };
-    let half = (style.fov * 0.5).to_radians().tan();
-    let dist = tall / (2.0 * half);
-    let deck = if a.z > 2.0 { 0 } else { 1 };
+    let deck = g_deck(a);
     let base = floor(deck);
     let look = vec3(middle.x, middle.y, middle.z + style.look);
-    let here = room_near(super::camera::tile_at(middle, deck));
-    let face = face.to_radians();
-    let facing = vec3(face.cos(), face.sin(), 0.0);
-    let mut best = (f32::MIN, look);
-    for step in 0..24 {
-        let angle = step as f32 * std::f32::consts::TAU / 24.0;
-        let way = vec3(angle.cos(), angle.sin(), 0.0);
-        let eye = vec3(look.x, look.y, base + style.height) + way * dist;
-        let mut score = facing.dot(way) * style.front;
-        if span > 0.3 {
-            // Side on to the pair of them, but not flat side on.
-            let across = 1.0 - (way.dot(apart / span).abs() - 0.22).abs();
-            score += across * (1.6 - style.front);
-        }
-        let at = super::camera::tile_at(eye, deck);
-        if deck::room_at(at) == Some(here) {
-            score += 0.45;
-        }
-        // Whatever stands between.
-        for i in 1..8 {
-            let p = eye.lerp(look, i as f32 / 8.0);
-            match deck::ground(super::camera::tile_at(p, deck)) {
-                Ground::Tall => score -= 0.22,
-                Ground::Wall => score -= 0.06,
-                _ => {}
+    let mut best = (f32::MIN, look, style.fov);
+    // Where it ought to be, then closer in with a wider lens.
+    for (near, cost) in [(1.0, 0.0), (0.7, 0.3)] {
+        let half = (style.fov * 0.5).to_radians().tan() / near;
+        let dist = tall / (2.0 * half);
+        for step in 0..32 {
+            let angle = step as f32 * std::f32::consts::TAU / 32.0;
+            let way = vec3(angle.cos(), angle.sin(), 0.0);
+            let eye = vec3(look.x, look.y, base + style.height) + way * dist;
+            let score = judge(g, (a, face, b), look, eye, style, deck) - cost;
+            if score > best.0 {
+                best = (score, eye, half.atan().to_degrees() * 2.0);
             }
-        }
-        for p in g.people.iter().filter(|p| !p.dead) {
-            let p = ground(p.at);
-            let subject = p.distance(a) < 0.6 || b.is_some_and(|b| p.distance(b) < 0.6);
-            let along = (p - eye).dot(-way);
-            let off = ((p - eye) + way * along) * vec3(1.0, 1.0, 0.0);
-            if !subject
-                && (p.z - a.z).abs() < 1.0
-                && along > 0.0
-                && along < dist
-                && off.length() < 0.6
-            {
-                score -= 0.8;
-            }
-        }
-        // Something to see behind them.
-        for i in 1..5 {
-            let p = look - way * (i as f32 * 0.8);
-            if deck::room_at(super::camera::tile_at(p, deck)) == Some(here) {
-                score += 0.07;
-            }
-        }
-        if score > best.0 {
-            best = (score, eye);
         }
     }
     Camera {
         eye: best.1,
         look,
-        fov: style.fov,
+        fov: best.2,
         roll: style.roll * lean,
         inside: true,
         with: look,
         pulled: 0.0,
         shift: macroquad::math::Vec2::ZERO,
     }
+}
+
+/// How good a place to stand the camera is.
+fn judge(
+    g: &Game,
+    (a, face, b): (Vec3, f32, Option<Vec3>),
+    look: Vec3,
+    eye: Vec3,
+    style: Style,
+    deck: u8,
+) -> f32 {
+    let level = vec3(1.0, 1.0, 0.0);
+    let way = ((eye - look) * level).normalize_or_zero();
+    let apart = b.map_or(Vec3::ZERO, |b| (b - a) * level);
+    let span = apart.length();
+    let here = room_near(super::camera::tile_at(look, deck));
+    let face = face.to_radians();
+    let mut score = vec3(face.cos(), face.sin(), 0.0).dot(way) * style.front;
+    if span > 0.3 {
+        // Side on to the pair of them, but not flat side on.
+        let across = 1.0 - (way.dot(apart / span).abs() - 0.22).abs();
+        score += across * (1.6 - style.front);
+    }
+    if deck::room_at(super::camera::tile_at(eye, deck)) == Some(here) {
+        score += 0.45;
+    }
+    // Whatever stands between it and each of them. Things well in front
+    // dissolve. What somebody is right behind does not, and hides them.
+    for who in [Some(a), b].into_iter().flatten() {
+        let chest = vec3(who.x, who.y, who.z + 1.1);
+        let steps = (eye.distance(chest) * 6.0) as usize;
+        let (mut near, mut off) = (0.0_f32, 0.0_f32);
+        for i in 1..steps {
+            let p = eye.lerp(chest, i as f32 / steps as f32);
+            let left = p.distance(chest);
+            if left < 0.45 {
+                break;
+            }
+            let t = super::camera::tile_at(p, deck);
+            let tall = match deck::ground(t) {
+                Ground::Wall => 1.0,
+                Ground::Tall => 0.6,
+                _ if deck::door_at(t).is_some() => 0.5,
+                _ => continue,
+            };
+            if left < 1.7 {
+                near = near.max(tall);
+            } else {
+                off = off.max(tall);
+            }
+        }
+        score -= near.mul_add(1.7, off * 0.2);
+    }
+    // Something to see behind them.
+    for i in 1..5 {
+        let p = look - way * (i as f32 * 0.8);
+        if deck::room_at(super::camera::tile_at(p, deck)) == Some(here) {
+            score += 0.07;
+        }
+    }
+    // Anybody else in front of them is left out, which is a pity.
+    let shy = |p: &&wnrpg_heist::game::Person| {
+        let p = ground(p.at);
+        p.distance(a) > 0.6 && in_front(p, a, eye)
+    };
+    score - g.people.iter().filter(|p| !p.dead).filter(shy).count() as f32 * 0.25
+}
+
+/// Whether somebody stands between the camera and whoever a shot is about.
+fn in_front(p: Vec3, subject: Vec3, eye: Vec3) -> bool {
+    let level = vec3(1.0, 1.0, 0.0);
+    let to = (subject - eye) * level;
+    let far = to.length();
+    let way = to / far.max(0.01);
+    let along = ((p - eye) * level).dot(way);
+    (p.z - subject.z).abs() < 1.0 && along < far - 0.45 && along > -0.5
 }
 
 fn chest(p: Vec3) -> Vec3 {
@@ -402,8 +439,10 @@ pub fn shot(m: &Moment, aspect: f32, n: usize) -> Shot {
         lean,
     );
     let eye = matches!(m.kind, Kind::Loomed(_));
+    let mut key = draft.key;
     if eye {
         camera = outside(m.room);
+        key = 1.9;
     }
     // Leaks nobody is at still spray.
     let mut fx = draft.fx;
@@ -429,7 +468,7 @@ pub fn shot(m: &Moment, aspect: f32, n: usize) -> Shot {
         before: m.before.clone(),
         after: m.after.clone(),
         turn: draft.turn,
-        key: draft.key,
+        key,
         kick: draft.kick,
         tracks: draft.tracks,
         fx,
@@ -1109,6 +1148,16 @@ pub fn portrait(g: &Game, who: Id, head: f32, turn: f32, tall: f32) -> Shot {
 }
 
 impl Shot {
+    /// Where in the picture everybody's head is at its key pose, 0 to 1.
+    #[must_use]
+    pub fn heads(&self, aspect: f32) -> Vec<macroquad::math::Vec2> {
+        let lens = self.camera.lens(aspect);
+        self.poses(self.key)
+            .iter()
+            .filter_map(|p| lens.project(p.at + vec3(0.0, 0.0, 1.5)))
+            .collect()
+    }
+
     /// The ship at this point in it.
     #[must_use]
     pub const fn ship(&self, t: f32) -> &Game {
@@ -1132,7 +1181,13 @@ impl Shot {
         let room = room_near(here);
         for mut p in resting(g) {
             let at = g.people[p.who].at;
-            let near = at.deck == deck && (g.room_of(p.who) == room || g.sees(here, at));
+            let near = at.deck == deck
+                && (g.room_of(p.who) == room || g.sees(here, at))
+                && !in_front(
+                    p.at,
+                    self.camera.look * vec3(1.0, 1.0, 0.0) + vec3(0.0, 0.0, p.at.z),
+                    self.camera.eye,
+                );
             if near && !out.iter().any(|o| o.who == p.who) {
                 p.frame = (t * 1.6) as usize;
                 out.push(p);
@@ -1211,8 +1266,63 @@ impl Shot {
                 }
             }
         }
+        if self.eye {
+            watcher(&mut out, &self.camera, right, up, back, t, ink);
+        }
         out
     }
+}
+
+/// What is out there: an eye, opening slowly, a good deal bigger than the
+/// ship and a long way behind it.
+fn watcher(
+    out: &mut Vec<Corner>,
+    camera: &Camera,
+    right: Vec3,
+    up: Vec3,
+    back: Vec3,
+    t: f32,
+    ink: &Palette,
+) {
+    const STEPS: i32 = 28;
+    let open = ((t - 0.25) / 1.5).clamp(0.0, 1.0);
+    let open = open * open * 2.0f32.mul_add(-open, 3.0);
+    let at = camera.look - back * 16.0 + up * 1.2;
+    let (wide, high) = (11.0, 5.2 * open + 0.12);
+    let lid = |grow: f32, near: f32, c, out: &mut Vec<Corner>| {
+        let p = |i: i32, side: f32| {
+            let x = i as f32 / STEPS as f32 * 2.0 - 1.0;
+            let y = (1.0 - x * x).powf(1.15) * (high + grow) * side;
+            at + back * near + right * (x * (wide + grow * 2.2)) + up * y
+        };
+        for i in 0..STEPS {
+            square(
+                out,
+                [p(i, 1.0), p(i + 1, 1.0), p(i + 1, -0.8), p(i, -0.8)],
+                c,
+            );
+        }
+    };
+    lid(0.55, 0.0, ink.ink, out);
+    lid(0.0, 0.1, ink.light, out);
+    // The ball of it is behind the lids, so it never shows past them.
+    let ball = |x: f32, y: f32, near: f32, c, out: &mut Vec<Corner>| {
+        let p = |i: i32| {
+            let a = i as f32 * std::f32::consts::TAU / STEPS as f32;
+            let (dx, dy) = (a.cos() * x, a.sin() * y);
+            let w = dx / wide;
+            let most = (1.0 - w * w).powf(1.15) * high;
+            let dy = dy.clamp(-0.8 * most, most);
+            at + back * near + right * dx + up * dy
+        };
+        for i in 0..STEPS {
+            triangle(out, [at + back * near, p(i), p(i + 1)], c);
+        }
+    };
+    ball(4.3, 4.3, 0.2, ink.ink, out);
+    ball(3.8, 3.8, 0.3, ink.water[2], out);
+    ball(2.6, 2.6, 0.4, ink.water[1], out);
+    ball(0.75, 3.4, 0.5, ink.ink, out);
 }
 
 /// A number from 0 to 1 that looks like chance and is not.
