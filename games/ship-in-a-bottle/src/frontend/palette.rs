@@ -88,7 +88,8 @@ fn one(p: &Json, keys: &[String], costume: &[&str]) -> Palette {
     };
     // Not every palette names its inks the same way, so each of these falls
     // back to the costume that is nearest.
-    let named = |ink: &str, cloth: &str| first(&[p.get("inks").get(ink), p.get("cast").get(cloth).at(2)]);
+    let named =
+        |ink: &str, cloth: &str| first(&[p.get("inks").get(ink), p.get("cast").get(cloth).at(2)]);
     let mut ship = vec![255; COLUMNS * 4 * 4];
     for (col, key) in keys.iter().enumerate() {
         for row in 0..4 {

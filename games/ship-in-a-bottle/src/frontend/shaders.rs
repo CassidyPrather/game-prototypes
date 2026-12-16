@@ -71,7 +71,8 @@ void peel() {
         return;
     }
     if (part > .5 && part < 1.5) open = up || back || near;
-    if (part > 1.5 && part < 2.5) open = true;
+    // Ceilings go, but the lamps hanging from them stay.
+    if (part > 1.5 && part < 2.5) open = w.z > deck + 2.2 || w.z < deck;
     if (part > 2.5 && part < 3.5) open = up || d < fd + 3.;
     if (part > 3.5) open = up || (near && d < fd - 2.6);
     if (open && m > bayer(gl_FragCoord.xy / 2.)) discard;

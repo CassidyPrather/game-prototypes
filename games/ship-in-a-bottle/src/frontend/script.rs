@@ -86,7 +86,11 @@ impl Script {
         let mut words = step.split(' ');
         let verb = words.next().unwrap_or("");
         let rest: Vec<&str> = words.collect();
-        let n = |i: usize| rest.get(i).and_then(|w| w.parse::<f32>().ok()).unwrap_or(0.0);
+        let n = |i: usize| {
+            rest.get(i)
+                .and_then(|w| w.parse::<f32>().ok())
+                .unwrap_or(0.0)
+        };
         let at = |i: usize| -> Vec2 { vec2(n(i), n(i + 1)) };
         match verb {
             "wait" => self.wait = n(0),

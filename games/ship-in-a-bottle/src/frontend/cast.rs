@@ -104,6 +104,9 @@ impl Drawings {
             (eighth, false)
         };
         let (first, frames) = self.find(clip);
-        (first + frame % frames * self.yaws + yaw.min(self.yaws - 1), mirrored)
+        (
+            first + frame % frames * self.yaws + yaw.min(self.yaws - 1),
+            mirrored,
+        )
     }
 }

@@ -78,6 +78,16 @@ pub struct Assets {
     pub drawings: Vec<Drawings>,
 }
 
+/// How far down the first drawing the top of the head is, in pixels.
+fn crown(image: &Image, cell: macroquad::math::Vec2) -> f32 {
+    let (w, h) = (cell.x as u32, cell.y as u32);
+    let row = (0..h.min(image.height() as u32)).find(|&y| {
+        let solid = |x: &u32| image.get_pixel(*x, y).a > 0.5;
+        (0..w.min(image.width() as u32)).filter(solid).count() > 3
+    });
+    row.unwrap_or(0) as f32
+}
+
 pub struct Loading {
     files: Vec<Fetch>,
 }
@@ -112,14 +122,21 @@ impl Loading {
     pub fn finish(&self) -> Result<Assets, String> {
         let want = |i: usize| {
             let f = &self.files[i];
-            f.got.as_deref().ok_or_else(|| format!("{} is missing", f.path))
+            f.got
+                .as_deref()
+                .ok_or_else(|| format!("{} is missing", f.path))
         };
         let json = |i: usize| {
             let f = &self.files[i];
             f.json().ok_or_else(|| format!("{} is unreadable", f.path))
         };
         let ship = json(0)?;
-        let keys: Vec<String> = ship.get("keys").list().iter().map(|k| k.text().to_owned()).collect();
+        let keys: Vec<String> = ship
+            .get("keys")
+            .list()
+            .iter()
+            .map(|k| k.text().to_owned())
+            .collect();
         let palettes = palette::load(&json(2)?, &keys);
         if palettes.is_empty() {
             return Err("palettes.json has no palettes".to_owned());
@@ -158,12 +175,14 @@ impl Loading {
             texture.set_filter(FilterMode::Nearest);
             let cell = vec2(doc.get("cell").at(0).f32(), doc.get("cell").at(1).f32());
             let unit = doc.get("units_per_px").f32();
+            let foot = doc.get("foot").at(1).f32();
             sheets.push(Some(Sheet {
                 texture,
                 cell,
                 cols: doc.get("cols").size().max(1),
                 unit,
-                sole: (cell.y - doc.get("foot").at(1).f32()) * unit,
+                sole: (cell.y - foot) * unit,
+                head: (foot - crown(&image, cell)) * unit,
             }));
             drawings.push(Drawings::read(&doc));
         }

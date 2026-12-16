@@ -88,6 +88,8 @@ pub struct Sheet {
     pub unit: f32,
     /// How far up the cell the soles are.
     pub sole: f32,
+    /// How high the top of the head is, standing still.
+    pub head: f32,
 }
 
 /// A coloured triangle's corner, in the ship.
@@ -312,7 +314,11 @@ fn pieces(gl: &mut dyn RenderingBackend, doc: &Json, bin: &[u8]) -> Option<Vec<P
             name.to_owned()
         } else {
             // The hull outside is one long thing that is always in sight.
-            format!("{} {}", c.get("room").text(), c.get("part").text() == "outside")
+            format!(
+                "{} {}",
+                c.get("room").text(),
+                c.get("part").text() == "outside"
+            )
         };
         let (from, n) = (c.get("vertex_offset").size(), c.get("vertices").size());
         let vertices = bin.get(from..from + n * STRIDE)?;
@@ -326,10 +332,10 @@ fn pieces(gl: &mut dyn RenderingBackend, doc: &Json, bin: &[u8]) -> Option<Vec<P
         let batch = &mut batches[at];
         let base = (batch.1.len() / STRIDE) as u16;
         batch.1.extend_from_slice(vertices);
-        let pairs = indices.chunks_exact(2).map(|p| u16::from_le_bytes([p[0], p[1]]));
-        batch
-            .2
-            .extend(pairs.map(|i| i + base));
+        let pairs = indices
+            .chunks_exact(2)
+            .map(|p| u16::from_le_bytes([p[0], p[1]]));
+        batch.2.extend(pairs.map(|i| i + base));
     }
     let made = batches.iter().map(|(name, vertices, indices)| {
         let corners = vertices.chunks_exact(STRIDE).map(position);
@@ -586,7 +592,12 @@ impl Printer {
                     index_buffer: self.marks.1,
                     images: vec![view.lit.1],
                 });
-                Block::default().m(&lens.all).v2(w, h).f(FAR).f(px).apply(gl);
+                Block::default()
+                    .m(&lens.all)
+                    .v2(w, h)
+                    .f(FAR)
+                    .f(px)
+                    .apply(gl);
                 gl.draw(0, i32::try_from(marks.len()).unwrap_or(0), 1);
             }
             let mut order: Vec<&Figure> = figures.iter().collect();
@@ -781,8 +792,8 @@ impl Lens {
     /// The ray through a point of the picture.
     #[must_use]
     pub fn ray(&self, at: Vec2) -> Vec3 {
-        let far = self.all.inverse()
-            * vec4(at.x.mul_add(2.0, -1.0), at.y.mul_add(-2.0, 1.0), 1.0, 1.0);
+        let far =
+            self.all.inverse() * vec4(at.x.mul_add(2.0, -1.0), at.y.mul_add(-2.0, 1.0), 1.0, 1.0);
         (far.truncate() / far.w - self.eye).normalize()
     }
 }
@@ -805,8 +816,9 @@ impl View {
             let mut depths = Vec::new();
             let mut target = |filter, deep: bool| {
                 let colour = gl.new_render_texture(params(TextureFormat::RGBA8, filter));
-                let depth = deep
-                    .then(|| gl.new_render_texture(params(TextureFormat::Depth, FilterMode::Nearest)));
+                let depth = deep.then(|| {
+                    gl.new_render_texture(params(TextureFormat::Depth, FilterMode::Nearest))
+                });
                 depths.extend(depth);
                 (gl.new_render_pass(colour, depth), colour)
             };

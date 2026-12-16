@@ -216,7 +216,7 @@ pub fn odds(g: &Game, id: Id, act: &Act) -> Option<Odds> {
             let helped = matches!(mend, Mend::Leak(_))
                 && (0..g.people.len())
                     .any(|o| o != id && g.up(o) && g.people[o].at.touches(ROOMS[room].leak));
-            Odds::new(45)
+            Odds::new(50)
                 .and(role.engineer, 20, Why::Engineer)
                 .and(helped, 15, Why::Help)
                 .and(g.places[room].water >= 4, -20, Why::Waist)

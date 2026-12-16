@@ -76,12 +76,7 @@ pub fn picture(points: &[Vec2], texture: &Texture2D, colour: Color, uv: impl Fn(
     textured(points, colour, Some(texture.clone()), uv);
 }
 
-fn textured(
-    points: &[Vec2],
-    colour: Color,
-    texture: Option<Texture2D>,
-    uv: impl Fn(Vec2) -> Vec2,
-) {
+fn textured(points: &[Vec2], colour: Color, texture: Option<Texture2D>, uv: impl Fn(Vec2) -> Vec2) {
     let n = points.len();
     if n < 3 {
         return;
@@ -122,9 +117,22 @@ pub fn stroke(points: &[Vec2], width: f32, colour: Color) {
     let half = width * 0.5;
     for pair in points.windows(2) {
         let along = (pair[1] - pair[0]).normalize_or_zero();
-        let (inner, outer) = (along.perp() * (half - 0.4).max(0.0), along.perp() * (half + 0.6));
-        let solid = [pair[0] - inner, pair[0] + inner, pair[1] + inner, pair[1] - inner];
-        let faint = [pair[0] - outer, pair[0] + outer, pair[1] + outer, pair[1] - outer];
+        let (inner, outer) = (
+            along.perp() * (half - 0.4).max(0.0),
+            along.perp() * (half + 0.6),
+        );
+        let solid = [
+            pair[0] - inner,
+            pair[0] + inner,
+            pair[1] + inner,
+            pair[1] - inner,
+        ];
+        let faint = [
+            pair[0] - outer,
+            pair[0] + outer,
+            pair[1] + outer,
+            pair[1] - outer,
+        ];
         let clear = fade(colour, 0.0);
         let vertices = solid
             .iter()
@@ -360,7 +368,14 @@ impl Kit<'_> {
         let base = size.mul_add(self.u * 0.36, r.y + r.h * 0.5);
         let Some(total) = total else {
             let at = vec2(x + 8.0 * self.u, base);
-            self.text("Always works", at, Face::Shout, size, self.ink.ink, Align::Left);
+            self.text(
+                "Always works",
+                at,
+                Face::Shout,
+                size,
+                self.ink.ink,
+                Align::Left,
+            );
             return;
         };
         draw_rectangle(w.mul_add(chance, x), y, e, h, self.ink.ink);
@@ -405,7 +420,11 @@ pub fn trace(path: &str) -> Vec<Vec<Vec2>> {
     let mut command = 'M';
     while let Some(next) = read.command(command) {
         command = next;
-        let from = if command.is_lowercase() { at } else { Vec2::ZERO };
+        let from = if command.is_lowercase() {
+            at
+        } else {
+            Vec2::ZERO
+        };
         let mut bend = None;
         match command.to_ascii_uppercase() {
             'Z' => {
@@ -461,9 +480,7 @@ fn curve(out: &mut Vec<Vec2>, p: Vec2, a: Vec2, b: Vec2, q: Vec2) {
     for i in 1..=8 {
         let t = i as f32 / 8.0;
         let s = 1.0 - t;
-        out.push(
-            p * s * s * s + a * 3.0 * s * s * t + b * 3.0 * s * t * t + q * t * t * t,
-        );
+        out.push(p * s * s * s + a * 3.0 * s * s * t + b * 3.0 * s * t * t + q * t * t * t);
     }
 }
 
@@ -474,7 +491,7 @@ fn arc(out: &mut Vec<Vec2>, p: Vec2, radii: Vec2, large: bool, sweep: bool, q: V
     let r = if over > 1.0 { radii * over } else { radii };
     let k = half / r;
     let d = k.length_squared();
-    let reach = ((1.0 - d) / d.max(1e-6)).max(0.0).sqrt();
+    let reach = ((1.0 - d) / d.max(1e-12)).max(0.0).sqrt();
     let side = if large == sweep { -reach } else { reach };
     let c = vec2(side * k.y, -side * k.x);
     let middle = c * r + (p + q) * 0.5;
@@ -551,8 +568,10 @@ impl Reader<'_> {
 pub mod icons {
     pub const WALK: &str = "M13.5 4.2a1.6 1.6 0 1 0 .1 0M12.5 8.5 9 11l-2 .5M12.5 8.5l.5 5-3 2.5-1.5 4.5M13 13.5l3 2 1 5M12.8 9l2.7 2.6 2.8-.4";
     pub const ENGAGE: &str = "M4 12h9M9.5 7.5 14 12l-4.5 4.5M17 5v14M20.5 5v14";
-    pub const BREACH: &str = "M5 4v16M5 4h6M5 20h6M11 12h9M16.5 8.5 20 12l-3.5 3.5M9 8l2 2M9 16l2-2";
-    pub const SHOOT: &str = "M3 13h11l4-3M14 13v3H9l-1.5 4H5l1-4M20 5l1.5-1.5M20.5 9H22.5M17.5 5 17 3";
+    pub const BREACH: &str =
+        "M5 4v16M5 4h6M5 20h6M11 12h9M16.5 8.5 20 12l-3.5 3.5M9 8l2 2M9 16l2-2";
+    pub const SHOOT: &str =
+        "M3 13h11l4-3M14 13v3H9l-1.5 4H5l1-4M20 5l1.5-1.5M20.5 9H22.5M17.5 5 17 3";
     pub const USE: &str = "M4 5h16v10H4zM8 19h8M12 15v4M8 9l2 1.5L8 12M12.5 12H16";
     pub const MEND: &str = "M4.5 14.5l10-10a3.5 3.5 0 0 1 5 5l-10 10a3.5 3.5 0 0 1-5-5zM9.5 9.5l5 5M11 13h.01M13 11h.01";
     pub const ORDER: &str = "M4 5h16v10h-8l-4.5 4v-4H4zM12 7.5v3.2M12 12.6v.1";
@@ -568,9 +587,11 @@ pub mod icons {
     pub const TURN_RIGHT: &str = "M19 12a7 4 0 0 0-14 0c0 2.2 3 4 7 4M16 9.5l3 3 3-3";
     pub const WATER: &str = "M3 9c2 0 2-1.5 4.5-1.5S10 9 12 9s2-1.5 4.5-1.5S19 9 21 9M3 14c2 0 2-1.5 4.5-1.5S10 14 12 14s2-1.5 4.5-1.5S19 14 21 14M3 19c2 0 2-1.5 4.5-1.5S10 19 12 19s2-1.5 4.5-1.5S19 19 21 19";
     pub const CLOSE: &str = "M6 6l12 12M18 6 6 18";
-    pub const SOUND: &str = "M4 9.5v5h3.5L12 19V5L7.5 9.5zM15.5 9a4 4 0 0 1 0 6M18 6.5a8 8 0 0 1 0 11";
+    pub const SOUND: &str =
+        "M4 9.5v5h3.5L12 19V5L7.5 9.5zM15.5 9a4 4 0 0 1 0 6M18 6.5a8 8 0 0 1 0 11";
     pub const QUIET: &str = "M4 9.5v5h3.5L12 19V5L7.5 9.5zM16 9.5l5 5M21 9.5l-5 5";
-    pub const INK: &str = "M12 3s6.5 7 6.5 11.5a6.5 6.5 0 0 1-13 0C5.5 10 12 3 12 3zM9 15a3 3 0 0 0 3 3";
+    pub const INK: &str =
+        "M12 3s6.5 7 6.5 11.5a6.5 6.5 0 0 1-13 0C5.5 10 12 3 12 3zM9 15a3 3 0 0 0 3 3";
 }
 
 #[cfg(test)]
@@ -580,10 +601,28 @@ mod tests {
     #[test]
     fn icons_stay_on_their_grid() {
         let all = [
-            icons::WALK, icons::ENGAGE, icons::BREACH, icons::SHOOT, icons::USE, icons::MEND,
-            icons::ORDER, icons::FOCUS, icons::COURSE, icons::BEACON, icons::PLAY, icons::UNDO,
-            icons::LOCK, icons::OPEN, icons::BOAT, icons::TURN_LEFT, icons::TURN_RIGHT,
-            icons::WATER, icons::CLOSE, icons::SOUND, icons::QUIET, icons::INK,
+            icons::WALK,
+            icons::ENGAGE,
+            icons::BREACH,
+            icons::SHOOT,
+            icons::USE,
+            icons::MEND,
+            icons::ORDER,
+            icons::FOCUS,
+            icons::COURSE,
+            icons::BEACON,
+            icons::PLAY,
+            icons::UNDO,
+            icons::LOCK,
+            icons::OPEN,
+            icons::BOAT,
+            icons::TURN_LEFT,
+            icons::TURN_RIGHT,
+            icons::WATER,
+            icons::CLOSE,
+            icons::SOUND,
+            icons::QUIET,
+            icons::INK,
         ];
         for path in all {
             let lines = trace(path);
