@@ -1388,8 +1388,8 @@
    "crew": "#b9a2ff",
    "alarm": "#ff3f5e",
    "ui": {
-    "ground": "#0d0824",
-    "text": "#fff0c4",
+    "ground": "#d3c8fb",
+    "text": "#0d0824",
     "pick": "#ffc24a",
     "bar": "#241a5e"
    },
@@ -2057,7 +2057,7 @@
    "ui": {
     "ground": "#f7e8c8",
     "text": "#0f2238",
-    "pick": "#f7e8c8",
+    "pick": "#86cfc6",
     "bar": "#0f2238"
    },
    "inks": {
