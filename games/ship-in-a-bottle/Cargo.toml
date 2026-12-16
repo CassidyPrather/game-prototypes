@@ -19,6 +19,7 @@ script = []
 
 [dependencies]
 macroquad.workspace = true
+quad-storage.workspace = true
 game-shell.workspace = true
 gl-bridge.workspace = true
 json-lite.workspace = true

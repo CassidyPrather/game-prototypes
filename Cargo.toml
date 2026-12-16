@@ -34,6 +34,7 @@ kitchen-garden = { path = "games/kitchen-garden" }
 lantern-line = { path = "games/lantern-line" }
 leitmotif = { path = "games/leitmotif" }
 sand-nomad = { path = "games/sand-nomad" }
+ship-in-a-bottle = { path = "games/ship-in-a-bottle" }
 small-hours = { path = "games/small-hours" }
 space-trucking = { path = "games/space-trucking" }
 windfall = { path = "games/windfall" }
@@ -66,7 +67,8 @@ publish = false
 # the decoding, so the heavy native decoders never reach this target.
 macroquad = { version = "0.4", features = ["audio"] }
 fastrand = "2"
-# Space Trucking's save slot and black box, and Sand Nomad's save:
+# Space Trucking's save slot and black box, Sand Nomad's save, and Ship in a
+# Bottle's settings:
 # localStorage on the web, a data file natively; needs quad-storage's js
 # plugin vendored into web/ before the browser side actually persists (see
 # CREDITS.md).
@@ -113,6 +115,10 @@ opt-level = "z"
 [profile.release.package.wnrpg-lantern]
 opt-level = "z"
 [profile.release.package.wnrpg-client]
+opt-level = "z"
+[profile.release.package.wnrpg-heist]
+opt-level = "z"
+[profile.release.package.ship-in-a-bottle]
 opt-level = "z"
 # Sand Nomad is turn-based too, and measured no slower to start this way.
 [profile.release.package.sand-nomad]

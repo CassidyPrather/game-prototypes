@@ -45,6 +45,7 @@ pub fn scene(g: &Game, dread: f32) -> Scene {
         glow: [false; PLACES],
         water: [0.0; PLACES],
         spots: [(Vec3::ZERO, 0.0); 4],
+        flat: false,
     };
     for r in 0..ROOMS.len() {
         let place = &g.places[r];
@@ -57,7 +58,7 @@ pub fn scene(g: &Game, dread: f32) -> Scene {
         s.water[r + 1] = depth(place.water);
     }
     // Two rooms share the engine's lamp, so either being dark is a half.
-    let engine = (s.lamps[ENGINE_TOP + 1] + s.lamps[ENGINE_LOW + 1]) * 0.5;
+    let engine = f32::midpoint(s.lamps[ENGINE_TOP + 1], s.lamps[ENGINE_LOW + 1]);
     s.lamps[ENGINE_TOP + 1] = engine;
     s.lamps[ENGINE_LOW + 1] = engine;
     let alive = |m: Machine| g.machines[m.index()] != Wear::Broken && g.places[m.room()].water < 4;
@@ -163,11 +164,11 @@ pub fn figures(
             Some(Figure {
                 sheet: p.who,
                 at: p.at,
-                face: p.face,
                 cell,
                 mirrored,
                 side: side_of(palette, g.people[p.who].side),
                 ghost: p.ghost,
+                clear: false,
                 shade: if g.dark(g.room_of(p.who)) { 0.22 } else { 0.0 },
             })
         })

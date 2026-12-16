@@ -91,31 +91,55 @@ fn layer_buffer(
 mod tests {
     use super::*;
 
-    fn src_dir() -> std::path::PathBuf {
-        Path::new(env!("CARGO_MANIFEST_DIR")).join("../../assets/wnrpg/sfx-src")
+    /// Each game's recipes, where their recordings are, and where they go.
+    fn sets() -> [(Vec<recipes::Recipe>, std::path::PathBuf, std::path::PathBuf); 2] {
+        let assets = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../assets");
+        [
+            (
+                recipes::all(),
+                assets.join("wnrpg/sfx-src"),
+                assets.join("wnrpg/sfx"),
+            ),
+            (
+                recipes::submarine::all(),
+                assets.clone(),
+                assets.join("submarine/sfx"),
+            ),
+        ]
     }
 
     #[test]
     fn every_recipe_has_a_unique_name_and_real_sources() {
-        let mut names = std::collections::BTreeSet::new();
-        for r in recipes::all() {
-            assert!(names.insert(r.name), "{} twice", r.name);
-            for l in &r.layers {
-                if let Source::File(p) = l.source {
-                    assert!(src_dir().join(p).exists(), "{}: {p} missing", r.name);
+        for (all, src, _) in sets() {
+            let mut names = std::collections::BTreeSet::new();
+            for r in all {
+                assert!(names.insert(r.name), "{} twice", r.name);
+                for l in &r.layers {
+                    if let Source::File(p) = l.source {
+                        assert!(src.join(p).exists(), "{}: {p} missing", r.name);
+                    }
                 }
             }
         }
     }
 
     #[test]
+    fn ship_in_a_bottle_is_made_of_recordings() {
+        for r in recipes::submarine::all() {
+            let real = |l: &Layer| matches!(l.source, Source::File(_));
+            assert!(r.layers.iter().all(real), "{} is synthesised", r.name);
+        }
+    }
+
+    #[test]
     fn every_baked_file_matches_a_recipe() {
-        let baked = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../assets/wnrpg/sfx");
-        for r in recipes::all() {
-            let path = baked.join(format!("{}.wav", r.name));
-            let bytes = std::fs::read(&path)
-                .unwrap_or_else(|_| panic!("{} not baked; run cargo run -p wnrpg-sfx", r.name));
-            assert_eq!(&bytes[0..4], b"RIFF");
+        for (all, _, baked) in sets() {
+            for r in all {
+                let path = baked.join(format!("{}.wav", r.name));
+                let bytes = std::fs::read(&path)
+                    .unwrap_or_else(|_| panic!("{} not baked; run cargo run -p wnrpg-sfx", r.name));
+                assert_eq!(&bytes[0..4], b"RIFF");
+            }
         }
     }
 }

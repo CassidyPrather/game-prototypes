@@ -168,6 +168,7 @@ uniform float far;
 uniform float px;
 uniform float paint;
 uniform float now;
+uniform float two;
 uniform vec3 ink;
 uniform vec3 soft;
 uniform vec3 s0;
@@ -194,6 +195,11 @@ void main() {
     vec3 c;
     float ka = floor(a.b * 255. + .5), ax = floor(ka / 32.), k = ka - 32. * ax;
     float f = 6.4 * px;
+    if (two > .5) {
+        // Only there to stand somebody in front of.
+        gl_FragColor = vec4(b.r < .998 && b.b > .42 ? s2 : s1, 1.);
+        return;
+    }
     if (b.r > .998) {
         // Nothing there: the sea.
         float v = (1. - u.y) * 2.;
@@ -267,6 +273,8 @@ void main() {
     float z = dep(texture2D(B, gl_FragCoord.xy / R));
     float a = col.a;
     if (z < cp.w - .3) {
+        // All but solid: out of sight is out of sight.
+        if (a > .993 && a < .999) discard;
         vec2 p = mod(floor(gl_FragCoord.xy / (2. * px)), 2.);
         if (p.x + p.y > .5) discard;
         a *= .5;

@@ -33,7 +33,7 @@ without reading; the name is there so a shelf of them stays usable.
 | Escape | Leave a prototype for the menu (Amoeba first spends it closing its own panels) |
 | The back arrow in a corner, tapped or clicked | Leave a prototype for the menu, on a screen with no Escape key |
 
-Leitmotif and Kitchen Garden are **delisted** (`GameId::delisted`): the
+Leitmotif, Kitchen Garden and Ship in a Bottle are **delisted** (`GameId::delisted`): the
 carousel leaves them out, and they open by direct link. Pressing on past
 either end of the carousel, five times in a row, lets them in at that end
 until the page is reloaded. Only keys count, since a trackpad coasting to a
@@ -105,6 +105,10 @@ one.
   what you keep doing and asks for more of it. This is the pilot of
   **[wnrpg](docs/WNRPG.md)**, a framework for simultaneous-turn hex tactics
   that is meant to grow into a networked TTRPG table.
+- **[Ship in a Bottle](docs/SHIP_IN_A_BOTTLE.md)**: three hijackers take a
+  submarine from its crew while something outside takes it from all of them.
+  You plan a round as panels of a comic page, and then the page is drawn,
+  with whatever went wrong.
 
 ## Taste
 
@@ -148,6 +152,7 @@ tagged so it also appears at
 | Small Hours | `small-hours` | [Small Hours](https://wirenook.net/blog/reflections/small-hours/) |
 | Windfall | `windfall` | not yet written |
 | Lantern Line | `lantern-line` | not yet written |
+| Ship in a Bottle | `ship-in-a-bottle` | not yet written |
 
 The slug is also the game's crate, `games/<slug>/`, and its `GameId::slug` in
 `src/shell.rs`. When a new one is published, link it here and at the top of
@@ -236,8 +241,9 @@ Benchmark: `cargo bench -p leitmotif --bench sim_bench -- --quick` (and
 
 Amoeba's whole-playthrough bots: `cargo test --release -p amoeba -- --ignored`
 
-Rebake Lantern Line's sounds: `cargo run -p wnrpg-sfx`. (Run the game itself
-from the repository root, so it finds them.)
+Rebake Lantern Line's sounds: `cargo run -p wnrpg-sfx wnrpg`, and Ship in a
+Bottle's: `cargo run -p wnrpg-sfx submarine`. (Run either game itself from the
+repository root, so it finds them.)
 
 Small Hours' workbench, each night's par and a way to keep it:
 `cargo run --release -p small-hours --example small_hours_lab`

@@ -403,6 +403,40 @@ impl Kit<'_> {
     }
 }
 
+/// A speech balloon: its middle, half its size, and where its tail ends.
+pub fn balloon(k: &Kit, at: Vec2, half: Vec2, tip: Vec2) {
+    let round = |extra: f32| -> Vec<Vec2> {
+        (0..32)
+            .map(|i| {
+                let a = i as f32 * std::f32::consts::TAU / 32.0;
+                // Rounder than a box and squarer than an oval.
+                let soft = |v: f32| v.signum() * v.abs().powf(0.6);
+                at + vec2(
+                    soft(a.cos()) * (half.x + extra),
+                    soft(a.sin()) * (half.y + extra),
+                )
+            })
+            .collect()
+    };
+    let way = (tip - at).normalize_or_zero();
+    let up = (tip.y - at.y).signum();
+    let side = (tip.x - at.x).signum();
+    let root = at + vec2(half.x * 0.3 * side, half.y * 0.55 * up);
+    let broad = half.y * 0.42;
+    let tail = |extra: f32| {
+        [
+            root - vec2(broad + extra, 0.0),
+            root + vec2(broad + extra, 0.0),
+            tip + way * extra * 1.8,
+        ]
+    };
+    let e = 3.5 * k.u;
+    fill(&round(e), k.ink.ink);
+    fill(&tail(e), k.ink.ink);
+    fill(&round(0.0), PAPER);
+    fill(&tail(0.0), PAPER);
+}
+
 /// Space Trucking's alphabet: four points on a 4 by 5 grid for each letter,
 /// from a hash of it, in a glyph one wide and one tall.
 #[must_use]
@@ -588,13 +622,10 @@ pub mod icons {
     pub const FOCUS: &str = "M12 8.5a3.5 3.5 0 1 0 .01 0M12 3v2.5M12 18.5V21M3 12h2.5M18.5 12H21";
     pub const COURSE: &str = "M12 3a9 9 0 1 0 .01 0M15.5 8.5l-2 5-5 2 2-5z";
     pub const BEACON: &str = "M12 13v8M9 21h6M12 9.5a1.8 1.8 0 1 0 .01 0M7.5 15a6 6 0 0 1 0-8.5M16.5 15a6 6 0 0 0 0-8.5M4.5 18a10.2 10.2 0 0 1 0-14.5M19.5 18a10.2 10.2 0 0 0 0-14.5";
-    pub const PLAY: &str = "M7 4.5v15l12-7.5z";
     pub const UNDO: &str = "M9 7 4.5 11.5 9 16M4.5 11.5H15a4.5 4.5 0 0 1 0 9h-3";
     pub const LOCK: &str = "M6 11h12v9H6zM8.5 11V8a3.5 3.5 0 0 1 7 0v3M12 14.5v2.5";
     pub const OPEN: &str = "M6 11h12v9H6zM8.5 11V8a3.5 3.5 0 0 1 6.8-1.2M12 14.5v2.5";
     pub const BOAT: &str = "M3 13c0-3 3.5-4.5 9-4.5s9 1.5 9 4.5-3.5 4.5-9 4.5S3 16 3 13zM10 8.5V5h4v3.5M8 13h.01M12 13h.01M16 13h.01";
-    pub const TURN_LEFT: &str = "M5 12a7 4 0 0 1 14 0c0 2.2-3 4-7 4M8 9.5 5 12.5 2 9.5";
-    pub const TURN_RIGHT: &str = "M19 12a7 4 0 0 0-14 0c0 2.2 3 4 7 4M16 9.5l3 3 3-3";
     pub const WATER: &str = "M3 9c2 0 2-1.5 4.5-1.5S10 9 12 9s2-1.5 4.5-1.5S19 9 21 9M3 14c2 0 2-1.5 4.5-1.5S10 14 12 14s2-1.5 4.5-1.5S19 14 21 14M3 19c2 0 2-1.5 4.5-1.5S10 19 12 19s2-1.5 4.5-1.5S19 19 21 19";
     pub const CLOSE: &str = "M6 6l12 12M18 6 6 18";
     pub const SOUND: &str =
@@ -621,13 +652,10 @@ mod tests {
             icons::FOCUS,
             icons::COURSE,
             icons::BEACON,
-            icons::PLAY,
             icons::UNDO,
             icons::LOCK,
             icons::OPEN,
             icons::BOAT,
-            icons::TURN_LEFT,
-            icons::TURN_RIGHT,
             icons::WATER,
             icons::CLOSE,
             icons::SOUND,

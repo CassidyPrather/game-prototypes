@@ -89,6 +89,7 @@ const fn card_type(l: &Layout) -> Type {
 
 impl Planning {
     /// Lay the card out. Drawing it and pressing it have to agree.
+    #[allow(clippy::too_many_lines)] // Top to bottom, one line of the card at a time.
     pub(super) fn card(&self, k: &Kit) -> Option<Card> {
         let a = self.chosen()?;
         let g = &self.then;
@@ -245,7 +246,9 @@ impl Planning {
         let y = y * u;
         let round = format!("Round {}", g.round);
         let at = vec2(x, size.mul_add(0.36 * u, y));
-        k.text(&round, at, Face::Shout, size, p.ink, Align::Left);
+        let hot = self.hovers && self.corner_at().contains(self.at);
+        let colour = if hot { p.rust } else { p.ink };
+        k.text(&round, at, Face::Shout, size, colour, Align::Left);
         x += k.wide(&round, Face::Shout, size) + if wide { 30.0 } else { 12.0 } * u;
         let row = if l.shape == Shape::Short {
             x = 10.0f32.mul_add(u, l.room);
@@ -272,6 +275,18 @@ impl Planning {
         if l.shape != Shape::Short {
             self.wet(k, x, y);
         }
+    }
+
+    /// The round's number, which is also the way back to the cover.
+    #[must_use]
+    pub fn corner_at(&self) -> Rect {
+        let l = self.layout;
+        let (w, h) = match l.shape {
+            Shape::Wide => (150.0, 50.0),
+            Shape::Tall => (96.0, 46.0),
+            Shape::Short => (110.0, 26.0),
+        };
+        Rect::new(l.room, 0.0, w * l.u, h * l.u)
     }
 
     /// The rooms with water in them, and only those.
@@ -368,9 +383,9 @@ impl Planning {
             let at = vec2(x, y + 19.0 * u);
             k.text(name, at, Face::Bold, 14.0, p.ink, Align::Left);
             let mut x = x;
-            for b in 0..2 {
+            for act in &self.plans[id].acts {
                 if ours {
-                    let full = self.plans[id].acts[b].is_some();
+                    let full = act.is_some();
                     let r = Rect::new(x, y + 27.0 * u, 14.0 * u, 11.0 * u);
                     k.boxed(r, if full { p.rust } else { PAPER }, 2.0);
                     x += 17.0 * u;

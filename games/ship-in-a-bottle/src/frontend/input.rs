@@ -1,10 +1,11 @@
 //! What the player did this frame, whatever they did it with.
 
 use macroquad::input::{
-    KeyCode, MouseButton, TouchPhase, get_keys_pressed, is_key_down, is_mouse_button_down,
+    KeyCode, MouseButton, Touch, TouchPhase, get_keys_pressed, is_key_down, is_mouse_button_down,
     is_mouse_button_pressed, is_mouse_button_released, mouse_position, mouse_wheel, touches,
 };
 use macroquad::math::{Rect, Vec2, vec2};
+use macroquad::miniquad::window::dpi_scale;
 
 /// A press that moves further than this, in logical pixels, is a drag.
 const SLOP: f32 = 9.0;
@@ -44,7 +45,7 @@ impl Input {
     }
 
     #[must_use]
-    pub fn over(&self, r: Rect) -> bool {
+    pub const fn over(&self, r: Rect) -> bool {
         self.hovers && r.contains(self.at)
     }
 
@@ -68,6 +69,12 @@ pub struct Pointer {
     down_for: f32,
 }
 
+/// Where a finger is, in the units of everything else. macroquad gives the
+/// mouse in logical pixels, but fingers in the screen's own.
+fn finger(t: &Touch) -> Vec2 {
+    t.position / dpi_scale()
+}
+
 impl Pointer {
     pub fn read(&mut self, dt: f32) -> Input {
         let fingers = touches();
@@ -83,7 +90,7 @@ impl Pointer {
         let alive: Vec<Vec2> = fingers
             .iter()
             .filter(|t| !matches!(t.phase, TouchPhase::Ended | TouchPhase::Cancelled))
-            .map(|t| t.position)
+            .map(finger)
             .collect();
         // Two fingers are a pinch, and nothing else until both are up.
         if let [a, b, ..] = alive[..] {
@@ -100,7 +107,7 @@ impl Pointer {
         // for both.
         let at = fingers
             .first()
-            .map_or_else(|| Vec2::from(mouse_position()), |t| t.position);
+            .map_or_else(|| Vec2::from(mouse_position()), finger);
         out.at = at;
         if is_mouse_button_pressed(MouseButton::Left) {
             self.from = Some(at);

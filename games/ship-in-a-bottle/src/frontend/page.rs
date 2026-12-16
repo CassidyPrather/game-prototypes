@@ -21,6 +21,7 @@ use super::palette::{PAPER, Palette};
 use super::printer::View;
 use super::scene;
 use super::shots::{self, Shot};
+use super::sound;
 
 /// A page never has more than this many.
 const PANELS: usize = 8;
@@ -112,6 +113,15 @@ impl Panel {
     }
 }
 
+/// Room left on the end of a row.
+#[derive(Clone, Copy, Debug)]
+struct Open {
+    /// Its left edge, at the top and at the bottom.
+    left: (f32, f32),
+    y: f32,
+    high: f32,
+}
+
 struct Asking {
     ask: Ask,
     panel: usize,
@@ -135,6 +145,7 @@ pub struct Page {
     window: Vec2,
     /// The bottom of what is laid out.
     foot: f32,
+    open: Option<Open>,
     scroll: f32,
     /// Seconds since the last panel landed.
     over: f32,
@@ -166,7 +177,8 @@ fn worth(m: &Moment, later: &[Moment]) -> i32 {
         Kind::Walked {
             stopped: Some(Stop::Ambushed(_)),
             ..
-        } => 8,
+        }
+        | Kind::Loomed(_) => 8,
         // Where somebody went is in their next panel, if they have one.
         Kind::Walked { path, .. } if path.is_empty() || again(who) => 0,
         Kind::Walked { .. } => {
@@ -184,7 +196,7 @@ fn worth(m: &Moment, later: &[Moment]) -> i32 {
             (Act::Use(_), _) => 5,
             _ => 3,
         },
-        Kind::Interrupted { .. } | Kind::Chose { .. } => 9,
+        Kind::Interrupted { .. } | Kind::Chose { .. } | Kind::Struck { .. } | Kind::BeaconSent => 9,
         Kind::Staggered(_) => {
             if ours {
                 6
@@ -200,10 +212,7 @@ fn worth(m: &Moment, later: &[Moment]) -> i32 {
                 2
             }
         }
-        Kind::Loomed(_) => 8,
-        Kind::Struck { .. } => 9,
         Kind::Swept(_) => 6,
-        Kind::BeaconSent => 9,
         Kind::Died(_) => 11,
         Kind::Mourned(_) => 10,
         Kind::Defected(_) => 12,
@@ -212,7 +221,7 @@ fn worth(m: &Moment, later: &[Moment]) -> i32 {
 }
 
 /// How wide a panel wants to be, against the others in its row.
-fn weight(m: &Moment) -> f32 {
+const fn weight(m: &Moment) -> f32 {
     match &m.kind {
         Kind::Walked { stopped, .. } if !matches!(stopped, Some(Stop::Ambushed(_))) => 1.0,
         Kind::Turned { .. } | Kind::Flooded { .. } | Kind::Staggered(_) => 1.0,
@@ -249,7 +258,7 @@ const fn entrance(k: &Kind) -> Entrance {
 }
 
 /// The one sound a panel makes, on its key pose.
-const fn sound(k: &Kind) -> Option<&'static str> {
+const fn heard(k: &Kind) -> Option<&'static str> {
     Some(match k {
         Kind::Walked {
             stopped: Some(Stop::Ambushed(_)),
@@ -333,6 +342,7 @@ impl Page {
             settling: None,
             window: Vec2::ZERO,
             foot: 0.0,
+            open: None,
             scroll: 0.0,
             over: 0.0,
             bangs: 0,
@@ -356,6 +366,23 @@ impl Page {
         &self.round.moments
     }
 
+    /// The ship as the panel that is playing has it.
+    #[must_use]
+    pub fn seen(&self) -> &Game {
+        let p = self.shown.checked_sub(1).and_then(|i| self.panels.get(i));
+        p.map_or(&self.round.game, |p| p.shot.ship(p.time()))
+    }
+
+    /// Whether something is about to hit something: the quiet before it.
+    #[must_use]
+    pub fn hush(&self) -> bool {
+        let p = self.shown.checked_sub(1).and_then(|i| self.panels.get(i));
+        p.is_some_and(|p| {
+            let left = WAIT + p.shot.turn - p.age;
+            p.shot.kick && (0.0..0.12).contains(&left)
+        })
+    }
+
     /// Lay out everything that has happened since the last time.
     fn lay(&mut self) {
         let all = &self.round.moments;
@@ -367,6 +394,16 @@ impl Page {
             .map(|&i| (worth(&all[i], &all[i + 1..]), i))
             .filter(|w| w.0 > 1)
             .collect();
+        // Once is enough for rising water: the deepest of it.
+        let depth = |i: usize| match all[i].kind {
+            Kind::Flooded { level, .. } => Some(level),
+            _ => None,
+        };
+        let deepest = picked
+            .iter()
+            .filter_map(|w| Some((depth(w.1)?, w.1)))
+            .max_by_key(|d| d.0);
+        picked.retain(|w| depth(w.1).is_none() || deepest.is_some_and(|d| d.1 == w.1));
         // Leave room for what is still to come.
         let spare = if asks { 3 } else { 0 };
         let room = PANELS.saturating_sub(self.panels.len() + spare).max(2);
@@ -392,19 +429,30 @@ impl Page {
         } else {
             (18.0 * u, 10.0 * u)
         };
-        let rows = rows(
-            &chosen.iter().map(weight).collect::<Vec<f32>>(),
-            if tall { 2.1 } else { 4.6 },
-        );
+        let most = if tall { 2.1 } else { 4.6 };
+        let weights: Vec<f32> = chosen.iter().map(weight).collect();
+        let edges = (edge, w - edge);
+        // The last row may have been left with room on the end of it.
+        let mut from = 0;
+        if let Some(o) = self.open.take() {
+            let room = (edges.1 - o.left.0.max(o.left.1)) / (edges.1 - edges.0) * most;
+            from = if weights.len() > 1 && weights[0] + weights[1] <= room * 1.1 {
+                2
+            } else {
+                1
+            };
+            let end = (edges.1, edges.1);
+            self.row(&chosen[..from], (o.left, end), (o.y, o.high));
+        }
+        let rows = rows(&weights[from..], most);
         let top = if self.panels.is_empty() {
             edge
         } else {
             self.foot + gap
         };
-        let left = h - top - edge;
         let n = rows.len() as f32;
-        let even = gap.mul_add(-(n - 1.0), left) / n;
-        let high = if tall {
+        let even = gap.mul_add(-(n - 1.0), h - top - edge) / n;
+        let usual = if tall {
             if asks { 0.0 } else { even }.clamp(165.0 * u, 260.0 * u)
         } else if asks {
             h * 0.43
@@ -412,55 +460,76 @@ impl Page {
             even.clamp(h * 0.3, h * 0.62)
         };
         let mut y = top;
-        for row in rows {
-            let total: f32 = row.clone().map(|i| weight(&chosen[i])).sum();
-            let one = row.len() == 1 && matches!(chosen[row.start].kind, Kind::Defected(_));
-            let high = if one && !tall {
-                h - edge * 2.0
-            } else if one {
-                h * 0.6
-            } else {
-                high
-            };
-            let wide = w - edge * 2.0;
-            let mut x = edge;
-            // The gutters slant, one way and then the other.
-            let before = self.panels.len();
-            let lean = |i: usize| {
-                let way = if (i + before) % 2 == 0 { 1.0 } else { -1.0 };
-                way * (high * 0.09).min(26.0 * u)
-            };
-            let (first, last) = (row.start, row.end - 1);
-            for i in row {
-                let m = &chosen[i];
-                let to = x + wide * weight(m) / total;
-                let (a, b) = (
-                    if i == first {
-                        (edge, edge)
-                    } else {
-                        let s = lean(i);
-                        (x + s + gap * 0.5, x - s + gap * 0.5)
-                    },
-                    if i == last {
-                        (w - edge, w - edge)
-                    } else {
-                        let s = lean(i + 1);
-                        (to + s - gap * 0.5, to - s - gap * 0.5)
-                    },
-                );
-                let quad = vec![
-                    vec2(a.0, y),
-                    vec2(b.0, y),
-                    vec2(b.1, y + high),
-                    vec2(a.1, y + high),
-                ];
-                let panel = self.panel(m, quad, before + i - first);
-                self.panels.push(panel);
-                x = to;
+        let count = rows.len();
+        for (n, row) in rows.into_iter().enumerate() {
+            let row = row.start + from..row.end + from;
+            if row.is_empty() {
+                continue;
             }
+            let high = match chosen[row.start].kind {
+                Kind::Defected(_) if tall => h * 0.6,
+                Kind::Defected(_) => edge.mul_add(-2.0, h),
+                _ => usual,
+            };
+            let total: f32 = weights[row.clone()].iter().sum();
+            // A row that stops to ask only takes what it needs, and what
+            // comes of it goes on the end.
+            let part = (total / (most * 0.63)).min(1.0);
+            let end = if asks && !tall && n + 1 == count && part < 0.8 {
+                let x = (edges.1 - edges.0).mul_add(part, edge);
+                let s = (high * 0.09).min(26.0 * u);
+                self.open = Some(Open {
+                    left: (x - s + gap * 0.5, x + s + gap * 0.5),
+                    y,
+                    high,
+                });
+                (x - s - gap * 0.5, x + s - gap * 0.5)
+            } else {
+                (edges.1, edges.1)
+            };
+            self.row(&chosen[row], ((edge, edge), end), (y, high));
             y += high + gap;
+            self.foot = y - gap;
         }
-        self.foot = y - gap;
+    }
+
+    /// Lay out one row, between two edges that may slant: each is where it
+    /// is at the top, and at the bottom.
+    fn row(
+        &mut self,
+        all: &[Moment],
+        (start, end): ((f32, f32), (f32, f32)),
+        (y, high): (f32, f32),
+    ) {
+        let u = unit(self.window.x, self.window.y);
+        let tall = shape(self.window.x, self.window.y) == Shape::Tall;
+        let gap = if tall { 7.0 } else { 10.0 } * u;
+        let total: f32 = all.iter().map(weight).sum();
+        let before = self.panels.len();
+        let (from, to) = (f32::midpoint(start.0, start.1), f32::midpoint(end.0, end.1));
+        let mut left = start;
+        let mut sum = 0.0;
+        for (i, m) in all.iter().enumerate() {
+            sum += weight(m);
+            // The gutters slant, one way and then the other.
+            let way = if (i + before) % 2 == 0 { -1.0 } else { 1.0 };
+            let s = way * (high * 0.09).min(26.0 * u);
+            let x = (to - from).mul_add(sum / total, from);
+            let right = if i + 1 == all.len() {
+                end
+            } else {
+                (x + s - gap * 0.5, x - s - gap * 0.5)
+            };
+            let quad = vec![
+                vec2(left.0, y),
+                vec2(right.0, y),
+                vec2(right.1, y + high),
+                vec2(left.1, y + high),
+            ];
+            let panel = self.panel(m, quad, before + i);
+            self.panels.push(panel);
+            left = (right.0 + gap, right.1 + gap);
+        }
     }
 
     fn panel(&mut self, m: &Moment, quad: Vec<Vec2>, n: usize) -> Panel {
@@ -480,7 +549,7 @@ impl Page {
         let side = m.who.map_or(Side::Crew, |w| m.before.people[w].side);
         // Words and noises go where nobody's face is.
         let heads = shot.heads(aspect);
-        let mut taken = heads;
+        let mut taken = heads.clone();
         let mut free = |spots: &[Vec2]| -> Vec2 {
             let room = |s: &Vec2| {
                 let far = |h: &Vec2| ((*h - *s) * vec2(aspect.min(1.6), 1.0)).length();
@@ -520,8 +589,8 @@ impl Page {
                 at: bang_at,
                 turn: if n % 2 == 0 { -0.2 } else { 0.16 },
             }),
-            speech: speech(&m.kind),
-            sound: sound(&m.kind),
+            speech: speech(&m.kind).filter(|_| !heads.is_empty()),
+            sound: heard(&m.kind),
             sounded: false,
             asks: interrupted && self.round.ask().is_some(),
             view: None,
@@ -544,6 +613,7 @@ impl Page {
             self.used = 0;
             self.bangs = 0;
             self.foot = 0.0;
+            self.open = None;
             self.lay();
             self.shown = was.min(self.panels.len());
             for p in &mut self.panels[..self.shown] {
@@ -583,12 +653,15 @@ impl Page {
         done
     }
 
+    /// Whether the last panel has landed, and there are no more to come.
+    #[allow(clippy::missing_const_for_fn)] // `Vec::len` in a const is newer than our MSRV.
+    fn done(&self) -> bool {
+        self.asking.is_none() && self.shown == self.panels.len() && self.over > 0.35
+    }
+
     /// Bring the next panel in.
     fn start(&mut self) {
-        const LAND: [&str; 8] = [
-            "land0", "land1", "land2", "land3", "land4", "land5", "land6", "land7",
-        ];
-        self.cues.push(LAND[self.shown.min(7)]);
+        self.cues.push(sound::LAND[self.shown.min(7)]);
         self.shown += 1;
     }
 
@@ -626,7 +699,8 @@ impl Page {
         }
         self.over += dt;
         let ready = self.over > 0.35;
-        (skip && !skipped && ready) || (self.auto && self.over > 1.6)
+        (skip && !skipped && ready)
+            || (self.auto && self.over > if self.after().end.is_some() { 5.0 } else { 1.6 })
     }
 
     fn answer(&mut self, desk: &Desk, input: &Input, dt: f32) {
@@ -756,7 +830,7 @@ impl Page {
                 }
                 Entrance::Slide => pose.by.x += (1.0 - out) * (w - r.x),
                 Entrance::Drop => {
-                    pose.by.y -= (1.0 - over) * (r.y - self.scroll + r.h).max(h * 0.3)
+                    pose.by.y -= (1.0 - over) * (r.y - self.scroll + r.h).max(h * 0.3);
                 }
                 Entrance::Tilt => {
                     pose.by.x -= (1.0 - over) * (r.x + r.w);
@@ -813,7 +887,10 @@ impl Page {
                 let f = i as f32;
                 match shape(w, h) {
                     Shape::Wide => {
-                        let (cw, ch) = (262.0 * u, 318.0 * u);
+                        let why = a.ask.ways.iter().filter_map(|w| w.odds.as_ref());
+                        let why = why.map(|o| o.why.len()).max().unwrap_or(0) as f32;
+                        let ch = why.min(6.0).mul_add(19.0, 206.0) * u;
+                        let cw = 262.0 * u;
                         let x = (cw + 16.0 * u).mul_add(f - n as f32, w - 34.0 * u);
                         Rect::new(x, h - ch - 34.0 * u, cw, ch)
                     }
@@ -825,7 +902,12 @@ impl Page {
                     Shape::Short => {
                         let x = w * 0.5;
                         let ch = (h - 26.0 * u) / 3.0;
-                        Rect::new(x, (ch + 5.0 * u).mul_add(f, 8.0 * u), w - x - 10.0 * u, ch)
+                        Rect::new(
+                            x,
+                            (ch + 5.0 * u).mul_add(f - n as f32, h - 3.0 * u),
+                            w - x - 10.0 * u,
+                            ch,
+                        )
                     }
                 }
             })
@@ -850,9 +932,28 @@ impl Page {
             }
             self.draw_panel(desk, &k, i);
         }
+        if let Some(end) = self.after().end.filter(|_| self.done()) {
+            let late = ((self.over - 0.5) / 0.35).clamp(0.0, 1.0);
+            let late = if desk.still { 1.0 } else { late };
+            let text = words::end(end);
+            let mut size = 84.0;
+            while k.wide(text, Face::Shout, size) > w * 0.8 && size > 12.0 {
+                size -= 2.0;
+            }
+            let at = vec2(w * 0.5, h - size * 1.15 * k.u);
+            let at = if shape(w, h) == Shape::Wide {
+                at
+            } else {
+                at - vec2(0.0, 56.0 * k.u)
+            };
+            if late > 0.0 {
+                let size = size * (1.0 + (1.0 - late) * 0.4);
+                k.shout(text, at, size, PAPER, Align::Middle, -0.04);
+            }
+        }
         if let Some(a) = &self.asking {
             self.draw_ask(desk, &k, a);
-        } else if self.shown == self.panels.len() && self.over > 0.35 && !self.auto {
+        } else if self.done() && !self.auto {
             let u = k.u;
             let r = Rect::new(w - 118.0 * u, h - 62.0 * u, 100.0 * u, 46.0 * u);
             let hot = self.hovers && r.contains(self.at);
@@ -909,7 +1010,10 @@ impl Page {
                 r.x + r.w * 0.94 - wide
             };
             let b = Rect::new(x, r.y + r.h * 0.1, wide, size * 3.0 * u);
-            balloon(k, b, pose.put(b.center()), pose.grow, p.left);
+            let at = pose.put(b.center());
+            let half = b.size() * 0.5 * pose.grow;
+            let way = if p.left { 0.62 } else { -0.62 };
+            kit::balloon(k, at, half, at + vec2(half.x * way, half.y * 1.9));
             k.runes(
                 s,
                 pose.put(b.center()),
@@ -921,7 +1025,12 @@ impl Page {
         }
         if let Some(roll) = &p.roll {
             let at = pose.put(vec2(r.x, r.y) + corner(p));
-            roll_bar(k, at, roll, t - p.shot.turn, p.side, desk.still);
+            // Smaller in a small panel, or it is all there is to see.
+            let small = Kit {
+                u: u * (r.h / u / 225.0).clamp(0.64, 1.1),
+                ..*k
+            };
+            roll_bar(&small, at, roll, t - p.shot.turn, p.side, desk.still);
         }
         if let Some(s) = p.stamp.as_ref().filter(|_| happened) {
             let mut size = (r.h * 0.085 / u).clamp(13.0, 24.0);
@@ -935,9 +1044,12 @@ impl Page {
                 size * 1.75 * u,
             );
             let at = vec2(
-                (r.w - w).mul_add(p.stamp_at, r.x)
-                    + w * 0.5
-                    + r.w * 0.06 * 2.0f32.mul_add(-p.stamp_at, 1.0),
+                // Inside the slant.
+                if p.stamp_at < 0.5 {
+                    r.w.mul_add(0.04, p.quad[3].x.max(r.x)) + w * 0.5
+                } else {
+                    r.w.mul_add(-0.04, p.quad[2].x) - w * 0.5
+                },
                 r.y + r.h - h * 0.5 - r.h * 0.06,
             );
             let turn = pose.turn - 0.045;
@@ -1083,35 +1195,6 @@ fn roll_bar(k: &Kit, at: Vec2, roll: &Roll, since: f32, side: Side, still: bool)
             kit::stroke(&[m + vec2(s, -s), m + vec2(-s, s)], 3.2 * u, p.alarm);
         }
     }
-}
-
-/// A speech balloon, with its tail towards the middle of the panel.
-fn balloon(k: &Kit, b: Rect, at: Vec2, grow: f32, left: bool) {
-    let (u, p) = (k.u, k.ink);
-    let (w, h) = (b.w * 0.5 * grow, b.h * 0.5 * grow);
-    let round = |extra: f32| -> Vec<Vec2> {
-        (0..28)
-            .map(|i| {
-                let a = i as f32 * std::f32::consts::TAU / 28.0;
-                // Rounder than a box and squarer than an oval.
-                let soft = |v: f32| v.signum() * v.abs().powf(0.6);
-                at + vec2(soft(a.cos()) * (w + extra), soft(a.sin()) * (h + extra))
-            })
-            .collect()
-    };
-    let way = if left { 1.0 } else { -1.0 };
-    let tail = |extra: f32| {
-        [
-            at + vec2((w * 0.1 - extra) * way, h * 0.6),
-            at + vec2((w * 0.5 + extra) * way, h * 0.6),
-            at + vec2((w * 0.62 + extra) * way, h * 1.75 + extra * 1.6),
-        ]
-    };
-    let e = 3.5 * u;
-    kit::fill(&round(e), p.ink);
-    kit::fill(&tail(e), p.ink);
-    kit::fill(&round(0.0), PAPER);
-    kit::fill(&tail(0.0), PAPER);
 }
 
 /// What a way of going on would have them do.

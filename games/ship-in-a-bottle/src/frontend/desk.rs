@@ -52,11 +52,15 @@ impl Desk<'_> {
     pub fn expose(&self, view: &mut View, shot: &Shot, t: f32) {
         let g = shot.ship(t);
         let a = self.assets;
-        let ship = scene::scene(g, 0.6);
+        let mut ship = scene::scene(g, 0.6);
+        ship.flat = shot.flat;
         let poses = shot.poses(t);
-        let people = scene::figures(g, &poses, &a.drawings, self.ink, shot.camera.eye);
+        let mut people = scene::figures(g, &poses, &a.drawings, self.ink, shot.camera.eye);
+        for p in &mut people {
+            p.clear = shot.flat;
+        }
         let mut marks = shot.marks(t, self.ink);
-        if !shot.eye {
+        if !shot.eye && !shot.flat {
             shots::lamps(&mut marks, g, &shot.camera, self.ink);
         }
         let now = if self.still { 0.0 } else { self.now };

@@ -21,10 +21,13 @@ use super::printer::{Printer, Sheet};
 /// Where it all is, relative to the page or the working directory.
 const DIR: &str = "assets/submarine";
 
+/// What a file turns into: its bytes, or nothing.
+type Coming = Pin<Box<dyn Future<Output = Option<Vec<u8>>>>>;
+
 /// A file on its way.
 struct Fetch {
     path: String,
-    coming: Option<Pin<Box<dyn Future<Output = Option<Vec<u8>>>>>>,
+    coming: Option<Coming>,
     got: Option<Vec<u8>>,
 }
 
@@ -118,6 +121,13 @@ impl Loading {
         here as f32 / self.files.len() as f32
     }
 
+    /// The fraction that had come, last time.
+    #[must_use]
+    pub fn part(&self) -> f32 {
+        let here = self.files.iter().filter(|f| f.coming.is_none()).count();
+        here as f32 / self.files.len() as f32
+    }
+
     /// Make everything from what has come.
     pub fn finish(&self) -> Result<Assets, String> {
         let want = |i: usize| {
@@ -154,17 +164,15 @@ impl Loading {
         let first = 3 + FONTS.len();
         let mut sheets = Vec::new();
         let mut drawings = Vec::new();
-        for who in 0..ROLES.len() {
+        for (who, role) in ROLES.iter().enumerate() {
             // Somebody whose sheet is missing is played by somebody else,
             // rather than not at all.
             let have = |w: usize| {
                 let (j, p) = (first + w * 2, first + w * 2 + 1);
                 self.files[j].got.is_some() && self.files[p].got.is_some()
             };
-            let side = ROLES[who].side;
-            let cast = [who]
-                .into_iter()
-                .chain((0..ROLES.len()).filter(|&w| ROLES[w].side == side))
+            let cast = std::iter::once(who)
+                .chain((0..ROLES.len()).filter(|&w| ROLES[w].side == role.side))
                 .chain(0..ROLES.len())
                 .find(|&w| have(w))
                 .ok_or("there is nobody to draw")?;
@@ -175,14 +183,14 @@ impl Loading {
             texture.set_filter(FilterMode::Nearest);
             let cell = vec2(doc.get("cell").at(0).f32(), doc.get("cell").at(1).f32());
             let unit = doc.get("units_per_px").f32();
-            let foot = doc.get("foot").at(1).f32();
+            let ground = doc.get("foot").at(1).f32();
             sheets.push(Some(Sheet {
                 texture,
                 cell,
                 cols: doc.get("cols").size().max(1),
                 unit,
-                sole: (cell.y - foot) * unit,
-                head: (foot - crown(&image, cell)) * unit,
+                sole: (cell.y - ground) * unit,
+                head: (ground - crown(&image, cell)) * unit,
             }));
             drawings.push(Drawings::read(&doc));
         }

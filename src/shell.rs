@@ -30,12 +30,14 @@ pub enum GameId {
     /// A night shift of lamplighters on an overgrown tram line: wnrpg's
     /// pilot, simultaneous turns on hexes.
     LanternLine,
+    /// A hijacking under water, planned and played as pages of a comic.
+    ShipInABottle,
 }
 
 impl GameId {
     /// Every prototype, in the order the menu lists them, along with the
     /// [`delisted`](Self::delisted) ones it does not.
-    pub const ALL: [Self; 8] = [
+    pub const ALL: [Self; 9] = [
         Self::Leitmotif,
         Self::SandNomad,
         Self::SpaceTrucking,
@@ -44,6 +46,7 @@ impl GameId {
         Self::SmallHours,
         Self::Windfall,
         Self::LanternLine,
+        Self::ShipInABottle,
     ];
 
     /// Whether the menu leaves this prototype out until someone goes looking
@@ -52,7 +55,10 @@ impl GameId {
     /// there has the same entries commented out, in its `content/games.md`.
     #[must_use]
     pub const fn delisted(self) -> bool {
-        matches!(self, Self::Leitmotif | Self::KitchenGarden)
+        matches!(
+            self,
+            Self::Leitmotif | Self::KitchenGarden | Self::ShipInABottle
+        )
     }
 
     /// Display name, the one piece of text the menu shows.
@@ -67,6 +73,7 @@ impl GameId {
             Self::SmallHours => "Small Hours",
             Self::Windfall => "Windfall",
             Self::LanternLine => "Lantern Line",
+            Self::ShipInABottle => "Ship in a Bottle",
         }
     }
 
@@ -85,6 +92,7 @@ impl GameId {
             Self::SmallHours => "small-hours",
             Self::Windfall => "windfall",
             Self::LanternLine => "lantern-line",
+            Self::ShipInABottle => "ship-in-a-bottle",
         }
     }
 }

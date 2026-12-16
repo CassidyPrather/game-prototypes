@@ -59,6 +59,8 @@ pub struct Scene {
     pub water: [f32; PLACES],
     /// Cool lights: where, and how bright.
     pub spots: [(Vec3, f32); 4],
+    /// In two tones, for standing somebody in front of.
+    pub flat: bool,
 }
 
 /// Somebody to draw.
@@ -68,13 +70,13 @@ pub struct Figure {
     pub sheet: usize,
     /// Where their feet are.
     pub at: Vec3,
-    /// Which way they face, in degrees, anticlockwise from the bow.
-    pub face: f32,
     pub cell: usize,
     pub mirrored: bool,
     pub side: Color,
     /// Only a hatched shape: where somebody means to be.
     pub ghost: bool,
+    /// Nothing is ever in front of them.
+    pub clear: bool,
     /// How much darker than their sheet, for a dark room.
     pub shade: f32,
 }
@@ -197,6 +199,7 @@ const PRINT: &[(&str, UniformType, usize)] = &[
     ("px", UniformType::Float1, 1),
     ("paint", UniformType::Float1, 1),
     ("now", UniformType::Float1, 1),
+    ("two", UniformType::Float1, 1),
     ("ink", UniformType::Float3, 1),
     ("soft", UniformType::Float3, 1),
     ("s0", UniformType::Float3, 1),
@@ -386,6 +389,7 @@ impl Printer {
         gl_bridge::with(|gl| Self::build(gl, doc, bin))
     }
 
+    #[allow(clippy::too_many_lines)] // Each pass set up in turn, once.
     fn build(gl: &mut dyn RenderingBackend, doc: &Json, bin: &[u8]) -> Result<Self, String> {
         let ship = [
             VertexAttribute::new("a", VertexFormat::Float3),
@@ -520,6 +524,7 @@ impl Printer {
         let old = self.tones.take();
         self.tones = Some(gl_bridge::with(|gl| {
             if let Some((a, b)) = old {
+                forget(gl);
                 gl.delete_texture(a);
                 gl.delete_texture(b);
             }
@@ -570,10 +575,11 @@ impl Printer {
             gl.apply_bindings(&b);
             Block::default()
                 .v2(w, h)
-                .f(FAR)
+                .f(if scene.flat { FAR * 1e4 } else { FAR })
                 .f(px)
                 .f(palette.paint)
                 .f(now)
+                .f(if scene.flat { 1.0 } else { 0.0 })
                 .rgb(palette.ink)
                 .rgb(palette.ship_line)
                 .rgb(palette.sea[0])
@@ -657,7 +663,7 @@ impl Printer {
             .f(f32::from(u8::from(f.mirrored)))
             .v2(w, h)
             .v2(all.x, all.y)
-            .f(FAR)
+            .f(if f.clear { FAR * 1e4 } else { FAR })
             .f(px)
             .f(f32::from(u8::from(f.ghost)))
             .f(f.shade)
@@ -845,9 +851,18 @@ impl View {
     }
 }
 
+/// Let go of every texture that is bound. miniquad remembers what it bound
+/// last, and would bind a deleted one again, or think that a new one with the
+/// same name already was.
+fn forget(gl: &mut dyn RenderingBackend) {
+    // For WebGL, this is all that ending a frame does.
+    gl.commit_frame();
+}
+
 impl Drop for View {
     fn drop(&mut self) {
         gl_bridge::with(|gl| {
+            forget(gl);
             for (pass, colour) in [self.what, self.lit, self.page] {
                 gl.delete_render_pass(pass);
                 gl.delete_texture(colour);

@@ -9,6 +9,8 @@
 //! To change a sound: edit its recipe here and run
 //! `cargo run -p wnrpg-sfx`, which rewrites `assets/wnrpg/sfx/`.
 
+pub mod submarine;
+
 /// E major pentatonic, and a few octaves of it.
 pub mod note {
     pub const E3: f32 = 164.81;
@@ -86,6 +88,10 @@ impl Layer {
     const fn cut(mut self, start: f32, len: f32) -> Self {
         self.cut = (start, len);
         self.fade_out = 0.03;
+        self
+    }
+    const fn fade(mut self, seconds: f32) -> Self {
+        self.fade_out = seconds;
         self
     }
     const fn rev(mut self) -> Self {

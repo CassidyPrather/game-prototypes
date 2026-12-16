@@ -17,9 +17,10 @@ use wnrpg_heist::{Game, Health, Id};
 
 use super::camera::{Camera, LAMPS, floor, ground};
 use super::cast::Clip;
+use super::kit::fade;
 use super::palette::{PAPER, Palette};
 use super::printer::Corner;
-use super::scene::{Pose, depth, facing, resting};
+use super::scene::{Pose, facing, resting};
 
 /// Drawings a second. Holding one longer looks better than adding more.
 const DRAWINGS: f32 = 10.0;
@@ -121,6 +122,7 @@ pub enum Fx {
 }
 
 #[derive(Clone, Debug)]
+#[allow(clippy::struct_excessive_bools)] // Independent facts about one picture.
 pub struct Shot {
     pub camera: Camera,
     pub before: Game,
@@ -137,6 +139,8 @@ pub struct Shot {
     alone: bool,
     /// The thing outside is watching.
     pub eye: bool,
+    /// The room is only a shape in two tones.
+    pub flat: bool,
 }
 
 /// How close a shot is: metres from top to bottom.
@@ -267,6 +271,10 @@ fn judge(
         // Side on to the pair of them, but not flat side on.
         let across = 1.0 - (way.dot(apart / span).abs() - 0.22).abs();
         score += across * (1.6 - style.front);
+        // One of them right behind the other is no picture of the two.
+        if way.dot(apart / span).abs() > 0.8 {
+            score -= 1.2;
+        }
     }
     if deck::room_at(super::camera::tile_at(eye, deck)) == Some(here) {
         score += 0.45;
@@ -439,10 +447,26 @@ pub fn shot(m: &Moment, aspect: f32, n: usize) -> Shot {
         lean,
     );
     let eye = matches!(m.kind, Kind::Loomed(_));
-    let mut key = draft.key;
-    if eye {
+    let key = if eye {
         camera = outside(m.room);
-        key = 1.9;
+        camera.shift.y = -0.3;
+        1.9
+    } else {
+        draft.key
+    };
+    if !eye && !draft.tracks.is_empty() {
+        // Nobody's head goes under the roll, or over the top.
+        let lens = camera.lens(aspect);
+        let top = draft
+            .tracks
+            .iter()
+            .filter(|k| k.who == who || m.roll.is_some())
+            .map(|k| k.pose(draft.key).at + vec3(0.0, 0.0, 1.78))
+            .filter_map(|p| lens.project(p))
+            .map(|p| p.y)
+            .fold(1.0, f32::min);
+        let want = if m.roll.is_some() { 0.2 } else { 0.06 };
+        camera.shift.y = -((want - top) * 2.0).clamp(0.0, 0.42);
     }
     // Leaks nobody is at still spray.
     let mut fx = draft.fx;
@@ -474,6 +498,7 @@ pub fn shot(m: &Moment, aspect: f32, n: usize) -> Shot {
         fx,
         alone: false,
         eye,
+        flat: false,
     }
 }
 
@@ -754,7 +779,7 @@ fn did(m: &Moment, who: Id, act: &Act, outcome: Outcome) -> Draft {
             d.tracks = vec![
                 if yes {
                     let hands = matches!(demand, Demand::StepAway | Demand::GoTo(_));
-                    let end = if hands { 1 } else { 0 };
+                    let end = usize::from(hands);
                     theirs
                         .then(0.5, Clip::HandsUp, 0)
                         .then(0.65, Clip::HandsUp, end)
@@ -1058,6 +1083,19 @@ fn room(m: &Moment) -> Draft {
     d
 }
 
+/// The whole ship, for the cover.
+#[must_use]
+pub fn outward(g: &Game, aspect: f32) -> Shot {
+    let mut s = portrait(g, 0, 1.0, 0.0, 1.0);
+    s.camera = outside(wnrpg_heist::deck::COMMAND);
+    s.camera.shift = macroquad::math::vec2(0.2, -0.42);
+    // All of it, however narrow the window is.
+    let wide = (2.5 / aspect).max(1.0);
+    s.camera.fov = (15.0f32.to_radians().tan() * wide).atan().to_degrees() * 2.0;
+    s.tracks.clear();
+    s
+}
+
 /// Wide, from out in the water, with the ship small.
 fn outside(r: RoomId) -> Camera {
     let at = ground(ROOMS[r].middle()) + vec3(0.0, 0.0, 1.0);
@@ -1070,9 +1108,9 @@ fn outside(r: RoomId) -> Camera {
         roll: 3.0 * side,
         inside: false,
         // The peel follows whoever the camera is with, and it is with
-        // nobody: put them behind it.
-        with: vec3(look.x, look.y + side * 60.0, 2.0),
-        pulled: 0.0,
+        // nobody, so it is too small to see and the hull stays shut.
+        with: look,
+        pulled: -0.62,
         shift: macroquad::math::Vec2::ZERO,
     }
 }
@@ -1144,6 +1182,7 @@ pub fn portrait(g: &Game, who: Id, head: f32, turn: f32, tall: f32) -> Shot {
         fx: Vec::new(),
         alone: true,
         eye: false,
+        flat: false,
     }
 }
 
@@ -1242,7 +1281,14 @@ impl Shot {
                     strength,
                 } => {
                     if t >= from && t < until {
-                        spray(&mut out, hole, right, back, strength, beat, ink);
+                        spray(
+                            &mut out,
+                            hole,
+                            (right, back, self.camera.eye),
+                            strength,
+                            beat,
+                            ink,
+                        );
                     }
                 }
                 Fx::Speed { until, at, way } => {
@@ -1285,10 +1331,12 @@ fn watcher(
     ink: &Palette,
 ) {
     const STEPS: i32 = 28;
+    // Hidden by whatever is in front of it, and not just dotted.
+    let shy = |c: macroquad::color::Color| fade(c, 254.0 / 255.0);
     let open = ((t - 0.25) / 1.5).clamp(0.0, 1.0);
     let open = open * open * 2.0f32.mul_add(-open, 3.0);
-    let at = camera.look - back * 16.0 + up * 1.2;
-    let (wide, high) = (11.0, 5.2 * open + 0.12);
+    let at = camera.look - back * 18.0 + up * 6.2;
+    let (wide, high) = (15.0, 7.4 * open + 0.15);
     let lid = |grow: f32, near: f32, c, out: &mut Vec<Corner>| {
         let p = |i: i32, side: f32| {
             let x = i as f32 / STEPS as f32 * 2.0 - 1.0;
@@ -1303,8 +1351,8 @@ fn watcher(
             );
         }
     };
-    lid(0.55, 0.0, ink.ink, out);
-    lid(0.0, 0.1, ink.light, out);
+    lid(0.55, 0.0, shy(ink.ink), out);
+    lid(0.0, 0.1, shy(ink.light), out);
     // The ball of it is behind the lids, so it never shows past them.
     let ball = |x: f32, y: f32, near: f32, c, out: &mut Vec<Corner>| {
         let p = |i: i32| {
@@ -1319,10 +1367,10 @@ fn watcher(
             triangle(out, [at + back * near, p(i), p(i + 1)], c);
         }
     };
-    ball(4.3, 4.3, 0.2, ink.ink, out);
-    ball(3.8, 3.8, 0.3, ink.water[2], out);
-    ball(2.6, 2.6, 0.4, ink.water[1], out);
-    ball(0.75, 3.4, 0.5, ink.ink, out);
+    ball(6.0, 6.0, 0.2, shy(ink.ink), out);
+    ball(5.4, 5.4, 0.3, shy(ink.water[2]), out);
+    ball(3.7, 3.7, 0.4, shy(ink.water[1]), out);
+    ball(1.0, 4.9, 0.5, shy(ink.ink), out);
 }
 
 /// A number from 0 to 1 that looks like chance and is not.
@@ -1388,8 +1436,7 @@ fn star(
 fn spray(
     out: &mut Vec<Corner>,
     hole: Vec3,
-    right: Vec3,
-    back: Vec3,
+    (right, back, eye): (Vec3, Vec3, Vec3),
     strength: f32,
     beat: u32,
     ink: &Palette,
@@ -1410,7 +1457,9 @@ fn spray(
         if p.z < low {
             continue;
         }
-        let size = (0.02 + 0.07 * noise(i, 3)) * strength.max(0.6);
+        // Right in front of the camera a drop is still only a drop.
+        let near = (p.distance(eye) / 2.2).clamp(0.08, 1.0);
+        let size = (0.02 + 0.07 * noise(i, 3)) * strength.max(0.6) * near;
         let up = right.cross(-back);
         let c = if i % 3 == 0 { ink.water[3] } else { PAPER };
         let s = size * 1.3;
@@ -1512,10 +1561,4 @@ fn ring(
             c,
         );
     }
-}
-
-/// How far up somebody the water in their room comes, 0 to 1.
-#[must_use]
-pub fn soaked(g: &Game, who: Id) -> f32 {
-    (depth(g.places[g.room_of(who)].water) / 1.9).min(1.0)
 }

@@ -384,6 +384,7 @@ dependencies = [
  "macroquad",
  "pcm",
  "sand-nomad",
+ "ship-in-a-bottle",
  "small-hours",
  "space-trucking",
  "windfall",
@@ -960,6 +961,7 @@ dependencies = [
  "gl-bridge",
  "json-lite",
  "macroquad",
+ "quad-storage",
  "wnrpg-core",
  "wnrpg-heist",
 ]

@@ -731,10 +731,10 @@ impl Planning {
         }
     }
 
-    pub fn update(&mut self, desk: &Desk, input: &Input, layout: Layout, dt: f32) -> Done {
+    pub fn update(&mut self, desk: &Desk, input: &Input, layout: &Layout, dt: f32) -> Done {
         self.noise = None;
         let reshaped = self.layout.shape != layout.shape;
-        self.layout = layout;
+        self.layout = *layout;
         if reshaped {
             self.look();
         }

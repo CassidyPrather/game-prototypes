@@ -10,7 +10,6 @@ pub const COLUMNS: usize = 32;
 
 #[derive(Clone, Debug)]
 pub struct Palette {
-    pub name: String,
     /// 0 is printed, 1 is painted.
     pub paint: f32,
     pub ink: Color,
@@ -24,7 +23,6 @@ pub struct Palette {
     pub alarm: Color,
     pub ground: Color,
     pub pick: Color,
-    pub bar: Color,
     /// The water's own four tones.
     pub water: [Color; 4],
     /// Four rows of [`COLUMNS`], RGBA: each ship paint, deep to high.
@@ -35,7 +33,6 @@ pub struct Palette {
     pub blue: Color,
     pub rust: Color,
     pub teal: Color,
-    pub brass: Color,
     pub plum: Color,
 }
 
@@ -103,7 +100,6 @@ fn one(p: &Json, keys: &[String], costume: &[&str]) -> Palette {
         }
     }
     Palette {
-        name: p.get("name").text().to_owned(),
         paint: p.get("paint").f32(),
         ink: colour("ink"),
         ship_line: colour("ship_line"),
@@ -116,14 +112,12 @@ fn one(p: &Json, keys: &[String], costume: &[&str]) -> Palette {
         alarm: colour("alarm"),
         ground: ui("ground"),
         pick: ui("pick"),
-        bar: ui("bar"),
         water: [0, 1, 2, 3].map(|i| ship_tone("water", i)),
         ship,
         cast,
         blue: named("blue", "blue"),
         rust: named("rust", "mag"),
         teal: named("teal", "teal"),
-        brass: named("brass", "banana"),
         plum: Color::new(0.42, 0.26, 0.43, 1.0),
     }
 }

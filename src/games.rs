@@ -23,6 +23,7 @@ pub async fn load(id: GameId) -> Box<dyn Game> {
         GameId::SmallHours => Box::new(small_hours::Game::load().await),
         GameId::Windfall => Box::new(windfall::Game::load().await),
         GameId::LanternLine => Box::new(lantern_line::Game::load()),
+        GameId::ShipInABottle => Box::new(ship_in_a_bottle::Game::load()),
     }
 }
 
@@ -39,5 +40,6 @@ pub fn emblem(id: GameId, frame: &Frame, centre: MqVec2, width: f32, clock: f32)
         GameId::SmallHours => small_hours::emblem(frame, centre, width, clock),
         GameId::Windfall => windfall::emblem(frame, centre, width, clock),
         GameId::LanternLine => lantern_line::emblem(frame, centre, width, clock),
+        GameId::ShipInABottle => ship_in_a_bottle::emblem(frame, centre, width, clock),
     }
 }

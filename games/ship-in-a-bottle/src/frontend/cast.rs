@@ -84,12 +84,6 @@ impl Drawings {
             .map_or((0, 1), |c| (c.1, c.2))
     }
 
-    /// How many drawings a clip has.
-    #[must_use]
-    pub fn frames(&self, clip: Clip) -> usize {
-        self.find(clip).1
-    }
-
     /// The cell of a drawing of somebody facing `face` degrees, seen from
     /// `eye`, and whether to mirror it. The sheets have five of the eight
     /// directions, starting from the one that faces us.
