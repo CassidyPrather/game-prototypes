@@ -1,0 +1,277 @@
+{
+ "size": [
+  21,
+  9
+ ],
+ "note": "x runs to the bow, y from port (0) to starboard. Decks: T top, B bottom. Doors are tiles of their own.",
+ "rooms": [
+  {
+   "id": "engineU",
+   "deck": "T",
+   "x": 0,
+   "y": 2,
+   "w": 4,
+   "h": 5,
+   "name": "Engine"
+  },
+  {
+   "id": "command",
+   "deck": "T",
+   "x": 5,
+   "y": 0,
+   "w": 6,
+   "h": 4,
+   "name": "Command"
+  },
+  {
+   "id": "mess",
+   "deck": "T",
+   "x": 5,
+   "y": 5,
+   "w": 6,
+   "h": 4,
+   "name": "Mess hall"
+  },
+  {
+   "id": "dorms",
+   "deck": "T",
+   "x": 12,
+   "y": 0,
+   "w": 4,
+   "h": 4,
+   "name": "Dorms"
+  },
+  {
+   "id": "comms",
+   "deck": "T",
+   "x": 12,
+   "y": 5,
+   "w": 4,
+   "h": 4,
+   "name": "Comms"
+  },
+  {
+   "id": "weapons",
+   "deck": "T",
+   "x": 17,
+   "y": 2,
+   "w": 4,
+   "h": 5,
+   "name": "Weapons"
+  },
+  {
+   "id": "engineL",
+   "deck": "B",
+   "x": 0,
+   "y": 2,
+   "w": 4,
+   "h": 5,
+   "name": "Engine"
+  },
+  {
+   "id": "life",
+   "deck": "B",
+   "x": 5,
+   "y": 0,
+   "w": 6,
+   "h": 4,
+   "name": "Life support"
+  },
+  {
+   "id": "brig",
+   "deck": "B",
+   "x": 5,
+   "y": 5,
+   "w": 6,
+   "h": 4,
+   "name": "Brig"
+  },
+  {
+   "id": "ballastP",
+   "deck": "B",
+   "x": 12,
+   "y": 0,
+   "w": 4,
+   "h": 4,
+   "name": "Ballast, port"
+  },
+  {
+   "id": "ballastS",
+   "deck": "B",
+   "x": 12,
+   "y": 5,
+   "w": 4,
+   "h": 4,
+   "name": "Ballast, starboard"
+  },
+  {
+   "id": "cargo",
+   "deck": "B",
+   "x": 17,
+   "y": 2,
+   "w": 4,
+   "h": 5,
+   "name": "Cargo"
+  }
+ ],
+ "doors": [
+  {
+   "deck": "T",
+   "x": 4,
+   "y": 3,
+   "joins": [
+    "engineU",
+    "command"
+   ]
+  },
+  {
+   "deck": "T",
+   "x": 4,
+   "y": 5,
+   "joins": [
+    "engineU",
+    "mess"
+   ]
+  },
+  {
+   "deck": "T",
+   "x": 8,
+   "y": 4,
+   "joins": [
+    "command",
+    "mess"
+   ]
+  },
+  {
+   "deck": "T",
+   "x": 11,
+   "y": 1,
+   "joins": [
+    "command",
+    "dorms"
+   ]
+  },
+  {
+   "deck": "T",
+   "x": 11,
+   "y": 6,
+   "joins": [
+    "mess",
+    "comms"
+   ]
+  },
+  {
+   "deck": "T",
+   "x": 16,
+   "y": 3,
+   "joins": [
+    "dorms",
+    "weapons"
+   ]
+  },
+  {
+   "deck": "T",
+   "x": 16,
+   "y": 5,
+   "joins": [
+    "comms",
+    "weapons"
+   ]
+  },
+  {
+   "deck": "B",
+   "x": 4,
+   "y": 3,
+   "joins": [
+    "engineL",
+    "life"
+   ]
+  },
+  {
+   "deck": "B",
+   "x": 4,
+   "y": 5,
+   "joins": [
+    "engineL",
+    "brig"
+   ]
+  },
+  {
+   "deck": "B",
+   "x": 7,
+   "y": 4,
+   "joins": [
+    "life",
+    "brig"
+   ]
+  },
+  {
+   "deck": "B",
+   "x": 11,
+   "y": 2,
+   "joins": [
+    "life",
+    "ballastP"
+   ]
+  },
+  {
+   "deck": "B",
+   "x": 11,
+   "y": 6,
+   "joins": [
+    "brig",
+    "ballastS"
+   ]
+  },
+  {
+   "deck": "B",
+   "x": 16,
+   "y": 3,
+   "joins": [
+    "ballastP",
+    "cargo"
+   ]
+  },
+  {
+   "deck": "B",
+   "x": 16,
+   "y": 5,
+   "joins": [
+    "ballastS",
+    "cargo"
+   ]
+  }
+ ],
+ "ladders": [
+  [
+   9,
+   8
+  ],
+  [
+   19,
+   4
+  ]
+ ],
+ "stairs": [
+  [
+   0,
+   4
+  ],
+  [
+   1,
+   4
+  ]
+ ],
+ "computers": [
+  {
+   "deck": "T",
+   "x": 9,
+   "y": 0
+  },
+  {
+   "deck": "T",
+   "x": 15,
+   "y": 7
+  }
+ ]
+}
