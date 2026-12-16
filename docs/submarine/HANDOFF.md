@@ -17,9 +17,7 @@ Build the playable demo in this repository. Cassidy is asleep, so make reasonabl
 | `reference/index.html` | the screens, working. Serve the folder and click through a round |
 | `reference/live.html` | the ship, live in WebGL 1, with the shaders to port |
 
-Serve them from the repository root with `python3 -m http.server`, then open `/docs/submarine/reference/`.
-
-**Still arriving on this branch**, over the next hour or two: the character sheets in `assets/submarine/cast/`, and `reference/index.html` with its pictures. Start with the rules and the ship, which need neither, and fetch again when you get to people. This paragraph goes away when everything has landed.
+Serve them from the repository root with `python3 -m http.server`, then open `/docs/submarine/reference/`. In the live ship: drag to turn, wheel or pinch to pull back, `P` palette, `Tab` next person, `L` lamp, `F` flood, `M` whole boat.
 
 ## The idea in one line
 
