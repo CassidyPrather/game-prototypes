@@ -22,6 +22,9 @@ mkdir -p render prev cache proto
 | an animated shot, as EXR frames in `render/` | `python3 anim.py breach` | 4 min |
 | the same, small and rough, in `prev/` | `PREV=1 python3 anim.py breach` | 1 min |
 | those frames, printed in a palette | `python3 sheets.py tideh proto/art breach` | seconds |
+| the reference screens, `proto/index.html` | `python3 sheets.py tideh proto/art`, `python3 stills.py tideh proto/art`, then `python3 mkproto.py` | 5 min, once every shot is rendered |
+
+To slim a sheet before committing it: `python3 slim.py in.png out.png`.
 
 The first run of anything with people in it is slower, because their meshes are cached as they're built.
 

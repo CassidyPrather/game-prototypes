@@ -72,8 +72,8 @@ def head(phone=False):
 def big(w,h,phone=False):
     """the live panel: the follow camera"""
     if phone:
-        W=pic('walk',w,h,2160,720,43,30,1.02,'zin'); E=pic('over',w,h,1400,868,78,0,1.03,'zin'); S=pic('shoot',w,h,2160,741,71,50,1.0,'zin'); O=pic('shoot',w,h,2160,741,93,50,1.0,'zin')
-        A=ring(134,30,160,230); L=ring(76,6,88,76); Q=ring(84,48,140,190)
+        W=pic('walk',w,h,2160,720,43,30,1.02,'zin'); E=pic('over',w,h,1400,868,78,0,1.03,'zin'); S=pic('shoot',w,h,2160,741,60,50,1.0,'zin'); O=pic('shoot',w,h,2160,741,93,50,1.0,'zin')
+        A=ring(134,30,160,230); L=ring(170,6,88,76); Q=ring(84,48,140,190)
     else:
         W=pic('walk',w,h,2160,720,50,50,1.0,'zin'); E=pic('pl_engage',w,h,2000,924,50,2,1.0,'zin'); S=pic('shoot',w,h,2160,741,50,50,1.0,'zin'); O=S.replace('zin','zin zo')
         A=ring(838,10,222,448); L=ring(780,4,110,80); Q=ring(998,74,170,330)
