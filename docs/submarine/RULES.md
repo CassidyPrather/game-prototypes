@@ -63,7 +63,7 @@ Every roll is a percentage in steps of 5, from 5 to 95. Start from a base and ad
 | Shoot | 50 | clear shot +25, braced in a hatch +10 | small target −10, cover −20, the target is in the dark −25 |
 | Breach | 60 | engineer +25 | water against it −15 |
 | Use | 45 | computers are your job +35 | screen damaged −20, someone's grabbing you −30 |
-| Patch | 45 | engineer +20, someone helps +15 | waist-deep −20 |
+| Patch | 50 | engineer +20, someone helps +15 | waist-deep −20 |
 | Treat | 60 | healer +25 | in the dark −15, in water −15 |
 
 - **One roll per action**, from a seeded stream. The same round planned the same way always rolls the same, so there is nothing to gain by reloading.
