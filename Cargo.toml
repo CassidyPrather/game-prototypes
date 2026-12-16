@@ -75,7 +75,9 @@ criterion = "0.7"
 game-shell = { path = "crates/game-shell" }
 git-version = { path = "crates/git-version" }
 pcm = { path = "crates/pcm" }
+json-lite = { path = "crates/json-lite" }
 wnrpg-core = { path = "crates/wnrpg-core" }
+wnrpg-heist = { path = "crates/wnrpg-heist" }
 wnrpg-lantern = { path = "crates/wnrpg-lantern" }
 wnrpg-client = { path = "crates/wnrpg-client" }
 

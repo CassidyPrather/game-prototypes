@@ -1,0 +1,22 @@
+[package]
+name = "wnrpg-heist"
+description = "Ship in a Bottle's rules: three hijackers, three crew, one submarine, planned a round at a time"
+readme = "../../docs/SHIP_IN_A_BOTTLE.md"
+keywords = ["game", "tactics", "wnrpg"]
+categories = ["games"]
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+authors.workspace = true
+license.workspace = true
+repository.workspace = true
+publish.workspace = true
+
+[dependencies]
+wnrpg-core.workspace = true
+
+[dev-dependencies]
+json-lite.workspace = true
+
+[lints]
+workspace = true

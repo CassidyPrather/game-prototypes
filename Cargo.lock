@@ -498,6 +498,10 @@ dependencies = [
 ]
 
 [[package]]
+name = "json-lite"
+version = "0.1.0"
+
+[[package]]
 name = "kitchen-garden"
 version = "0.1.0"
 dependencies = [
@@ -1215,6 +1219,14 @@ dependencies = [
 [[package]]
 name = "wnrpg-core"
 version = "0.1.0"
+
+[[package]]
+name = "wnrpg-heist"
+version = "0.1.0"
+dependencies = [
+ "json-lite",
+ "wnrpg-core",
+]
 
 [[package]]
 name = "wnrpg-lantern"
