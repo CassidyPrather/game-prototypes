@@ -13,7 +13,7 @@ use super::desk::{Desk, show};
 use super::kit::{self, Align, Face, Kit, blend, corners, fade, icons, inset};
 use super::layout::{Layout, Shape};
 use super::palette::{PAPER, Palette};
-use super::plan::{Planning, Spot, VERBS, Verb};
+use super::plan::{LATCH_KEYS, Planning, Spot, VERBS, Verb};
 use super::printer::Lens;
 use super::scene;
 
@@ -504,7 +504,7 @@ impl Planning {
                 self.names(k, &lens);
             }
         }
-        for (d, r) in self.latches(&lens) {
+        for (i, (d, r)) in self.latches(&lens).into_iter().enumerate() {
             let hot = self.hovers && r.contains(self.at);
             let back = if self.turned(d) {
                 p.pick
@@ -520,6 +520,10 @@ impl Planning {
                 icons::LOCK
             };
             k.icon(icon, r.center(), r.w / k.u * 0.62, p.ink, 2.0);
+            if let Some((_, name)) = LATCH_KEYS.get(i).filter(|_| self.hovers) {
+                let at = r.point() + vec2(5.0, 12.0) * k.u;
+                k.text(name, at, Face::Plain, 10.0, p.ink, Align::Left);
+            }
         }
         for (s, i) in self.marks() {
             self.mark(k, &lens, s, i);

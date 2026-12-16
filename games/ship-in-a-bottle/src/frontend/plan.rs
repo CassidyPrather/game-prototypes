@@ -235,6 +235,16 @@ pub enum Done {
     Play(Vec<Plan>),
 }
 
+/// The keys for the hatches within reach, in the order of their buttons.
+pub(super) const LATCH_KEYS: [(KeyCode, &str); 6] = [
+    (KeyCode::Q, "Q"),
+    (KeyCode::W, "W"),
+    (KeyCode::E, "E"),
+    (KeyCode::T, "T"),
+    (KeyCode::Y, "Y"),
+    (KeyCode::U, "U"),
+];
+
 impl Planning {
     #[must_use]
     pub fn new(game: Game) -> Self {
@@ -812,6 +822,13 @@ impl Planning {
                 } else {
                     self.arm(verb);
                 }
+                return true;
+            }
+        }
+        let latches = self.latches(&self.lens());
+        for ((door, _), (key, _)) in latches.into_iter().zip(LATCH_KEYS) {
+            if input.key(key) {
+                self.turn(door);
                 return true;
             }
         }

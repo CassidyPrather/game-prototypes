@@ -5,7 +5,7 @@ use macroquad::math::{Rect, Vec2, vec2};
 use super::assets::Assets;
 use super::kit::{self, Kit};
 use super::palette::Palette;
-use super::printer::View;
+use super::printer::{Sight, View};
 use super::scene;
 use super::shots::{self, Shot};
 
@@ -57,7 +57,11 @@ impl Desk<'_> {
         let poses = shot.poses(t);
         let mut people = scene::figures(g, &poses, &a.drawings, self.ink, shot.camera.eye);
         for p in &mut people {
-            p.clear = shot.flat;
+            p.sight = if shot.flat || shot.alone {
+                Sight::Clear
+            } else {
+                Sight::Solid
+            };
         }
         let mut marks = shot.marks(t, self.ink);
         if !shot.eye && !shot.flat {

@@ -9,7 +9,7 @@ use wnrpg_heist::{Game, Hatch, Health, Id, Machine, Side};
 use super::camera::ground;
 use super::cast::{Clip, Drawings};
 use super::palette::Palette;
-use super::printer::{Figure, Leaf, PLACES, Scene};
+use super::printer::{Figure, Leaf, PLACES, Scene, Sight};
 
 /// How high a level of water stands, in metres: ankles, waist, over the head.
 const DEPTHS: [f32; 7] = [0.0, 0.1, 0.22, 0.55, 0.95, 1.5, 2.1];
@@ -167,8 +167,11 @@ pub fn figures(
                 cell,
                 mirrored,
                 side: side_of(palette, g.people[p.who].side),
-                ghost: p.ghost,
-                clear: false,
+                sight: if p.ghost {
+                    Sight::Ghost
+                } else {
+                    Sight::Through
+                },
                 shade: if g.dark(g.room_of(p.who)) { 0.22 } else { 0.0 },
             })
         })

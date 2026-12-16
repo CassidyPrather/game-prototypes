@@ -136,7 +136,7 @@ pub struct Shot {
     tracks: Vec<Track>,
     fx: Vec<Fx>,
     /// Nobody in it but whoever has a part.
-    alone: bool,
+    pub alone: bool,
     /// The thing outside is watching.
     pub eye: bool,
     /// The room is only a shape in two tones.

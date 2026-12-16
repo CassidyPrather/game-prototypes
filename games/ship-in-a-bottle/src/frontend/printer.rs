@@ -63,6 +63,19 @@ pub struct Scene {
     pub flat: bool,
 }
 
+/// What becomes of somebody when there is something in front of them.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Sight {
+    /// They show through it, hatched.
+    Through,
+    /// They are hidden.
+    Solid,
+    /// Nothing is ever in front of them.
+    Clear,
+    /// They are only a hatched shape anyway: where somebody means to be.
+    Ghost,
+}
+
 /// Somebody to draw.
 #[derive(Clone, Debug)]
 pub struct Figure {
@@ -73,10 +86,7 @@ pub struct Figure {
     pub cell: usize,
     pub mirrored: bool,
     pub side: Color,
-    /// Only a hatched shape: where somebody means to be.
-    pub ghost: bool,
-    /// Nothing is ever in front of them.
-    pub clear: bool,
+    pub sight: Sight,
     /// How much darker than their sheet, for a dark room.
     pub shade: f32,
 }
@@ -663,9 +673,17 @@ impl Printer {
             .f(f32::from(u8::from(f.mirrored)))
             .v2(w, h)
             .v2(all.x, all.y)
-            .f(if f.clear { FAR * 1e4 } else { FAR })
+            .f(if f.sight == Sight::Clear {
+                FAR * 1e4
+            } else {
+                FAR
+            })
             .f(px)
-            .f(f32::from(u8::from(f.ghost)))
+            .f(match f.sight {
+                Sight::Ghost => 1.0,
+                Sight::Solid => -1.0,
+                Sight::Through | Sight::Clear => 0.0,
+            })
             .f(f.shade)
             .rgb(palette.ink)
             .rgb(palette.rim)

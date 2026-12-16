@@ -955,7 +955,11 @@ impl Page {
             self.draw_ask(desk, &k, a);
         } else if self.done() && !self.auto {
             let u = k.u;
-            let r = Rect::new(w - 118.0 * u, h - 62.0 * u, 100.0 * u, 46.0 * u);
+            // Over the last stamp, if that has the corner.
+            let last = self.panels.last();
+            let last = last.filter(|p| p.stamp.is_some() && p.stamp_at > 0.5);
+            let lift = last.map_or(0.0, |p| p.frame().h.mul_add(0.22, 10.0 * u).min(64.0 * u));
+            let r = Rect::new(w - 118.0 * u, h - 62.0 * u - lift, 100.0 * u, 46.0 * u);
             let hot = self.hovers && r.contains(self.at);
             k.boxed(
                 r,

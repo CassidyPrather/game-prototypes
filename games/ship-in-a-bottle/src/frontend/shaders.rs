@@ -346,6 +346,8 @@ void main() {
     bool hid = dep(texture2D(B, at)) < cp.w - .45;
     float k = mod(floor(texture2D(A, at).b * 255. + .5), 32.);
     bool wet = k > 25.5 && k < 26.5 && dep(texture2D(B, at)) < cp.w - .02;
+    // In a panel, what is hidden is hidden.
+    if (ghost < -.5 && hid && !wet) discard;
     if (ghost > .5 || (hid && !wet)) {
         if (a < .5 && o < .5) discard;
         float e = step(a, .5);
