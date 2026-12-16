@@ -1,0 +1,1564 @@
+//! A moment of the round, as a picture that moves.
+//!
+//! A [`Shot`] is a camera that stays where it is, people who hit their poses
+//! at set times, and marks that fly about. The panel it is shown in does the
+//! pushing in and the shaking, so the ship only has to be drawn once or twice
+//! for each.
+//!
+//! People act on threes: a wind-up held long, one or two quick drawings, an
+//! impact held, and a settle.
+
+use macroquad::math::{Vec3, vec3};
+use wnrpg_heist::act::{Act, Demand, Mark, Mend, Outcome};
+use wnrpg_heist::deck::{self, DOORS, Ground, ROOMS, RoomId, Tile};
+use wnrpg_heist::game::{Lamp, ROLES, room_near};
+use wnrpg_heist::round::{Choice, Kind, Moment, Stop, Trouble};
+use wnrpg_heist::{Game, Health, Id};
+
+use super::camera::{Camera, LAMPS, floor, ground};
+use super::cast::Clip;
+use super::kit::fade;
+use super::palette::{PAPER, Palette};
+use super::printer::Corner;
+use super::scene::{Pose, facing, resting};
+
+/// Drawings a second. Holding one longer looks better than adding more.
+const DRAWINGS: f32 = 10.0;
+
+/// Somebody's part in a shot.
+#[derive(Clone, Debug)]
+pub struct Track {
+    pub who: Id,
+    /// Where they are, and when.
+    path: Vec<(f32, Vec3)>,
+    /// Which way they face, from when.
+    face: Vec<(f32, f32)>,
+    /// Which drawing, from when.
+    cells: Vec<(f32, Clip, usize)>,
+    /// A clip that runs on once the last drawing has been reached.
+    going: Option<(Clip, f32)>,
+}
+
+impl Track {
+    fn still(who: Id, at: Vec3, face: f32, clip: Clip) -> Self {
+        Self {
+            who,
+            path: vec![(0.0, at)],
+            face: vec![(0.0, face)],
+            cells: vec![(0.0, clip, 0)],
+            going: None,
+        }
+    }
+
+    fn then(mut self, t: f32, clip: Clip, frame: usize) -> Self {
+        self.cells.push((t, clip, frame));
+        self
+    }
+
+    fn to(mut self, t: f32, at: Vec3) -> Self {
+        self.path.push((t, at));
+        self
+    }
+
+    fn turn(mut self, t: f32, face: f32) -> Self {
+        self.face.push((t, face));
+        self
+    }
+
+    const fn run(mut self, clip: Clip, fps: f32) -> Self {
+        self.going = Some((clip, fps));
+        self
+    }
+
+    fn pose(&self, t: f32) -> Pose {
+        // On tens, so that it reads as drawings and not as sliding.
+        let t = (t * DRAWINGS).floor() / DRAWINGS;
+        let at = match self.path.iter().position(|p| p.0 > t) {
+            None => self.path.last().map_or(Vec3::ZERO, |p| p.1),
+            Some(0) => self.path[0].1,
+            Some(i) => {
+                let (a, b) = (self.path[i - 1], self.path[i]);
+                a.1.lerp(b.1, (t - a.0) / (b.0 - a.0).max(0.001))
+            }
+        };
+        let face = self.face.iter().rev().find(|f| f.0 <= t);
+        let cell = self.cells.iter().rposition(|c| c.0 <= t).unwrap_or(0);
+        let (from, mut clip, mut frame) = self.cells[cell];
+        if let Some((going, fps)) = self.going
+            && cell + 1 == self.cells.len()
+        {
+            clip = going;
+            frame = ((t - from).max(0.0) * fps) as usize;
+        }
+        Pose {
+            who: self.who,
+            at,
+            face: face.map_or(0.0, |f| f.1),
+            clip,
+            frame,
+            ghost: false,
+        }
+    }
+}
+
+/// Something that is not a person.
+#[derive(Clone, Copy, Debug)]
+pub enum Fx {
+    /// A harpoon in the air.
+    Bolt { at: f32, from: Vec3, to: Vec3 },
+    /// A flash, where something hit.
+    Burst { at: f32, middle: Vec3, size: f32 },
+    /// Water coming in through the hull, until it is stopped.
+    Spray {
+        from: f32,
+        until: f32,
+        hole: Vec3,
+        strength: f32,
+    },
+    /// Somebody moving fast, this way.
+    Speed { until: f32, at: Vec3, way: Vec3 },
+    /// A signal going out.
+    Rings { at: f32, middle: Vec3 },
+}
+
+#[derive(Clone, Debug)]
+#[allow(clippy::struct_excessive_bools)] // Independent facts about one picture.
+pub struct Shot {
+    pub camera: Camera,
+    pub before: Game,
+    pub after: Game,
+    /// When the ship goes from how it was to how it is.
+    pub turn: f32,
+    /// When it has happened, and the next panel can begin.
+    pub key: f32,
+    /// Something hits something.
+    pub kick: bool,
+    tracks: Vec<Track>,
+    fx: Vec<Fx>,
+    /// Nobody in it but whoever has a part.
+    pub alone: bool,
+    /// The thing outside is watching.
+    pub eye: bool,
+    /// The room is only a shape in two tones.
+    pub flat: bool,
+}
+
+/// How close a shot is: metres from top to bottom.
+#[derive(Clone, Copy, Debug)]
+struct Style {
+    tall: f32,
+    /// How high the camera is.
+    height: f32,
+    /// How high it looks.
+    look: f32,
+    fov: f32,
+    roll: f32,
+    /// How much it wants to see the subject's face, against seeing both of
+    /// them side on.
+    front: f32,
+}
+
+const CLOSE: Style = Style {
+    tall: 1.25,
+    height: 1.4,
+    look: 1.4,
+    fov: 42.0,
+    roll: 4.0,
+    front: 1.0,
+};
+const WAIST: Style = Style {
+    tall: 1.75,
+    height: 1.2,
+    look: 1.15,
+    fov: 50.0,
+    roll: 5.0,
+    front: 0.8,
+};
+const BOTH: Style = Style {
+    tall: 1.95,
+    height: 1.05,
+    look: 1.1,
+    fov: 54.0,
+    roll: 8.0,
+    front: 0.25,
+};
+const LOW: Style = Style {
+    tall: 2.0,
+    height: 0.45,
+    look: 1.15,
+    fov: 58.0,
+    roll: 9.0,
+    front: 0.6,
+};
+const ROOM: Style = Style {
+    tall: 4.6,
+    height: 2.1,
+    look: 0.6,
+    fov: 62.0,
+    roll: 3.0,
+    front: 0.0,
+};
+
+/// Somewhere to stand the camera, so that nothing is in the way.
+///
+/// `a` is who the shot is about and which way they face; `b` is whatever else
+/// has to be in it. Walls the camera is behind are not drawn, so it can stand
+/// back through one.
+fn place(
+    g: &Game,
+    a: Vec3,
+    face: f32,
+    b: Option<Vec3>,
+    style: Style,
+    aspect: f32,
+    lean: f32,
+) -> Camera {
+    let middle = b.map_or(a, |b| a.lerp(b, 0.5));
+    let apart = b.map_or(Vec3::ZERO, |b| (b - a) * vec3(1.0, 1.0, 0.0));
+    let span = apart.length();
+    let tall = if b.is_some() {
+        style.tall.max((span + 1.3) / aspect)
+    } else {
+        style.tall
+    };
+    let deck = g_deck(a);
+    let base = floor(deck);
+    let look = vec3(middle.x, middle.y, middle.z + style.look);
+    let mut best = (f32::MIN, look, style.fov);
+    // Where it ought to be, then closer in with a wider lens.
+    for (near, cost) in [(1.0, 0.0), (0.7, 0.3)] {
+        let half = (style.fov * 0.5).to_radians().tan() / near;
+        let dist = tall / (2.0 * half);
+        for step in 0..32 {
+            let angle = step as f32 * std::f32::consts::TAU / 32.0;
+            let way = vec3(angle.cos(), angle.sin(), 0.0);
+            let eye = vec3(look.x, look.y, base + style.height) + way * dist;
+            let score = judge(g, (a, face, b), look, eye, style, deck) - cost;
+            if score > best.0 {
+                best = (score, eye, half.atan().to_degrees() * 2.0);
+            }
+        }
+    }
+    Camera {
+        eye: best.1,
+        look,
+        fov: best.2,
+        roll: style.roll * lean,
+        inside: true,
+        with: look,
+        pulled: 0.0,
+        shift: macroquad::math::Vec2::ZERO,
+    }
+}
+
+/// How good a place to stand the camera is.
+fn judge(
+    g: &Game,
+    (a, face, b): (Vec3, f32, Option<Vec3>),
+    look: Vec3,
+    eye: Vec3,
+    style: Style,
+    deck: u8,
+) -> f32 {
+    let level = vec3(1.0, 1.0, 0.0);
+    let way = ((eye - look) * level).normalize_or_zero();
+    let apart = b.map_or(Vec3::ZERO, |b| (b - a) * level);
+    let span = apart.length();
+    let here = room_near(super::camera::tile_at(look, deck));
+    let face = face.to_radians();
+    let mut score = vec3(face.cos(), face.sin(), 0.0).dot(way) * style.front;
+    if span > 0.3 {
+        // Side on to the pair of them, but not flat side on.
+        let across = 1.0 - (way.dot(apart / span).abs() - 0.22).abs();
+        score += across * (1.6 - style.front);
+        // One of them right behind the other is no picture of the two.
+        if way.dot(apart / span).abs() > 0.8 {
+            score -= 1.2;
+        }
+    }
+    if deck::room_at(super::camera::tile_at(eye, deck)) == Some(here) {
+        score += 0.45;
+    }
+    // Whatever stands between it and each of them. Things well in front
+    // dissolve. What somebody is right behind does not, and hides them.
+    for who in [Some(a), b].into_iter().flatten() {
+        let chest = vec3(who.x, who.y, who.z + 1.1);
+        let steps = (eye.distance(chest) * 6.0) as usize;
+        let (mut near, mut off) = (0.0_f32, 0.0_f32);
+        for i in 1..steps {
+            let p = eye.lerp(chest, i as f32 / steps as f32);
+            let left = p.distance(chest);
+            if left < 0.45 {
+                break;
+            }
+            let t = super::camera::tile_at(p, deck);
+            let tall = match deck::ground(t) {
+                Ground::Wall => 1.0,
+                Ground::Tall => 0.6,
+                _ if deck::door_at(t).is_some() => 0.5,
+                _ => continue,
+            };
+            if left < 1.7 {
+                near = near.max(tall);
+            } else {
+                off = off.max(tall);
+            }
+        }
+        score -= near.mul_add(1.7, off * 0.2);
+    }
+    // Something to see behind them.
+    for i in 1..5 {
+        let p = look - way * (i as f32 * 0.8);
+        if deck::room_at(super::camera::tile_at(p, deck)) == Some(here) {
+            score += 0.07;
+        }
+    }
+    // Anybody else in front of them is left out, which is a pity.
+    let shy = |p: &&wnrpg_heist::game::Person| {
+        let p = ground(p.at);
+        p.distance(a) > 0.6 && in_front(p, a, eye)
+    };
+    score - g.people.iter().filter(|p| !p.dead).filter(shy).count() as f32 * 0.25
+}
+
+/// Whether somebody stands between the camera and whoever a shot is about.
+fn in_front(p: Vec3, subject: Vec3, eye: Vec3) -> bool {
+    let level = vec3(1.0, 1.0, 0.0);
+    let to = (subject - eye) * level;
+    let far = to.length();
+    let way = to / far.max(0.01);
+    let along = ((p - eye) * level).dot(way);
+    (p.z - subject.z).abs() < 1.0 && along < far - 0.45 && along > -0.5
+}
+
+fn chest(p: Vec3) -> Vec3 {
+    p + vec3(0.0, 0.0, 1.25)
+}
+
+/// The face of a hatch, where somebody hits it.
+fn hatch(d: usize) -> Vec3 {
+    ground(DOORS[d].at) + vec3(0.0, 0.0, 1.1)
+}
+
+/// Where a leak comes through the hull: the wall nearest whoever would patch
+/// it.
+fn hole(r: RoomId) -> Vec3 {
+    let t = ROOMS[r].leak;
+    let room = &ROOMS[r];
+    let at = ground(t);
+    let out = if t.y * 2 < room.y * 2 + room.h {
+        0.62
+    } else {
+        -0.62
+    };
+    at + vec3(0.0, out, 1.15)
+}
+
+/// Where a machine is, about where the hands go.
+fn works(m: wnrpg_heist::Machine, from: Tile) -> Vec3 {
+    let near = m
+        .tiles()
+        .iter()
+        .filter(|t| t.deck == from.deck)
+        .min_by_key(|t| t.apart(from));
+    ground(near.copied().unwrap_or(from))
+}
+
+/// Everything that has to be decided about a shot except where everybody who
+/// is not in it is standing.
+struct Draft {
+    subject: Vec3,
+    face: f32,
+    other: Option<Vec3>,
+    style: Style,
+    turn: f32,
+    key: f32,
+    kick: bool,
+    tracks: Vec<Track>,
+    fx: Vec<Fx>,
+}
+
+impl Draft {
+    fn of(who: Id, at: Vec3, face: f32, clip: Clip, style: Style) -> Self {
+        Self {
+            subject: at,
+            face,
+            other: None,
+            style,
+            turn: 0.5,
+            key: 0.9,
+            kick: false,
+            tracks: vec![Track::still(who, at, face, clip)],
+            fx: Vec::new(),
+        }
+    }
+}
+
+/// Make a moment into a shot, for a panel this much wider than it is tall.
+/// `n` is how many panels have come before it, so that they lean by turns.
+#[must_use]
+pub fn shot(m: &Moment, aspect: f32, n: usize) -> Shot {
+    let g = &m.before;
+    let who = m.who.unwrap_or(0);
+    let draft = match &m.kind {
+        Kind::Walked { path, run, stopped } => walked(m, who, path, *run, *stopped),
+        Kind::Did { act, outcome } => did(m, who, act, *outcome),
+        Kind::Interrupted { trouble, .. } | Kind::Staggered(trouble) => caught(g, who, *trouble),
+        Kind::Chose { choice, won, .. } => chose(m, who, *choice, *won),
+        Kind::Turned { door, .. } => {
+            let at = ground(g.people[who].at);
+            let face = facing(at, hatch(*door));
+            let mut d = Draft::of(who, at, face, Clip::Use, WAIST);
+            let near = at.distance(hatch(*door)) < 4.0;
+            if near {
+                d.other = Some(ground(DOORS[*door].at));
+            }
+            d.tracks[0] = d.tracks[0].clone().run(Clip::Use, 5.0);
+            d.key = 0.7;
+            d
+        }
+        Kind::Swept(p) | Kind::Died(p) | Kind::Mourned(p) | Kind::Defected(p) => somebody(m, *p),
+        Kind::BeaconSent => {
+            let m = wnrpg_heist::Machine::Radio;
+            let at = ground(g.people[who].at);
+            let mut d = Draft::of(
+                who,
+                at,
+                facing(at, works(m, g.people[who].at)),
+                Clip::Point,
+                WAIST,
+            );
+            d.fx.push(Fx::Rings {
+                at: 0.35,
+                middle: works(m, g.people[who].at) + vec3(0.0, 0.0, 1.7),
+            });
+            d
+        }
+        Kind::Flooded { .. } | Kind::Loomed(_) | Kind::Struck { .. } | Kind::Ended(_) => room(m),
+    };
+    let lean = if n % 2 == 0 { 1.0 } else { -1.0 };
+    let mut camera = place(
+        g,
+        draft.subject,
+        draft.face,
+        draft.other,
+        draft.style,
+        aspect,
+        lean,
+    );
+    let eye = matches!(m.kind, Kind::Loomed(_));
+    let key = if eye {
+        camera = outside(m.room);
+        camera.shift.y = -0.3;
+        1.9
+    } else {
+        draft.key
+    };
+    if !eye && !draft.tracks.is_empty() {
+        // Nobody's head goes under the roll, or over the top.
+        let lens = camera.lens(aspect);
+        let top = draft
+            .tracks
+            .iter()
+            .filter(|k| k.who == who || m.roll.is_some())
+            .map(|k| k.pose(draft.key).at + vec3(0.0, 0.0, 1.78))
+            .filter_map(|p| lens.project(p))
+            .map(|p| p.y)
+            .fold(1.0, f32::min);
+        let want = if m.roll.is_some() { 0.2 } else { 0.06 };
+        camera.shift.y = -((want - top) * 2.0).clamp(0.0, 0.42);
+    }
+    // Leaks nobody is at still spray.
+    let mut fx = draft.fx;
+    for r in g.leaks() {
+        let struck = matches!(m.kind, Kind::Struck { room, .. } if room == r);
+        let seen = fx
+            .iter()
+            .any(|f| matches!(f, Fx::Spray { hole: h, .. } if h.distance(hole(r)) < 0.1));
+        if !seen
+            && !struck
+            && r == room_near(super::camera::tile_at(camera.look, g_deck(camera.look)))
+        {
+            fx.push(Fx::Spray {
+                from: -1.0,
+                until: 99.0,
+                hole: hole(r),
+                strength: if g.places[r].slowed { 0.4 } else { 1.0 },
+            });
+        }
+    }
+    Shot {
+        camera,
+        before: m.before.clone(),
+        after: m.after.clone(),
+        turn: draft.turn,
+        key,
+        kick: draft.kick,
+        tracks: draft.tracks,
+        fx,
+        alone: false,
+        eye,
+        flat: false,
+    }
+}
+
+const fn g_deck(p: Vec3) -> u8 {
+    if p.z > 2.9 { 0 } else { 1 }
+}
+
+fn walked(m: &Moment, who: Id, path: &[Tile], run: bool, stopped: Option<Stop>) -> Draft {
+    let from = m.before.people[who].at;
+    let mut steps = vec![from];
+    steps.extend(path);
+    // However far they went, the panel shows the end of it.
+    let last = steps[steps.len().saturating_sub(4)..].to_vec();
+    let end = ground(*last.last().expect("they started somewhere"));
+    let way = last
+        .iter()
+        .rev()
+        .nth(1)
+        .map_or(end - vec3(0.5, 0.0, 0.0), |t| ground(*t));
+    let face = facing(way, end);
+    let (clip, pace) = if run {
+        (Clip::Run, 0.2)
+    } else {
+        (Clip::Walk, 0.3)
+    };
+    let mut track = Track::still(who, ground(last[0]), face, clip);
+    for (i, pair) in last.windows(2).enumerate() {
+        let (a, b) = (ground(pair[0]), ground(pair[1]));
+        let t = i as f32 * pace;
+        track = track.turn(t, facing(a, b)).to(t + pace, b);
+    }
+    let arrive = last.len().saturating_sub(1) as f32 * pace;
+    let count = (arrive * DRAWINGS) as usize;
+    track.cells = (0..=count)
+        .map(|i| (i as f32 / DRAWINGS, clip, i))
+        .collect();
+    let mut d = Draft::of(who, end, face, clip, if run { LOW } else { WAIST });
+    if run {
+        d.fx.push(Fx::Speed {
+            until: arrive,
+            at: end,
+            way: (end - way).normalize_or_zero(),
+        });
+    }
+    d.key = arrive + 0.1;
+    d.turn = 0.0;
+    match stopped {
+        Some(Stop::Ambushed(by)) => {
+            let there = ground(m.after.people[by].at);
+            track = track
+                .turn(arrive, facing(end, there))
+                .then(arrive, Clip::Stagger, 0)
+                .then(arrive + 0.12, Clip::Stagger, 2);
+            d.tracks.push(
+                Track::still(by, there, facing(there, end), Clip::Crouch)
+                    .then(arrive - 0.1, Clip::Grab, 1)
+                    .then(arrive, Clip::Grab, 2),
+            );
+            d.other = Some(there);
+            d.style = BOTH;
+            d.kick = true;
+            d.key = arrive + 0.35;
+        }
+        Some(Stop::Blocked(_)) if path.is_empty() => {
+            track = Track::still(who, end, face, Clip::Idle).then(0.4, Clip::Stagger, 0);
+        }
+        _ => track = track.then(arrive, Clip::Idle, 0),
+    }
+    d.tracks[0] = track;
+    d
+}
+
+/// Getting hold of somebody: whoever wins grabs, and whoever loses staggers.
+fn scuffle(m: &Moment, who: Id, other: Id, won: bool) -> Draft {
+    let (from, to) = (
+        ground(m.before.people[who].at),
+        ground(m.after.people[who].at),
+    );
+    let there = ground(m.before.people[other].at);
+    let (face, back) = (facing(to, there), facing(there, to));
+    let hit = 0.55;
+    let near = to.lerp(there, 0.22);
+    let mine = Track::still(who, from, facing(from, to), Clip::Run)
+        .then(0.1, Clip::Run, 1)
+        .then(0.2, Clip::Run, 2)
+        .then(0.3, Clip::Run, 3)
+        .to(0.4, to)
+        .turn(0.4, face)
+        .then(0.4, Clip::Grab, 0);
+    let mine = if from.distance(to) < 0.1 {
+        // Already beside them: a wind-up instead.
+        Track::still(who, to, face, Clip::Grab)
+    } else {
+        mine
+    };
+    let theirs = Track::still(other, there, back, Clip::Idle);
+    let (mine, theirs) = if won {
+        (
+            mine.then(hit - 0.08, Clip::Grab, 1)
+                .then(hit, Clip::Grab, 2)
+                .to(hit, near),
+            theirs
+                .then(hit, Clip::Stagger, 0)
+                .then(hit + 0.1, Clip::Stagger, 1)
+                .then(hit + 0.35, Clip::Stagger, 2)
+                .to(hit, there)
+                .to(hit + 0.15, there + (there - to) * 0.12),
+        )
+    } else {
+        (
+            mine.then(hit, Clip::Stagger, 0)
+                .then(hit + 0.1, Clip::Stagger, 1)
+                .then(hit + 0.35, Clip::Stagger, 2),
+            theirs
+                .then(hit - 0.12, Clip::Grab, 1)
+                .then(hit, Clip::Grab, 2)
+                .to(hit - 0.1, there)
+                .to(hit, there.lerp(to, 0.2)),
+        )
+    };
+    let mut d = Draft::of(who, to, face, Clip::Grab, BOTH);
+    d.other = Some(there);
+    d.tracks = vec![mine, theirs];
+    d.fx.push(Fx::Burst {
+        at: hit,
+        middle: chest(to.lerp(there, 0.5)),
+        size: 0.5,
+    });
+    d.turn = hit;
+    d.key = 1.0;
+    d.kick = true;
+    d
+}
+
+fn shooting(m: &Moment, who: Id, mark: Mark, outcome: Outcome) -> Draft {
+    let g = &m.before;
+    let at = ground(g.people[who].at);
+    let aimed = match mark {
+        Mark::Person(p) => chest(ground(g.people[p].at)),
+        Mark::Tile(t) => chest(ground(t)),
+        Mark::Lamp(r) => LAMPS[r],
+        Mark::Machine(x) => works(x, g.people[who].at) + vec3(0.0, 0.0, 1.0),
+    };
+    // It goes where it really went, not where it was pointed.
+    let hit = match outcome {
+        Outcome::Stray(p) | Outcome::StrayKilled(p) => chest(ground(g.people[p].at)),
+        Outcome::StrayWreck(x) => works(x, g.people[who].at) + vec3(0.0, 0.0, 1.0),
+        Outcome::Holed(_) => aimed + (aimed - chest(at)).normalize_or_zero() * 1.4,
+        _ => aimed,
+    };
+    let face = facing(at, aimed);
+    let fly = 0.5;
+    let mut d = Draft::of(who, at, face, Clip::Shoot, BOTH);
+    d.tracks[0] =
+        d.tracks[0]
+            .clone()
+            .then(fly - 0.05, Clip::Shoot, 1)
+            .then(fly + 0.35, Clip::Shoot, 0);
+    d.fx.push(Fx::Bolt {
+        at: fly,
+        from: chest(at) + (aimed - chest(at)).normalize_or_zero() * 0.5,
+        to: hit,
+    });
+    d.fx.push(Fx::Burst {
+        at: fly + 0.1,
+        middle: hit,
+        size: 0.6,
+    });
+    if let Outcome::Hit(p) | Outcome::Killed(p) | Outcome::Stray(p) | Outcome::StrayKilled(p) =
+        outcome
+    {
+        let there = ground(g.people[p].at);
+        let end = if m.after.people[p].health == Health::Down {
+            Clip::Kneel
+        } else {
+            Clip::Stagger
+        };
+        d.tracks.push(
+            Track::still(p, there, facing(there, at), Clip::Idle)
+                .then(fly + 0.1, Clip::Stagger, 0)
+                .then(fly + 0.2, Clip::Stagger, 1)
+                .then(fly + 0.5, end, 2),
+        );
+    } else if let Mark::Person(p) = mark {
+        let there = ground(g.people[p].at);
+        d.tracks
+            .push(Track::still(p, there, facing(there, at), Clip::Idle).then(fly, Clip::Crouch, 0));
+    }
+    d.other = Some(hit * vec3(1.0, 1.0, 0.0) + vec3(0.0, 0.0, at.z));
+    if matches!(mark, Mark::Lamp(_)) {
+        // From under it, with the shooter small beyond.
+        d.style = Style {
+            tall: 2.5,
+            height: 0.6,
+            look: 1.45,
+            roll: 6.0,
+            ..BOTH
+        };
+    }
+    d.turn = fly + 0.1;
+    d.key = 1.0;
+    d.kick = true;
+    d
+}
+
+fn did(m: &Moment, who: Id, act: &Act, outcome: Outcome) -> Draft {
+    let g = &m.before;
+    let tile = g.people[who].at;
+    let at = ground(tile);
+    match *act {
+        Act::Engage(mark) => match outcome {
+            Outcome::Pinned(p) | Outcome::Beaten(p) => scuffle(m, who, p, true),
+            Outcome::Caught(p) | Outcome::Slipped(p) => scuffle(m, who, p, false),
+            _ => {
+                let to = ground(m.after.people[who].at);
+                let spot = ground(mark.place(g).0);
+                let face = facing(to, spot);
+                let mut d = Draft::of(who, to, face, Clip::Crouch, WAIST);
+                d.tracks[0] = Track::still(who, at, facing(at, to), Clip::Run)
+                    .then(0.1, Clip::Run, 2)
+                    .then(0.2, Clip::Run, 3)
+                    .to(0.35, to)
+                    .turn(0.35, face)
+                    .then(0.35, Clip::Crouch, 0);
+                d
+            }
+        },
+        Act::Shoot(mark) => shooting(m, who, mark, outcome),
+        Act::Breach(door) => {
+            let there = ground(DOORS[door].at);
+            let face = facing(at, there);
+            let mut d = Draft::of(who, at, face, Clip::Swing, LOW);
+            let near = at.lerp(there, 0.15);
+            d.tracks[0] = Track::still(who, at, face, Clip::Swing)
+                .then(0.36, Clip::Swing, 1)
+                .then(0.43, Clip::Swing, 2)
+                .then(0.62, Clip::Swing, 3)
+                .to(0.36, at)
+                .to(0.43, near);
+            d.other = Some(there);
+            d.fx.push(Fx::Burst {
+                at: 0.43,
+                middle: hatch(door) + (at - there) * 0.3,
+                size: 0.75,
+            });
+            d.turn = 0.5;
+            d.key = 0.95;
+            d.kick = true;
+            d
+        }
+        Act::Use(job) => {
+            let desk = job.machine(g, who).map(|x| works(x, tile));
+            let face = desk.map_or(0.0, |x| facing(at, x));
+            let mut d = Draft::of(who, at, face, Clip::Use, WAIST);
+            d.tracks[0] = d.tracks[0].clone().run(Clip::Use, 6.0);
+            d.turn = 0.6;
+            d.key = 0.85;
+            if let Some(by) = g.people[who].held {
+                let there = ground(g.people[by].at);
+                d.other = Some(there);
+                d.style = BOTH;
+            }
+            d
+        }
+        Act::Mend(mend) => mending(m, who, mend, outcome),
+        Act::Order(p, demand) => {
+            let there = ground(g.people[p].at);
+            let (face, back) = (facing(at, there), facing(there, at));
+            let clip = if ROLES[who].armed {
+                Clip::Shoot
+            } else {
+                Clip::Point
+            };
+            let mut d = Draft::of(p, there, back, Clip::Idle, BOTH);
+            d.other = Some(at);
+            let yes = matches!(outcome, Outcome::Obeyed(_));
+            let theirs = Track::still(p, there, back, Clip::Idle);
+            d.tracks = vec![
+                if yes {
+                    let hands = matches!(demand, Demand::StepAway | Demand::GoTo(_));
+                    let end = usize::from(hands);
+                    theirs
+                        .then(0.5, Clip::HandsUp, 0)
+                        .then(0.65, Clip::HandsUp, end)
+                } else {
+                    theirs.then(0.55, Clip::Point, 0)
+                },
+                Track::still(who, at, face, clip),
+            ];
+            d.turn = 0.55;
+            d.key = 0.95;
+            d
+        }
+        Act::Walk(_) | Act::Focus | Act::Busy => Draft::of(who, at, -60.0, Clip::Brace, CLOSE),
+    }
+}
+
+fn mending(m: &Moment, who: Id, mend: Mend, outcome: Outcome) -> Draft {
+    let g = &m.before;
+    let tile = g.people[who].at;
+    let at = ground(tile);
+    match mend {
+        Mend::Leak(r) => {
+            let there = hole(r);
+            let face = facing(at, there);
+            let mut d = Draft::of(who, at, face, Clip::Brace, WAIST);
+            d.tracks[0] = Track::still(who, at, face, Clip::Brace)
+                .then(0.3, Clip::Grab, 1)
+                .then(0.5, Clip::Brace, 0);
+            let held = matches!(outcome, Outcome::Patched(_));
+            let strength = f32::from(g.places[r].breach) * 0.5;
+            d.fx.push(Fx::Spray {
+                from: -1.0,
+                until: if held { 0.7 } else { 99.0 },
+                hole: there,
+                strength: strength.clamp(0.6, 1.5),
+            });
+            // Whoever else is at it is in it.
+            let mate = (0..g.people.len())
+                .find(|&o| o != who && g.up(o) && g.people[o].at.touches(ROOMS[r].leak));
+            if let Some(o) = mate {
+                let p = ground(g.people[o].at);
+                d.other = Some(p);
+                d.style = BOTH;
+                d.tracks
+                    .push(Track::still(o, p, facing(p, there), Clip::Brace));
+            }
+            d.turn = 0.7;
+            d
+        }
+        Mend::Machine(x) => {
+            let face = facing(at, works(x, tile));
+            let mut d = Draft::of(who, at, face, Clip::Use, WAIST);
+            d.tracks[0] = d.tracks[0].clone().run(Clip::Use, 6.0);
+            d
+        }
+        Mend::Person(p) => {
+            let there = ground(g.people[p].at);
+            if p == who {
+                return Draft::of(who, at, -60.0, Clip::Kneel, WAIST);
+            }
+            let mut d = Draft::of(who, at, facing(at, there), Clip::Kneel, BOTH);
+            d.other = Some(there);
+            let up = m.after.people[p].health > Health::Down;
+            let first = if g.people[p].health == Health::Down {
+                Clip::Kneel
+            } else {
+                Clip::Stagger
+            };
+            d.tracks
+                .push(Track::still(p, there, facing(there, at), first).then(
+                    0.65,
+                    if up { Clip::Idle } else { Clip::Kneel },
+                    0,
+                ));
+            d
+        }
+    }
+}
+
+/// It has gone wrong for somebody.
+fn caught(g: &Game, who: Id, trouble: Trouble) -> Draft {
+    let at = ground(g.people[who].at);
+    let other = match trouble {
+        Trouble::Grabbed(by) => Some(by),
+        Trouble::Gone(p) => p.filter(|&p| g.people[p].at.deck == g.people[who].at.deck),
+        _ => None,
+    };
+    let there = other.map(|o| ground(g.people[o].at));
+    let face = match trouble {
+        Trouble::Shut(d) => facing(at, hatch(d)),
+        _ => there.map_or(-60.0, |t| facing(at, t)),
+    };
+    let mut d = Draft::of(who, at, face, Clip::Stagger, WAIST);
+    d.tracks[0] = Track::still(who, at, face, Clip::Idle)
+        .then(0.3, Clip::Stagger, 0)
+        .then(0.42, Clip::Stagger, 1)
+        .then(0.7, Clip::Stagger, 2);
+    if let (Trouble::Grabbed(by), Some(t)) = (trouble, there) {
+        let back = facing(t, at);
+        d.tracks.push(
+            Track::still(by, t, back, Clip::Grab)
+                .then(0.22, Clip::Grab, 1)
+                .then(0.3, Clip::Grab, 2)
+                .to(0.2, t)
+                .to(0.3, t.lerp(at, 0.2)),
+        );
+        d.other = Some(t);
+        d.style = Style {
+            roll: -11.0,
+            ..BOTH
+        };
+        d.kick = true;
+        d.fx.push(Fx::Burst {
+            at: 0.3,
+            middle: chest(at.lerp(t, 0.5)),
+            size: 0.45,
+        });
+    }
+    if let Trouble::Shut(door) = trouble {
+        d.other = Some(ground(DOORS[door].at));
+    }
+    d.key = 0.75;
+    d
+}
+
+/// What they did about it.
+fn chose(m: &Moment, who: Id, choice: Choice, won: bool) -> Draft {
+    let (g, after) = (&m.before, &m.after);
+    let at = ground(g.people[who].at);
+    let holder = g.people[who].held;
+    match (choice, holder) {
+        (Choice::BreakFree, Some(by)) => {
+            let t = ground(g.people[by].at);
+            let (face, back) = (facing(at, t), facing(t, at));
+            let mut d = Draft::of(who, at, face, Clip::Stagger, BOTH);
+            d.other = Some(t);
+            d.kick = won;
+            d.tracks = if won {
+                vec![
+                    Track::still(who, at, face, Clip::Stagger)
+                        .then(0.3, Clip::Crouch, 0)
+                        .then(0.55, Clip::Idle, 0)
+                        .to(0.3, at)
+                        .to(0.5, at + (at - t) * 0.25),
+                    Track::still(by, t, back, Clip::Grab)
+                        .then(0.35, Clip::Stagger, 0)
+                        .then(0.5, Clip::Stagger, 1)
+                        .then(0.7, Clip::Stagger, 2),
+                ]
+            } else {
+                vec![
+                    Track::still(who, at, face, Clip::Stagger)
+                        .then(0.25, Clip::Stagger, 1)
+                        .then(0.4, Clip::Stagger, 0)
+                        .then(0.6, Clip::Stagger, 2),
+                    Track::still(by, t, back, Clip::Grab).then(0.1, Clip::Grab, 2),
+                ]
+            };
+            d
+        }
+        (Choice::CallFriend(f), Some(by)) => {
+            let t = ground(g.people[by].at);
+            let (from, to) = (ground(g.people[f].at), ground(after.people[f].at));
+            let mut d = Draft::of(f, to, facing(to, t), Clip::Run, BOTH);
+            d.other = Some(t);
+            d.kick = true;
+            // Up the ladder, if that is the way they came.
+            let start = if (from.z - to.z).abs() > 1.0 {
+                to - vec3(0.0, 0.0, 1.2)
+            } else {
+                to + (from - to).clamp_length_max(2.0)
+            };
+            d.tracks = vec![
+                Track::still(f, start, facing(start, to), Clip::Run)
+                    .then(0.1, Clip::Run, 1)
+                    .then(0.2, Clip::Run, 2)
+                    .then(0.3, Clip::Run, 3)
+                    .to(0.4, to)
+                    .turn(0.4, facing(to, t))
+                    .then(0.4, Clip::Grab, 1)
+                    .then(0.5, Clip::Grab, 2),
+                Track::still(by, t, facing(t, at), Clip::Grab)
+                    .turn(0.45, facing(t, to))
+                    .then(0.5, Clip::Stagger, 0)
+                    .then(0.6, Clip::Stagger, 1),
+                Track::still(who, at, facing(at, t), Clip::Stagger).then(0.6, Clip::Idle, 0),
+            ];
+            d.fx.push(Fx::Burst {
+                at: 0.5,
+                middle: chest(to.lerp(t, 0.5)),
+                size: 0.45,
+            });
+            d
+        }
+        (Choice::PushThrough, _) => {
+            let to = ground(after.people[who].at);
+            let face = facing(at, to);
+            let mut d = Draft::of(who, to, face, Clip::Run, LOW);
+            let from = to + (at - to).clamp_length_max(2.2);
+            d.tracks[0] = Track::still(who, from, face, Clip::Run)
+                .then(0.15, Clip::Run, 1)
+                .then(0.3, Clip::Run, 2)
+                .then(0.45, Clip::Run, 3)
+                .then(0.6, Clip::Stagger, 1)
+                .to(0.6, to);
+            d
+        }
+        (Choice::Listen(door), _) => {
+            let at = ground(after.people[who].at);
+            let face = facing(at, hatch(door));
+            let mut d = Draft::of(who, at, face, Clip::Crouch, WAIST);
+            d.other = Some(ground(DOORS[door].at));
+            d
+        }
+        (Choice::Drop, _) => Draft::of(who, at, -60.0, Clip::Crouch, WAIST),
+        _ => Draft::of(who, at, -60.0, Clip::Brace, CLOSE),
+    }
+}
+
+/// Something that happens to one person.
+fn somebody(m: &Moment, p: Id) -> Draft {
+    let g = &m.before;
+    let at = ground(g.people[p].at);
+    let mut d = Draft::of(p, at, -60.0, Clip::Stagger, WAIST);
+    match m.kind {
+        Kind::Died(_) => {
+            d.style = ROOM;
+            d.tracks[0] = Track::still(p, at, -60.0, Clip::Kneel);
+            d.turn = 9.0;
+            d.key = 1.6;
+        }
+        Kind::Mourned(_) => {
+            d.style = CLOSE;
+            d.tracks[0] = Track::still(p, at, -60.0, Clip::Idle).then(0.8, Clip::Kneel, 0);
+            d.key = 1.6;
+        }
+        Kind::Defected(_) => {
+            // Across the room from whoever they came with.
+            d.style = Style { roll: 0.0, ..BOTH };
+            let friend = (0..g.people.len())
+                .filter(|&o| o != p && g.up(o) && m.after.people[o].side != m.after.people[p].side)
+                .min_by_key(|&o| g.people[o].at.apart(g.people[p].at));
+            let there = friend.map(|o| ground(g.people[o].at));
+            let face = there.map_or(-60.0, |t| facing(at, t));
+            d.face = face;
+            d.tracks[0] = Track::still(p, at, face + 180.0, Clip::Idle).turn(0.8, face);
+            d.turn = 0.8;
+            d.key = 2.2;
+        }
+        _ => {
+            d.tracks[0] = Track::still(p, at, -60.0, Clip::Idle)
+                .then(0.3, Clip::Stagger, 0)
+                .then(0.45, Clip::Stagger, 1)
+                .then(0.7, Clip::Stagger, 2);
+        }
+    }
+    d
+}
+
+/// Something that happens to a room.
+fn room(m: &Moment) -> Draft {
+    let r = m.room;
+    let middle = ground(ROOMS[r].middle());
+    let mut d = Draft::of(0, middle, 90.0, Clip::Idle, ROOM);
+    d.tracks.clear();
+    d.other = Some(ground(ROOMS[r].leak));
+    if let Kind::Struck { .. } = m.kind {
+        d.kick = true;
+        d.turn = 0.45;
+        d.key = 1.0;
+        d.style = Style {
+            tall: 3.2,
+            height: 1.2,
+            look: 0.9,
+            roll: 10.0,
+            ..ROOM
+        };
+        d.fx.push(Fx::Burst {
+            at: 0.45,
+            middle: hole(r),
+            size: 1.0,
+        });
+        d.fx.push(Fx::Spray {
+            from: 0.5,
+            until: 99.0,
+            hole: hole(r),
+            strength: 1.4,
+        });
+        for (who, p) in m.before.people.iter().enumerate() {
+            if !p.dead && p.health > Health::Down && m.before.room_of(who) == r {
+                let at = ground(p.at);
+                d.tracks.push(
+                    Track::still(who, at, facing(at, hole(r)), Clip::Idle)
+                        .then(0.45, Clip::Stagger, 0)
+                        .then(0.55, Clip::Stagger, 1)
+                        .then(0.9, Clip::Stagger, 2),
+                );
+            }
+        }
+    }
+    d
+}
+
+/// The whole ship, for the cover.
+#[must_use]
+pub fn outward(g: &Game, aspect: f32) -> Shot {
+    let mut s = portrait(g, 0, 1.0, 0.0, 1.0);
+    s.camera = outside(wnrpg_heist::deck::COMMAND);
+    s.camera.shift = macroquad::math::vec2(0.2, -0.42);
+    // All of it, however narrow the window is.
+    let wide = (2.5 / aspect).max(1.0);
+    s.camera.fov = (15.0f32.to_radians().tan() * wide).atan().to_degrees() * 2.0;
+    s.tracks.clear();
+    s
+}
+
+/// Wide, from out in the water, with the ship small.
+fn outside(r: RoomId) -> Camera {
+    let at = ground(ROOMS[r].middle()) + vec3(0.0, 0.0, 1.0);
+    let side = if ROOMS[r].y < 4 { 1.0 } else { -1.0 };
+    let look = vec3(at.x.lerp(10.0, 0.5), 4.5, 2.6);
+    Camera {
+        eye: look + vec3(4.0, side * 26.0, 3.0),
+        look,
+        fov: 34.0,
+        roll: 3.0 * side,
+        inside: false,
+        // The peel follows whoever the camera is with, and it is with
+        // nobody, so it is too small to see and the hull stays shut.
+        with: look,
+        pulled: -0.62,
+        shift: macroquad::math::Vec2::ZERO,
+    }
+}
+
+trait Lerp {
+    fn lerp(self, to: Self, t: f32) -> Self;
+}
+impl Lerp for f32 {
+    fn lerp(self, to: Self, t: f32) -> Self {
+        (to - self).mul_add(t, self)
+    }
+}
+
+/// A picture of something that has not happened yet, for a planned panel.
+#[must_use]
+pub fn planned(g: &Game, who: Id, act: &Act, aspect: f32, n: usize) -> Shot {
+    let mut after = g.clone();
+    let kind = if let Act::Walk(to) = *act {
+        let path = g.reach(who).path(to);
+        after.people[who].at = to;
+        Kind::Walked {
+            run: path.len() > 2,
+            path,
+            stopped: None,
+        }
+    } else {
+        let outcome = wnrpg_heist::act::perform(&mut after, who, act, true);
+        Kind::Did { act: *act, outcome }
+    };
+    let m = Moment {
+        beat: 0,
+        who: Some(who),
+        room: g.room_of(who),
+        kind,
+        roll: None,
+        before: g.clone(),
+        after,
+    };
+    shot(&m, aspect, n)
+}
+
+/// Somebody's face, for a tab or for talking. The camera stands just to one
+/// side of where they are looking, and the top of their head, `head` metres
+/// up, is just inside the picture.
+#[must_use]
+pub fn portrait(g: &Game, who: Id, head: f32, turn: f32, tall: f32) -> Shot {
+    let at = ground(g.people[who].at);
+    let angle = (-60.0 + turn).to_radians();
+    let look = at + vec3(0.0, 0.0, tall.mul_add(-0.43, head));
+    let fov: f32 = 30.0;
+    let dist = tall / (2.0 * (fov * 0.5).to_radians().tan());
+    Shot {
+        camera: Camera {
+            eye: look + vec3(angle.cos(), angle.sin(), 0.02) * dist,
+            look,
+            fov,
+            roll: 0.0,
+            inside: true,
+            with: look,
+            pulled: 0.0,
+            shift: macroquad::math::Vec2::ZERO,
+        },
+        before: g.clone(),
+        after: g.clone(),
+        turn: 0.0,
+        key: 0.0,
+        kick: false,
+        tracks: vec![Track::still(who, at, -60.0, Clip::Idle).run(Clip::Idle, 1.6)],
+        fx: Vec::new(),
+        alone: true,
+        eye: false,
+        flat: false,
+    }
+}
+
+impl Shot {
+    /// Where in the picture everybody's head is at its key pose, 0 to 1.
+    #[must_use]
+    pub fn heads(&self, aspect: f32) -> Vec<macroquad::math::Vec2> {
+        let lens = self.camera.lens(aspect);
+        self.poses(self.key)
+            .iter()
+            .filter_map(|p| lens.project(p.at + vec3(0.0, 0.0, 1.5)))
+            .collect()
+    }
+
+    /// The ship at this point in it.
+    #[must_use]
+    pub const fn ship(&self, t: f32) -> &Game {
+        if t < self.turn {
+            &self.before
+        } else {
+            &self.after
+        }
+    }
+
+    /// Everybody in it, at this point in it.
+    #[must_use]
+    pub fn poses(&self, t: f32) -> Vec<Pose> {
+        let mut out: Vec<Pose> = self.tracks.iter().map(|k| k.pose(t)).collect();
+        if self.alone || self.eye {
+            return out;
+        }
+        let g = self.ship(t);
+        let deck = g_deck(self.camera.look);
+        let here = super::camera::tile_at(self.camera.look, deck);
+        let room = room_near(here);
+        for mut p in resting(g) {
+            let at = g.people[p.who].at;
+            let near = at.deck == deck
+                && (g.room_of(p.who) == room || g.sees(here, at))
+                && !in_front(
+                    p.at,
+                    self.camera.look * vec3(1.0, 1.0, 0.0) + vec3(0.0, 0.0, p.at.z),
+                    self.camera.eye,
+                );
+            if near && !out.iter().any(|o| o.who == p.who) {
+                p.frame = (t * 1.6) as usize;
+                out.push(p);
+            }
+        }
+        out
+    }
+
+    /// The marks in the air at this point in it.
+    #[must_use]
+    pub fn marks(&self, t: f32, ink: &Palette) -> Vec<Corner> {
+        let mut out = Vec::new();
+        let back = (self.camera.eye - self.camera.look).normalize_or_zero();
+        let right = vec3(0.0, 0.0, 1.0).cross(back).normalize_or_zero();
+        let up = back.cross(right);
+        let beat = (t * DRAWINGS).floor() as u32;
+        for f in &self.fx {
+            match *f {
+                Fx::Bolt { at, from, to } => {
+                    let age = t - at;
+                    if (0.0..0.16).contains(&age) {
+                        let way = (to - from).normalize_or_zero();
+                        let side = way.cross(back).normalize_or_zero();
+                        let head = from.lerp(to, (age / 0.1).min(1.0));
+                        let tail = head - way * 1.6;
+                        blade(&mut out, tail, head, side * 0.06, ink.ink);
+                        blade(&mut out, tail, head, side * 0.03, PAPER);
+                    }
+                }
+                Fx::Burst { at, middle, size } => {
+                    let age = t - at;
+                    if (0.0..0.3).contains(&age) {
+                        let grow = size * if age < 0.1 { 1.0 } else { 0.7 };
+                        let at = middle + back * 0.35;
+                        star(&mut out, at, right, up, grow * 1.18, beat, ink.ink);
+                        star(&mut out, at + back * 0.01, right, up, grow, beat, ink.pick);
+                        star(
+                            &mut out,
+                            at + back * 0.02,
+                            right,
+                            up,
+                            grow * 0.6,
+                            beat,
+                            PAPER,
+                        );
+                    }
+                }
+                Fx::Spray {
+                    from,
+                    until,
+                    hole,
+                    strength,
+                } => {
+                    if t >= from && t < until {
+                        spray(
+                            &mut out,
+                            hole,
+                            (right, back, self.camera.eye),
+                            strength,
+                            beat,
+                            ink,
+                        );
+                    }
+                }
+                Fx::Speed { until, at, way } => {
+                    if t < until {
+                        for i in 0..7u32 {
+                            let k = noise(i, beat);
+                            let off = up * (0.3 + 1.5 * noise(i, 91)) - way * (1.0 + 1.6 * k);
+                            let start = at + off + back * 0.2;
+                            blade(&mut out, start - way * 0.9, start, up * 0.016, ink.rim);
+                        }
+                    }
+                }
+                Fx::Rings { at, middle } => {
+                    let age = t - at;
+                    if age > 0.0 {
+                        for i in 0..3 {
+                            let r = (age * 1.4 + i as f32 * 0.45) % 1.35;
+                            ring(&mut out, middle + back * 0.2, right, up, r, ink.screen);
+                        }
+                    }
+                }
+            }
+        }
+        if self.eye {
+            watcher(&mut out, &self.camera, right, up, back, t, ink);
+        }
+        out
+    }
+}
+
+/// What is out there: an eye, opening slowly, a good deal bigger than the
+/// ship and a long way behind it.
+fn watcher(
+    out: &mut Vec<Corner>,
+    camera: &Camera,
+    right: Vec3,
+    up: Vec3,
+    back: Vec3,
+    t: f32,
+    ink: &Palette,
+) {
+    const STEPS: i32 = 28;
+    // Hidden by whatever is in front of it, and not just dotted.
+    let shy = |c: macroquad::color::Color| fade(c, 254.0 / 255.0);
+    let open = ((t - 0.25) / 1.5).clamp(0.0, 1.0);
+    let open = open * open * 2.0f32.mul_add(-open, 3.0);
+    let at = camera.look - back * 18.0 + up * 6.2;
+    let (wide, high) = (15.0, 7.4 * open + 0.15);
+    let lid = |grow: f32, near: f32, c, out: &mut Vec<Corner>| {
+        let p = |i: i32, side: f32| {
+            let x = i as f32 / STEPS as f32 * 2.0 - 1.0;
+            let y = (1.0 - x * x).powf(1.15) * (high + grow) * side;
+            at + back * near + right * (x * (wide + grow * 2.2)) + up * y
+        };
+        for i in 0..STEPS {
+            square(
+                out,
+                [p(i, 1.0), p(i + 1, 1.0), p(i + 1, -0.8), p(i, -0.8)],
+                c,
+            );
+        }
+    };
+    lid(0.55, 0.0, shy(ink.ink), out);
+    lid(0.0, 0.1, shy(ink.light), out);
+    // The ball of it is behind the lids, so it never shows past them.
+    let ball = |x: f32, y: f32, near: f32, c, out: &mut Vec<Corner>| {
+        let p = |i: i32| {
+            let a = i as f32 * std::f32::consts::TAU / STEPS as f32;
+            let (dx, dy) = (a.cos() * x, a.sin() * y);
+            let w = dx / wide;
+            let most = (1.0 - w * w).powf(1.15) * high;
+            let dy = dy.clamp(-0.8 * most, most);
+            at + back * near + right * dx + up * dy
+        };
+        for i in 0..STEPS {
+            triangle(out, [at + back * near, p(i), p(i + 1)], c);
+        }
+    };
+    ball(6.0, 6.0, 0.2, shy(ink.ink), out);
+    ball(5.4, 5.4, 0.3, shy(ink.water[2]), out);
+    ball(3.7, 3.7, 0.4, shy(ink.water[1]), out);
+    ball(1.0, 4.9, 0.5, shy(ink.ink), out);
+}
+
+/// A number from 0 to 1 that looks like chance and is not.
+fn noise(a: u32, b: u32) -> f32 {
+    let mut h = a.wrapping_mul(0x9E37_79B1) ^ b.wrapping_mul(0x85EB_CA77);
+    h = (h ^ (h >> 15)).wrapping_mul(0x2C1B_3C6D);
+    h ^= h >> 13;
+    (h % 1000) as f32 / 1000.0
+}
+
+fn corner(at: Vec3, c: macroquad::color::Color) -> Corner {
+    let byte = |v: f32| (v * 255.0).round().clamp(0.0, 255.0) as u8;
+    Corner {
+        at: at.to_array(),
+        colour: [byte(c.r), byte(c.g), byte(c.b), byte(c.a)],
+    }
+}
+
+/// A triangle, for anybody who wants to draw in the ship.
+pub fn triangle(out: &mut Vec<Corner>, points: [Vec3; 3], c: macroquad::color::Color) {
+    out.extend(points.map(|p| corner(p, c)));
+}
+
+/// A flat four-sided piece.
+pub fn square(out: &mut Vec<Corner>, p: [Vec3; 4], c: macroquad::color::Color) {
+    triangle(out, [p[0], p[1], p[2]], c);
+    triangle(out, [p[0], p[2], p[3]], c);
+}
+
+/// A stroke that comes to a point.
+fn blade(out: &mut Vec<Corner>, tail: Vec3, head: Vec3, half: Vec3, c: macroquad::color::Color) {
+    let neck = tail.lerp(head, 0.8);
+    triangle(out, [tail - half * 0.4, neck - half, neck + half], c);
+    triangle(out, [tail - half * 0.4, neck + half, tail + half * 0.4], c);
+    triangle(out, [neck - half * 1.6, head, neck + half * 1.6], c);
+}
+
+fn star(
+    out: &mut Vec<Corner>,
+    at: Vec3,
+    right: Vec3,
+    up: Vec3,
+    size: f32,
+    beat: u32,
+    c: macroquad::color::Color,
+) {
+    const POINTS: u32 = 11;
+    let tip = |i: u32| {
+        let a = i as f32 * std::f32::consts::PI / POINTS as f32 + beat as f32 * 0.4;
+        let long = if i % 2 == 0 {
+            0.7 + 0.5 * noise(i, beat)
+        } else {
+            0.36
+        };
+        at + (right * a.cos() + up * a.sin()) * (size * long)
+    };
+    for i in 0..POINTS * 2 {
+        triangle(out, [at, tip(i), tip((i + 1) % (POINTS * 2))], c);
+    }
+}
+
+/// Water through a hole in the hull, into the room and down.
+fn spray(
+    out: &mut Vec<Corner>,
+    hole: Vec3,
+    (right, back, eye): (Vec3, Vec3, Vec3),
+    strength: f32,
+    beat: u32,
+    ink: &Palette,
+) {
+    let into = if hole.y > 4.5 {
+        vec3(0.0, -1.0, 0.0)
+    } else {
+        vec3(0.0, 1.0, 0.0)
+    };
+    let low = floor(g_deck(hole)) + 0.03;
+    for i in 0..26 {
+        let t = (noise(i, 7) + beat as f32 * 0.23).fract();
+        let spread = (noise(i, 13) - 0.5) * 1.1;
+        let lift = (noise(i, 29) - 0.25) * 0.9;
+        let along = into * (1.7 * t * strength) + vec3(spread * t * strength, 0.0, 0.0);
+        let fall = vec3(0.0, 0.0, lift.mul_add(t, -1.5 * t * t));
+        let p = hole + along + fall;
+        if p.z < low {
+            continue;
+        }
+        // Right in front of the camera a drop is still only a drop.
+        let near = (p.distance(eye) / 2.2).clamp(0.08, 1.0);
+        let size = (0.02 + 0.07 * noise(i, 3)) * strength.max(0.6) * near;
+        let up = right.cross(-back);
+        let c = if i % 3 == 0 { ink.water[3] } else { PAPER };
+        let s = size * 1.3;
+        square(
+            out,
+            [p - right * s, p + up * s, p + right * s, p - up * s],
+            ink.water[1],
+        );
+        let p = p + back * 0.01;
+        square(
+            out,
+            [
+                p - right * size * 0.8,
+                p + up * size * 0.8,
+                p + right * size * 0.8,
+                p - up * size * 0.8,
+            ],
+            c,
+        );
+    }
+}
+
+/// The lamps hanging near whoever the camera is with. The mesh has none, and
+/// they are things to shoot.
+pub fn lamps(out: &mut Vec<Corner>, g: &Game, camera: &Camera, ink: &Palette) {
+    let back = (camera.eye - camera.look).normalize_or_zero();
+    let right = vec3(0.0, 0.0, 1.0).cross(back).normalize_or_zero();
+    let up = vec3(0.0, 0.0, 1.0);
+    let low = camera.deck();
+    for (r, at) in LAMPS.into_iter().enumerate() {
+        let near = at.distance(camera.with) < 7.0 || camera.pulled > 0.0;
+        let here = camera.pulled > 0.0 || (at.z - low - 1.2).abs() < 1.6;
+        if r == deck::ENGINE_LOW || !near || !here {
+            continue;
+        }
+        let lit = match g.places[r].lamp {
+            Lamp::On => Some(ink.light),
+            Lamp::Off => Some(ink.sea[2]),
+            Lamp::Broken => None,
+        };
+        let mut shade = |grow: f32, near: f32, c| {
+            let p = at + back * near;
+            let (top, wide) = (0.09 + grow, 0.27 + grow);
+            let shape = [
+                p - right * wide - up * grow,
+                p + right * wide - up * grow,
+                p + right * top + up * (0.2 + grow),
+                p - right * top + up * (0.2 + grow),
+            ];
+            square(out, shape, c);
+            let cord = [
+                p - right * (0.012 + grow * 0.5) + up * 0.2,
+                p + right * (0.012 + grow * 0.5) + up * 0.2,
+                p + right * (0.012 + grow * 0.5) + up * 0.42,
+                p - right * (0.012 + grow * 0.5) + up * 0.42,
+            ];
+            square(out, cord, c);
+        };
+        shade(0.035, 0.0, ink.ink);
+        shade(0.0, 0.02, ink.teal);
+        if let Some(c) = lit {
+            for (size, near, c) in [(0.165, 0.005, ink.ink), (0.13, 0.015, c)] {
+                let p = at + back * near - up * 0.02;
+                for i in 0..10 {
+                    let tip = |i: i32| {
+                        let a = i as f32 * std::f32::consts::PI / 10.0;
+                        p + (right * a.cos() - up * a.sin()) * size
+                    };
+                    triangle(out, [p, tip(i), tip(i + 1)], c);
+                }
+            }
+        }
+    }
+}
+
+fn ring(
+    out: &mut Vec<Corner>,
+    at: Vec3,
+    right: Vec3,
+    up: Vec3,
+    radius: f32,
+    c: macroquad::color::Color,
+) {
+    const SIDES: usize = 28;
+    let wide = 0.035;
+    let p = |i: usize, r: f32| {
+        let a = i as f32 * std::f32::consts::TAU / SIDES as f32;
+        at + (right * a.cos() + up * a.sin()) * r
+    };
+    for i in 0..SIDES {
+        square(
+            out,
+            [
+                p(i, radius),
+                p(i, radius + wide),
+                p(i + 1, radius + wide),
+                p(i + 1, radius),
+            ],
+            c,
+        );
+    }
+}

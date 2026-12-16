@@ -1,0 +1,1418 @@
+{
+"format": "vertex: f32x3 position, i8x3 normal, u8 paint key, u8 room, u8 part, u16 zero (20 bytes); then u16 triangle indices; little endian; metres, z up, bow +x, port +y",
+"keys": [
+"hull",
+"keel",
+"wall",
+"wain",
+"cap",
+"floora",
+"floorc",
+"floorb",
+"sill",
+"frame",
+"door",
+"metal",
+"pipe",
+"accent",
+"accent2",
+"console",
+"screen",
+"lampcol",
+"wood",
+"paper",
+"cloth",
+"dark",
+"core",
+"algae",
+"leaf",
+"tank",
+"water",
+"foam",
+"ok",
+"no"
+],
+"parts": [
+"floor",
+"wall",
+"ceiling",
+"outside",
+"prop",
+"door"
+],
+"rooms": [
+"",
+"engineU",
+"command",
+"mess",
+"dorms",
+"comms",
+"weapons",
+"engineL",
+"life",
+"brig",
+"ballastP",
+"ballastS",
+"cargo"
+],
+"floors": {
+"T": 3.1,
+"B": 0.0
+},
+"room_height": 2.35,
+"lamps": {
+"command": [
+8.0,
+6.3,
+5.03
+],
+"mess": [
+8.0,
+2.1,
+5.03
+],
+"dorms": [
+14.0,
+6.5,
+5.03
+],
+"comms": [
+13.9,
+1.7,
+5.03
+],
+"weapons": [
+19.0,
+4.5,
+5.03
+],
+"life": [
+8.0,
+6.9,
+1.93
+],
+"brig": [
+9.0,
+1.9,
+1.93
+],
+"ballastP": [
+14.0,
+6.1,
+1.93
+],
+"ballastS": [
+14.0,
+1.6,
+1.93
+],
+"cargo": [
+18.9,
+4.5,
+1.93
+],
+"engineU": [
+1.9,
+4.5,
+2.6
+]
+},
+"chunks": [
+{
+"name": "shell",
+"room": "",
+"part": "floor",
+"vertex_offset": 0,
+"vertices": 6358,
+"index_offset": 127160,
+"indices": 36072
+},
+{
+"name": "shell",
+"room": "",
+"part": "wall",
+"vertex_offset": 199304,
+"vertices": 177,
+"index_offset": 202844,
+"indices": 291
+},
+{
+"name": "shell",
+"room": "",
+"part": "outside",
+"vertex_offset": 203428,
+"vertices": 9253,
+"index_offset": 388488,
+"indices": 54000
+},
+{
+"name": "shell",
+"room": "",
+"part": "outside",
+"vertex_offset": 496488,
+"vertices": 9549,
+"index_offset": 687468,
+"indices": 54000
+},
+{
+"name": "shell",
+"room": "",
+"part": "outside",
+"vertex_offset": 795468,
+"vertices": 2090,
+"index_offset": 837268,
+"indices": 10614
+},
+{
+"name": "shell",
+"room": "engineU",
+"part": "wall",
+"vertex_offset": 858496,
+"vertices": 3957,
+"index_offset": 937636,
+"indices": 21738
+},
+{
+"name": "shell",
+"room": "engineU",
+"part": "ceiling",
+"vertex_offset": 981112,
+"vertices": 45,
+"index_offset": 982012,
+"indices": 126
+},
+{
+"name": "shell",
+"room": "command",
+"part": "wall",
+"vertex_offset": 982264,
+"vertices": 2413,
+"index_offset": 1030524,
+"indices": 11817
+},
+{
+"name": "shell",
+"room": "command",
+"part": "ceiling",
+"vertex_offset": 1054160,
+"vertices": 214,
+"index_offset": 1058440,
+"indices": 903
+},
+{
+"name": "shell",
+"room": "mess",
+"part": "wall",
+"vertex_offset": 1060248,
+"vertices": 2803,
+"index_offset": 1116308,
+"indices": 12600
+},
+{
+"name": "shell",
+"room": "mess",
+"part": "ceiling",
+"vertex_offset": 1141508,
+"vertices": 295,
+"index_offset": 1147408,
+"indices": 1089
+},
+{
+"name": "shell",
+"room": "dorms",
+"part": "wall",
+"vertex_offset": 1149588,
+"vertices": 2106,
+"index_offset": 1191708,
+"indices": 10107
+},
+{
+"name": "shell",
+"room": "dorms",
+"part": "ceiling",
+"vertex_offset": 1211924,
+"vertices": 177,
+"index_offset": 1215464,
+"indices": 636
+},
+{
+"name": "shell",
+"room": "comms",
+"part": "wall",
+"vertex_offset": 1216736,
+"vertices": 2317,
+"index_offset": 1263076,
+"indices": 10551
+},
+{
+"name": "shell",
+"room": "comms",
+"part": "ceiling",
+"vertex_offset": 1284180,
+"vertices": 202,
+"index_offset": 1288220,
+"indices": 687
+},
+{
+"name": "shell",
+"room": "weapons",
+"part": "wall",
+"vertex_offset": 1289596,
+"vertices": 2681,
+"index_offset": 1343216,
+"indices": 12246
+},
+{
+"name": "shell",
+"room": "weapons",
+"part": "ceiling",
+"vertex_offset": 1367708,
+"vertices": 312,
+"index_offset": 1373948,
+"indices": 1140
+},
+{
+"name": "shell",
+"room": "engineL",
+"part": "floor",
+"vertex_offset": 1376228,
+"vertices": 106,
+"index_offset": 1378348,
+"indices": 414
+},
+{
+"name": "shell",
+"room": "engineL",
+"part": "wall",
+"vertex_offset": 1379176,
+"vertices": 1367,
+"index_offset": 1406516,
+"indices": 5604
+},
+{
+"name": "shell",
+"room": "engineL",
+"part": "ceiling",
+"vertex_offset": 1417724,
+"vertices": 306,
+"index_offset": 1423844,
+"indices": 1089
+},
+{
+"name": "shell",
+"room": "life",
+"part": "wall",
+"vertex_offset": 1426024,
+"vertices": 2494,
+"index_offset": 1475904,
+"indices": 12225
+},
+{
+"name": "shell",
+"room": "life",
+"part": "ceiling",
+"vertex_offset": 1500356,
+"vertices": 169,
+"index_offset": 1503736,
+"indices": 660
+},
+{
+"name": "shell",
+"room": "brig",
+"part": "wall",
+"vertex_offset": 1505056,
+"vertices": 2347,
+"index_offset": 1551996,
+"indices": 10620
+},
+{
+"name": "shell",
+"room": "brig",
+"part": "ceiling",
+"vertex_offset": 1573236,
+"vertices": 323,
+"index_offset": 1579696,
+"indices": 1191
+},
+{
+"name": "shell",
+"room": "ballastP",
+"part": "wall",
+"vertex_offset": 1582080,
+"vertices": 1991,
+"index_offset": 1621900,
+"indices": 9633
+},
+{
+"name": "shell",
+"room": "ballastP",
+"part": "ceiling",
+"vertex_offset": 1641168,
+"vertices": 220,
+"index_offset": 1645568,
+"indices": 810
+},
+{
+"name": "shell",
+"room": "ballastS",
+"part": "wall",
+"vertex_offset": 1647188,
+"vertices": 1878,
+"index_offset": 1684748,
+"indices": 8433
+},
+{
+"name": "shell",
+"room": "ballastS",
+"part": "ceiling",
+"vertex_offset": 1701616,
+"vertices": 317,
+"index_offset": 1707956,
+"indices": 1110
+},
+{
+"name": "shell",
+"room": "cargo",
+"part": "floor",
+"vertex_offset": 1710176,
+"vertices": 103,
+"index_offset": 1712236,
+"indices": 408
+},
+{
+"name": "shell",
+"room": "cargo",
+"part": "wall",
+"vertex_offset": 1713052,
+"vertices": 2884,
+"index_offset": 1770732,
+"indices": 13710
+},
+{
+"name": "shell",
+"room": "cargo",
+"part": "ceiling",
+"vertex_offset": 1798152,
+"vertices": 276,
+"index_offset": 1803672,
+"indices": 990
+},
+{
+"name": "tiles",
+"room": "engineU",
+"part": "floor",
+"vertex_offset": 1805652,
+"vertices": 1840,
+"index_offset": 1842452,
+"indices": 2508
+},
+{
+"name": "tiles",
+"room": "command",
+"part": "floor",
+"vertex_offset": 1847468,
+"vertices": 2472,
+"index_offset": 1896908,
+"indices": 3366
+},
+{
+"name": "tiles",
+"room": "mess",
+"part": "floor",
+"vertex_offset": 1903640,
+"vertices": 2376,
+"index_offset": 1951160,
+"indices": 3234
+},
+{
+"name": "tiles",
+"room": "dorms",
+"part": "floor",
+"vertex_offset": 1957628,
+"vertices": 1648,
+"index_offset": 1990588,
+"indices": 2244
+},
+{
+"name": "tiles",
+"room": "comms",
+"part": "floor",
+"vertex_offset": 1995076,
+"vertices": 1648,
+"index_offset": 2028036,
+"indices": 2244
+},
+{
+"name": "tiles",
+"room": "weapons",
+"part": "floor",
+"vertex_offset": 2032524,
+"vertices": 1936,
+"index_offset": 2071244,
+"indices": 2640
+},
+{
+"name": "tiles",
+"room": "engineL",
+"part": "floor",
+"vertex_offset": 2076524,
+"vertices": 2032,
+"index_offset": 2117164,
+"indices": 2772
+},
+{
+"name": "tiles",
+"room": "life",
+"part": "floor",
+"vertex_offset": 2122708,
+"vertices": 2472,
+"index_offset": 2172148,
+"indices": 3366
+},
+{
+"name": "tiles",
+"room": "brig",
+"part": "floor",
+"vertex_offset": 2178880,
+"vertices": 2472,
+"index_offset": 2228320,
+"indices": 3366
+},
+{
+"name": "tiles",
+"room": "ballastP",
+"part": "floor",
+"vertex_offset": 2235052,
+"vertices": 1648,
+"index_offset": 2268012,
+"indices": 2244
+},
+{
+"name": "tiles",
+"room": "ballastS",
+"part": "floor",
+"vertex_offset": 2272500,
+"vertices": 1648,
+"index_offset": 2305460,
+"indices": 2244
+},
+{
+"name": "tiles",
+"room": "cargo",
+"part": "floor",
+"vertex_offset": 2309948,
+"vertices": 2032,
+"index_offset": 2350588,
+"indices": 2772
+},
+{
+"name": "furniture",
+"room": "engineU",
+"part": "prop",
+"vertex_offset": 2356132,
+"vertices": 1076,
+"index_offset": 2377652,
+"indices": 4518
+},
+{
+"name": "furniture",
+"room": "command",
+"part": "prop",
+"vertex_offset": 2386688,
+"vertices": 5200,
+"index_offset": 2490688,
+"indices": 16020
+},
+{
+"name": "furniture",
+"room": "mess",
+"part": "prop",
+"vertex_offset": 2522728,
+"vertices": 5400,
+"index_offset": 2630728,
+"indices": 20382
+},
+{
+"name": "furniture",
+"room": "dorms",
+"part": "prop",
+"vertex_offset": 2671492,
+"vertices": 4520,
+"index_offset": 2761892,
+"indices": 10572
+},
+{
+"name": "furniture",
+"room": "comms",
+"part": "prop",
+"vertex_offset": 2783036,
+"vertices": 6035,
+"index_offset": 2903736,
+"indices": 16266
+},
+{
+"name": "furniture",
+"room": "weapons",
+"part": "prop",
+"vertex_offset": 2936268,
+"vertices": 3064,
+"index_offset": 2997548,
+"indices": 15174
+},
+{
+"name": "furniture",
+"room": "engineL",
+"part": "prop",
+"vertex_offset": 3027896,
+"vertices": 3047,
+"index_offset": 3088836,
+"indices": 9540
+},
+{
+"name": "furniture",
+"room": "life",
+"part": "prop",
+"vertex_offset": 3107916,
+"vertices": 7236,
+"index_offset": 3252636,
+"indices": 33912
+},
+{
+"name": "furniture",
+"room": "brig",
+"part": "prop",
+"vertex_offset": 3320460,
+"vertices": 1716,
+"index_offset": 3354780,
+"indices": 3522
+},
+{
+"name": "furniture",
+"room": "ballastP",
+"part": "prop",
+"vertex_offset": 3361824,
+"vertices": 2400,
+"index_offset": 3409824,
+"indices": 12840
+},
+{
+"name": "furniture",
+"room": "ballastS",
+"part": "prop",
+"vertex_offset": 3435504,
+"vertices": 2400,
+"index_offset": 3483504,
+"indices": 12840
+},
+{
+"name": "furniture",
+"room": "cargo",
+"part": "prop",
+"vertex_offset": 3509184,
+"vertices": 3412,
+"index_offset": 3577424,
+"indices": 5250
+},
+{
+"name": "outside",
+"room": "",
+"part": "outside",
+"vertex_offset": 3587924,
+"vertices": 5720,
+"index_offset": 3702324,
+"indices": 29895
+},
+{
+"name": "outside",
+"room": "command",
+"part": "outside",
+"vertex_offset": 3762116,
+"vertices": 254,
+"index_offset": 3767196,
+"indices": 1068
+},
+{
+"name": "outside",
+"room": "mess",
+"part": "outside",
+"vertex_offset": 3769332,
+"vertices": 262,
+"index_offset": 3774572,
+"indices": 1101
+},
+{
+"name": "door T 4 3 open",
+"room": "engineU",
+"part": "door",
+"vertex_offset": 3776776,
+"vertices": 891,
+"index_offset": 3794596,
+"indices": 4362
+},
+{
+"name": "door T 4 3 open",
+"room": "command",
+"part": "door",
+"vertex_offset": 3803320,
+"vertices": 483,
+"index_offset": 3812980,
+"indices": 2886
+},
+{
+"name": "door T 4 3 locked",
+"room": "engineU",
+"part": "door",
+"vertex_offset": 3818752,
+"vertices": 843,
+"index_offset": 3835612,
+"indices": 4308
+},
+{
+"name": "door T 4 3 locked",
+"room": "command",
+"part": "door",
+"vertex_offset": 3844228,
+"vertices": 843,
+"index_offset": 3861088,
+"indices": 4308
+},
+{
+"name": "door T 4 3 sealed",
+"room": "engineU",
+"part": "door",
+"vertex_offset": 3869704,
+"vertices": 891,
+"index_offset": 3887524,
+"indices": 4428
+},
+{
+"name": "door T 4 3 sealed",
+"room": "command",
+"part": "door",
+"vertex_offset": 3896380,
+"vertices": 843,
+"index_offset": 3913240,
+"indices": 4308
+},
+{
+"name": "door T 4 5 open",
+"room": "engineU",
+"part": "door",
+"vertex_offset": 3921856,
+"vertices": 891,
+"index_offset": 3939676,
+"indices": 4362
+},
+{
+"name": "door T 4 5 open",
+"room": "mess",
+"part": "door",
+"vertex_offset": 3948400,
+"vertices": 483,
+"index_offset": 3958060,
+"indices": 2886
+},
+{
+"name": "door T 4 5 locked",
+"room": "engineU",
+"part": "door",
+"vertex_offset": 3963832,
+"vertices": 843,
+"index_offset": 3980692,
+"indices": 4308
+},
+{
+"name": "door T 4 5 locked",
+"room": "mess",
+"part": "door",
+"vertex_offset": 3989308,
+"vertices": 843,
+"index_offset": 4006168,
+"indices": 4308
+},
+{
+"name": "door T 4 5 sealed",
+"room": "engineU",
+"part": "door",
+"vertex_offset": 4014784,
+"vertices": 891,
+"index_offset": 4032604,
+"indices": 4428
+},
+{
+"name": "door T 4 5 sealed",
+"room": "mess",
+"part": "door",
+"vertex_offset": 4041460,
+"vertices": 843,
+"index_offset": 4058320,
+"indices": 4308
+},
+{
+"name": "door T 8 4 open",
+"room": "command",
+"part": "door",
+"vertex_offset": 4066936,
+"vertices": 891,
+"index_offset": 4084756,
+"indices": 4362
+},
+{
+"name": "door T 8 4 open",
+"room": "mess",
+"part": "door",
+"vertex_offset": 4093480,
+"vertices": 483,
+"index_offset": 4103140,
+"indices": 2886
+},
+{
+"name": "door T 8 4 locked",
+"room": "command",
+"part": "door",
+"vertex_offset": 4108912,
+"vertices": 843,
+"index_offset": 4125772,
+"indices": 4308
+},
+{
+"name": "door T 8 4 locked",
+"room": "mess",
+"part": "door",
+"vertex_offset": 4134388,
+"vertices": 843,
+"index_offset": 4151248,
+"indices": 4308
+},
+{
+"name": "door T 8 4 sealed",
+"room": "command",
+"part": "door",
+"vertex_offset": 4159864,
+"vertices": 843,
+"index_offset": 4176724,
+"indices": 4308
+},
+{
+"name": "door T 8 4 sealed",
+"room": "mess",
+"part": "door",
+"vertex_offset": 4185340,
+"vertices": 891,
+"index_offset": 4203160,
+"indices": 4428
+},
+{
+"name": "door T 11 1 open",
+"room": "command",
+"part": "door",
+"vertex_offset": 4212016,
+"vertices": 891,
+"index_offset": 4229836,
+"indices": 4362
+},
+{
+"name": "door T 11 1 open",
+"room": "dorms",
+"part": "door",
+"vertex_offset": 4238560,
+"vertices": 483,
+"index_offset": 4248220,
+"indices": 2886
+},
+{
+"name": "door T 11 1 locked",
+"room": "command",
+"part": "door",
+"vertex_offset": 4253992,
+"vertices": 843,
+"index_offset": 4270852,
+"indices": 4308
+},
+{
+"name": "door T 11 1 locked",
+"room": "dorms",
+"part": "door",
+"vertex_offset": 4279468,
+"vertices": 843,
+"index_offset": 4296328,
+"indices": 4308
+},
+{
+"name": "door T 11 1 sealed",
+"room": "command",
+"part": "door",
+"vertex_offset": 4304944,
+"vertices": 891,
+"index_offset": 4322764,
+"indices": 4428
+},
+{
+"name": "door T 11 1 sealed",
+"room": "dorms",
+"part": "door",
+"vertex_offset": 4331620,
+"vertices": 843,
+"index_offset": 4348480,
+"indices": 4308
+},
+{
+"name": "door T 11 6 open",
+"room": "mess",
+"part": "door",
+"vertex_offset": 4357096,
+"vertices": 891,
+"index_offset": 4374916,
+"indices": 4362
+},
+{
+"name": "door T 11 6 open",
+"room": "comms",
+"part": "door",
+"vertex_offset": 4383640,
+"vertices": 483,
+"index_offset": 4393300,
+"indices": 2886
+},
+{
+"name": "door T 11 6 locked",
+"room": "mess",
+"part": "door",
+"vertex_offset": 4399072,
+"vertices": 843,
+"index_offset": 4415932,
+"indices": 4308
+},
+{
+"name": "door T 11 6 locked",
+"room": "comms",
+"part": "door",
+"vertex_offset": 4424548,
+"vertices": 843,
+"index_offset": 4441408,
+"indices": 4308
+},
+{
+"name": "door T 11 6 sealed",
+"room": "mess",
+"part": "door",
+"vertex_offset": 4450024,
+"vertices": 891,
+"index_offset": 4467844,
+"indices": 4428
+},
+{
+"name": "door T 11 6 sealed",
+"room": "comms",
+"part": "door",
+"vertex_offset": 4476700,
+"vertices": 843,
+"index_offset": 4493560,
+"indices": 4308
+},
+{
+"name": "door T 16 3 open",
+"room": "dorms",
+"part": "door",
+"vertex_offset": 4502176,
+"vertices": 891,
+"index_offset": 4519996,
+"indices": 4362
+},
+{
+"name": "door T 16 3 open",
+"room": "weapons",
+"part": "door",
+"vertex_offset": 4528720,
+"vertices": 483,
+"index_offset": 4538380,
+"indices": 2886
+},
+{
+"name": "door T 16 3 locked",
+"room": "dorms",
+"part": "door",
+"vertex_offset": 4544152,
+"vertices": 843,
+"index_offset": 4561012,
+"indices": 4308
+},
+{
+"name": "door T 16 3 locked",
+"room": "weapons",
+"part": "door",
+"vertex_offset": 4569628,
+"vertices": 843,
+"index_offset": 4586488,
+"indices": 4308
+},
+{
+"name": "door T 16 3 sealed",
+"room": "dorms",
+"part": "door",
+"vertex_offset": 4595104,
+"vertices": 891,
+"index_offset": 4612924,
+"indices": 4428
+},
+{
+"name": "door T 16 3 sealed",
+"room": "weapons",
+"part": "door",
+"vertex_offset": 4621780,
+"vertices": 843,
+"index_offset": 4638640,
+"indices": 4308
+},
+{
+"name": "door T 16 5 open",
+"room": "dorms",
+"part": "door",
+"vertex_offset": 4647256,
+"vertices": 140,
+"index_offset": 4650056,
+"indices": 420
+},
+{
+"name": "door T 16 5 open",
+"room": "comms",
+"part": "door",
+"vertex_offset": 4650896,
+"vertices": 765,
+"index_offset": 4666196,
+"indices": 3942
+},
+{
+"name": "door T 16 5 open",
+"room": "weapons",
+"part": "door",
+"vertex_offset": 4674080,
+"vertices": 483,
+"index_offset": 4683740,
+"indices": 2886
+},
+{
+"name": "door T 16 5 locked",
+"room": "comms",
+"part": "door",
+"vertex_offset": 4689512,
+"vertices": 843,
+"index_offset": 4706372,
+"indices": 4308
+},
+{
+"name": "door T 16 5 locked",
+"room": "weapons",
+"part": "door",
+"vertex_offset": 4714988,
+"vertices": 843,
+"index_offset": 4731848,
+"indices": 4308
+},
+{
+"name": "door T 16 5 sealed",
+"room": "comms",
+"part": "door",
+"vertex_offset": 4740464,
+"vertices": 891,
+"index_offset": 4758284,
+"indices": 4428
+},
+{
+"name": "door T 16 5 sealed",
+"room": "weapons",
+"part": "door",
+"vertex_offset": 4767140,
+"vertices": 843,
+"index_offset": 4784000,
+"indices": 4308
+},
+{
+"name": "door B 4 3 open",
+"room": "engineL",
+"part": "door",
+"vertex_offset": 4792616,
+"vertices": 891,
+"index_offset": 4810436,
+"indices": 4362
+},
+{
+"name": "door B 4 3 open",
+"room": "life",
+"part": "door",
+"vertex_offset": 4819160,
+"vertices": 483,
+"index_offset": 4828820,
+"indices": 2886
+},
+{
+"name": "door B 4 3 locked",
+"room": "engineL",
+"part": "door",
+"vertex_offset": 4834592,
+"vertices": 843,
+"index_offset": 4851452,
+"indices": 4308
+},
+{
+"name": "door B 4 3 locked",
+"room": "life",
+"part": "door",
+"vertex_offset": 4860068,
+"vertices": 843,
+"index_offset": 4876928,
+"indices": 4308
+},
+{
+"name": "door B 4 3 sealed",
+"room": "engineL",
+"part": "door",
+"vertex_offset": 4885544,
+"vertices": 891,
+"index_offset": 4903364,
+"indices": 4428
+},
+{
+"name": "door B 4 3 sealed",
+"room": "life",
+"part": "door",
+"vertex_offset": 4912220,
+"vertices": 843,
+"index_offset": 4929080,
+"indices": 4308
+},
+{
+"name": "door B 4 5 open",
+"room": "engineL",
+"part": "door",
+"vertex_offset": 4937696,
+"vertices": 891,
+"index_offset": 4955516,
+"indices": 4362
+},
+{
+"name": "door B 4 5 open",
+"room": "brig",
+"part": "door",
+"vertex_offset": 4964240,
+"vertices": 483,
+"index_offset": 4973900,
+"indices": 2886
+},
+{
+"name": "door B 4 5 locked",
+"room": "engineL",
+"part": "door",
+"vertex_offset": 4979672,
+"vertices": 843,
+"index_offset": 4996532,
+"indices": 4308
+},
+{
+"name": "door B 4 5 locked",
+"room": "brig",
+"part": "door",
+"vertex_offset": 5005148,
+"vertices": 843,
+"index_offset": 5022008,
+"indices": 4308
+},
+{
+"name": "door B 4 5 sealed",
+"room": "engineL",
+"part": "door",
+"vertex_offset": 5030624,
+"vertices": 891,
+"index_offset": 5048444,
+"indices": 4428
+},
+{
+"name": "door B 4 5 sealed",
+"room": "brig",
+"part": "door",
+"vertex_offset": 5057300,
+"vertices": 843,
+"index_offset": 5074160,
+"indices": 4308
+},
+{
+"name": "door B 7 4 open",
+"room": "life",
+"part": "door",
+"vertex_offset": 5082776,
+"vertices": 891,
+"index_offset": 5100596,
+"indices": 4362
+},
+{
+"name": "door B 7 4 open",
+"room": "brig",
+"part": "door",
+"vertex_offset": 5109320,
+"vertices": 483,
+"index_offset": 5118980,
+"indices": 2886
+},
+{
+"name": "door B 7 4 locked",
+"room": "life",
+"part": "door",
+"vertex_offset": 5124752,
+"vertices": 843,
+"index_offset": 5141612,
+"indices": 4308
+},
+{
+"name": "door B 7 4 locked",
+"room": "brig",
+"part": "door",
+"vertex_offset": 5150228,
+"vertices": 843,
+"index_offset": 5167088,
+"indices": 4308
+},
+{
+"name": "door B 7 4 sealed",
+"room": "life",
+"part": "door",
+"vertex_offset": 5175704,
+"vertices": 843,
+"index_offset": 5192564,
+"indices": 4308
+},
+{
+"name": "door B 7 4 sealed",
+"room": "brig",
+"part": "door",
+"vertex_offset": 5201180,
+"vertices": 891,
+"index_offset": 5219000,
+"indices": 4428
+},
+{
+"name": "door B 11 2 open",
+"room": "life",
+"part": "door",
+"vertex_offset": 5227856,
+"vertices": 891,
+"index_offset": 5245676,
+"indices": 4362
+},
+{
+"name": "door B 11 2 open",
+"room": "ballastP",
+"part": "door",
+"vertex_offset": 5254400,
+"vertices": 483,
+"index_offset": 5264060,
+"indices": 2886
+},
+{
+"name": "door B 11 2 locked",
+"room": "life",
+"part": "door",
+"vertex_offset": 5269832,
+"vertices": 843,
+"index_offset": 5286692,
+"indices": 4308
+},
+{
+"name": "door B 11 2 locked",
+"room": "ballastP",
+"part": "door",
+"vertex_offset": 5295308,
+"vertices": 843,
+"index_offset": 5312168,
+"indices": 4308
+},
+{
+"name": "door B 11 2 sealed",
+"room": "life",
+"part": "door",
+"vertex_offset": 5320784,
+"vertices": 891,
+"index_offset": 5338604,
+"indices": 4428
+},
+{
+"name": "door B 11 2 sealed",
+"room": "ballastP",
+"part": "door",
+"vertex_offset": 5347460,
+"vertices": 843,
+"index_offset": 5364320,
+"indices": 4308
+},
+{
+"name": "door B 11 6 open",
+"room": "brig",
+"part": "door",
+"vertex_offset": 5372936,
+"vertices": 891,
+"index_offset": 5390756,
+"indices": 4362
+},
+{
+"name": "door B 11 6 open",
+"room": "ballastS",
+"part": "door",
+"vertex_offset": 5399480,
+"vertices": 483,
+"index_offset": 5409140,
+"indices": 2886
+},
+{
+"name": "door B 11 6 locked",
+"room": "brig",
+"part": "door",
+"vertex_offset": 5414912,
+"vertices": 843,
+"index_offset": 5431772,
+"indices": 4308
+},
+{
+"name": "door B 11 6 locked",
+"room": "ballastS",
+"part": "door",
+"vertex_offset": 5440388,
+"vertices": 843,
+"index_offset": 5457248,
+"indices": 4308
+},
+{
+"name": "door B 11 6 sealed",
+"room": "brig",
+"part": "door",
+"vertex_offset": 5465864,
+"vertices": 891,
+"index_offset": 5483684,
+"indices": 4428
+},
+{
+"name": "door B 11 6 sealed",
+"room": "ballastS",
+"part": "door",
+"vertex_offset": 5492540,
+"vertices": 843,
+"index_offset": 5509400,
+"indices": 4308
+},
+{
+"name": "door B 16 3 open",
+"room": "ballastP",
+"part": "door",
+"vertex_offset": 5518016,
+"vertices": 891,
+"index_offset": 5535836,
+"indices": 4362
+},
+{
+"name": "door B 16 3 open",
+"room": "cargo",
+"part": "door",
+"vertex_offset": 5544560,
+"vertices": 483,
+"index_offset": 5554220,
+"indices": 2886
+},
+{
+"name": "door B 16 3 locked",
+"room": "ballastP",
+"part": "door",
+"vertex_offset": 5559992,
+"vertices": 843,
+"index_offset": 5576852,
+"indices": 4308
+},
+{
+"name": "door B 16 3 locked",
+"room": "cargo",
+"part": "door",
+"vertex_offset": 5585468,
+"vertices": 843,
+"index_offset": 5602328,
+"indices": 4308
+},
+{
+"name": "door B 16 3 sealed",
+"room": "ballastP",
+"part": "door",
+"vertex_offset": 5610944,
+"vertices": 891,
+"index_offset": 5628764,
+"indices": 4428
+},
+{
+"name": "door B 16 3 sealed",
+"room": "cargo",
+"part": "door",
+"vertex_offset": 5637620,
+"vertices": 843,
+"index_offset": 5654480,
+"indices": 4308
+},
+{
+"name": "door B 16 5 open",
+"room": "ballastP",
+"part": "door",
+"vertex_offset": 5663096,
+"vertices": 140,
+"index_offset": 5665896,
+"indices": 420
+},
+{
+"name": "door B 16 5 open",
+"room": "ballastS",
+"part": "door",
+"vertex_offset": 5666736,
+"vertices": 765,
+"index_offset": 5682036,
+"indices": 3942
+},
+{
+"name": "door B 16 5 open",
+"room": "cargo",
+"part": "door",
+"vertex_offset": 5689920,
+"vertices": 483,
+"index_offset": 5699580,
+"indices": 2886
+},
+{
+"name": "door B 16 5 locked",
+"room": "ballastS",
+"part": "door",
+"vertex_offset": 5705352,
+"vertices": 843,
+"index_offset": 5722212,
+"indices": 4308
+},
+{
+"name": "door B 16 5 locked",
+"room": "cargo",
+"part": "door",
+"vertex_offset": 5730828,
+"vertices": 843,
+"index_offset": 5747688,
+"indices": 4308
+},
+{
+"name": "door B 16 5 sealed",
+"room": "ballastS",
+"part": "door",
+"vertex_offset": 5756304,
+"vertices": 891,
+"index_offset": 5774124,
+"indices": 4428
+},
+{
+"name": "door B 16 5 sealed",
+"room": "cargo",
+"part": "door",
+"vertex_offset": 5782980,
+"vertices": 843,
+"index_offset": 5799840,
+"indices": 4308
+}
+]
+}

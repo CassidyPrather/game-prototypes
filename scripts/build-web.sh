@@ -34,6 +34,10 @@ done
 # them in, so they sit beside the page at the same path as in the repo.
 mkdir -p "$OUT/assets/wnrpg"
 cp -r assets/wnrpg/sfx "$OUT/assets/wnrpg/"
+# Ship in a Bottle fetches everything: the ship, the cast, the inks, the fonts
+# and the sounds. Only what it is made from stays behind.
+mkdir -p "$OUT/assets/submarine"
+cp -r assets/submarine/{ship.json,ship.bin,palettes.json,cast,fonts,sfx} "$OUT/assets/submarine/"
 
 # Cache-bust every asset reference with the commit hash. The filenames never
 # change across deploys, so without this a browser (and Pages' ~10 minute

@@ -44,7 +44,10 @@ CC0 samples instead of synthesis. **Lantern Line**: wnrpg's pilot (see below), a
 overgrown tram line. Three crew, a tram, moths, scrappers and briar plan at
 once; everything resolves together tick by tick under rigid collision and
 stagger rules; the goal is whatever the player keeps doing, done better.
-None but Amoeba, Lantern Line and Sand Nomad's title and how to play has any
+**Ship in a Bottle**: three hijackers against a submarine's crew, and all of
+them against something outside (see below); plan two actions each with every
+odd on show, then the round is drawn as a page of comic panels.
+None but Amoeba, Lantern Line, Ship in a Bottle and Sand Nomad's title and how to play has any
 text, only icons and key caps (the menu
 names its cards, and Space Trucking prints a version string in a corner);
 Amoeba is a roguelike, and its message log is the game.
@@ -405,7 +408,8 @@ in `crates/`. Use `-p` to stay fast: `cargo run -p lantern-line`,
   adapter that makes it a `Game`, and the binary.
 - `crates/wnrpg-sfx/`: recipes layering CC0 samples
   (`assets/wnrpg/sfx-src/`) into `assets/wnrpg/sfx/*.wav`.
-  `cargo run -p wnrpg-sfx` rebakes them, reproducibly.
+  `cargo run -p wnrpg-sfx wnrpg` rebakes them. Ship in a Bottle's recipes
+  are beside them.
 
 House rules it breaks, on purpose, as Amoeba and Space Trucking do:
 
@@ -436,6 +440,43 @@ Its own rules:
   not there is something worth doing anyway (step in blind, Look out).
 - A note has to earn its place: nothing that is obvious the first time it
   happens gets one.
+
+### Ship in a Bottle
+
+What was built, how it differs from its design, and how to film it without
+touching it: `docs/SHIP_IN_A_BOTTLE.md`. The design itself, which settles
+arguments: `docs/submarine/` (`RULES.md`, `LOOK.md`).
+
+- `crates/wnrpg-heist/`: the rules, pure. `deck` (the ship as tiles), `act`
+  (what anyone may do, and `foresee`), `odds` (every number, with its
+  reasons), `round` (a round as a list of `Moment`s, stopping to `ask`),
+  `tide` (water, lamps and what is outside), `brain` (the crew), `bot`,
+  `words` (every sentence that depends on the state).
+- `games/ship-in-a-bottle/src/frontend/`: `plan` and `board` (laying out a
+  round), `page` (playing it), `shots` (a `Moment` as a camera, poses and
+  marks), `talk` (between rounds), `front` (the cover and the pause),
+  `printer` and `shaders` (the four passes), `kit` (drawing), `sound`.
+- `crates/gl-bridge/`: the one crate that may say `unsafe`, so that the
+  printer can use miniquad under macroquad. Keep it that small.
+
+House rules it breaks, on purpose:
+
+- **Words on screen**: names, odds and their reasons, and stamped outcomes.
+  The rule is that the player sees every number before committing. Speech is
+  only ever runes.
+- **Its own layout, filling the window**, instead of `ui::Frame`: three of
+  them, for a desktop and for a phone both ways up.
+- **Everything fetched at runtime** from `assets/submarine/`, sounds
+  included, which are cut from recordings and never synthesised.
+
+Its own rules:
+
+- Odds shown are odds rolled: both come from `odds::odds`. A test holds this.
+- No roll ends in nothing happening. A test holds this too.
+- There is one thing the rules do that nothing on screen may hint at before
+  it happens. `docs/submarine/RULES.md` says what, and
+  `nothing_gives_the_death_away` checks the words. Keep it out of tips and
+  release notes as well.
 
 ## Commands
 
@@ -470,7 +511,10 @@ cargo run --release -p windfall --example windfall_lab                    # ...e
 cargo run -p lantern-line                                     # Lantern Line alone, from the repo root
 cargo test -p wnrpg-core -p wnrpg-lantern -p wnrpg-client     # wnrpg's framework, rules, client logic
 BOT_TRACE=1 cargo test -p wnrpg-lantern purposeful -- --nocapture  # ...and its balance bot's nights
-cargo run -p wnrpg-sfx                                        # rebake Lantern Line's sounds
+cargo run -p wnrpg-sfx wnrpg                                  # rebake Lantern Line's sounds
+cargo run -p ship-in-a-bottle                                 # Ship in a Bottle alone, from the repo root
+cargo test -p wnrpg-heist -p ship-in-a-bottle                 # its rules, and what can be tested of its page
+cargo run -p wnrpg-sfx submarine                              # rebake its sounds
 cargo audit                                                   # audit
 ./scripts/cloud-setup.sh                                      # provision a fresh machine (docs/CLOUD_SETUP.md)
 ```
@@ -557,7 +601,7 @@ them: a short how to play before the first game, or notes as things come up.
 Keep it to one idea at a time, acted out rather than explained, skippable,
 and easy to find again.
 
-No text in the HUD (Amoeba and Lantern Line excepted, see above). A title and
+No text in the HUD (Amoeba, Lantern Line and Ship in a Bottle excepted, see above). A title and
 a how to play may use words, few of them. If the HUD needs to say something, say it with a shape
 the world already uses, a colour, or a key cap with one character on it.
 Sand Nomad keeps to this with runes, emotes, tally marks and a burden jar. The

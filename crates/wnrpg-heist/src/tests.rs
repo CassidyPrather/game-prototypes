@@ -1,0 +1,397 @@
+//! Whole games, and the promises the rules make to the player.
+
+use std::collections::BTreeMap;
+
+use crate::act::{self, Act, Demand, Job, Mark, Mend, Outcome, Plan};
+use crate::bot;
+use crate::deck::{COMMAND, COMMS, ENGINE_LOW, ROOMS, bottom, top};
+use crate::game::{End, Game, Hatch, Health, Lamp, MACHINES, PEOPLE, ROLES, Side, Wear};
+use crate::odds::{self, Why};
+use crate::round::{Choice, Kind, Round, Trouble};
+use crate::words;
+
+const BREAKER: usize = 0;
+const SPLICER: usize = 1;
+const MEDIC: usize = 2;
+const CAPTAIN: usize = 3;
+const SIGNALS: usize = 4;
+const ENGINEER: usize = 5;
+
+fn game(seed: u64) -> Round {
+    let mut g = Game::new(seed);
+    loop {
+        let r = bot::play(&g);
+        if r.game.end.is_some() || r.game.round > 60 {
+            return r;
+        }
+        g = r.game;
+    }
+}
+
+/// One person's plan, and nobody else doing anything.
+fn only(g: &Game, id: usize, acts: &[Act]) -> Round {
+    let mut plans = vec![Plan::default(); PEOPLE];
+    for (slot, a) in plans[id].acts.iter_mut().zip(acts) {
+        *slot = Some(act::plan(g, id, *a));
+    }
+    let mut r = Round::new(g.clone(), plans);
+    r.run();
+    r
+}
+
+#[test]
+fn the_bot_finishes_games_both_ways() {
+    let ends: Vec<Option<End>> = (0..14).map(|s| game(s).game.end).collect();
+    assert!(ends.iter().all(Option::is_some), "a game never ended");
+    assert!(ends.contains(&Some(End::Arrived)), "nobody ever won");
+    assert!(
+        ends.iter().any(|e| *e != Some(End::Arrived)),
+        "nobody ever lost"
+    );
+}
+
+#[test]
+fn the_same_round_planned_the_same_way_goes_the_same_way() {
+    let g = Game::new(11);
+    let (a, b) = (bot::play(&g), bot::play(&g));
+    assert_eq!(a.moments, b.moments);
+}
+
+#[test]
+fn everybody_is_always_somewhere_of_their_own() {
+    for seed in 0..6 {
+        let mut g = Game::new(seed);
+        while g.end.is_none() && g.round < 20 {
+            let r = bot::play(&g);
+            for m in &r.moments {
+                let mut seen = BTreeMap::new();
+                for (i, p) in m.after.people.iter().enumerate().filter(|p| !p.1.dead) {
+                    assert!(crate::deck::walkable(p.at), "{i} is in a wall: {:?}", p.at);
+                    let other = seen.insert(p.at, i);
+                    assert_eq!(other, None, "{i} is standing on somebody: {:?}", m.kind);
+                }
+            }
+            g = r.game;
+        }
+    }
+}
+
+#[test]
+fn no_roll_ends_in_nothing_happening() {
+    for seed in 0..8 {
+        let mut g = Game::new(seed);
+        while g.end.is_none() && g.round < 20 {
+            let r = bot::play(&g);
+            for m in r.moments.iter().filter(|m| m.roll.is_some()) {
+                // The one that gets away: they still have hold of you.
+                let held = matches!(
+                    m.kind,
+                    Kind::Chose {
+                        choice: Choice::BreakFree,
+                        won: false,
+                        ..
+                    }
+                );
+                // What somebody does when told to is a panel of their own.
+                let obeyed = matches!(
+                    m.kind,
+                    Kind::Did {
+                        outcome: Outcome::Obeyed(_),
+                        ..
+                    }
+                );
+                assert!(held || obeyed || m.before != m.after, "{:?}", m.kind);
+            }
+            g = r.game;
+        }
+    }
+}
+
+#[test]
+fn what_you_were_shown_is_what_was_rolled() {
+    for seed in 0..8 {
+        let mut g = Game::new(seed);
+        while g.end.is_none() && g.round < 20 {
+            let plans = bot::plan(&g);
+            let r = bot::play(&g);
+            let mut asked = Vec::new();
+            for m in &r.moments {
+                let Some(who) = m.who else { continue };
+                if matches!(m.kind, Kind::Interrupted { .. }) {
+                    asked.push((who, m.beat));
+                }
+                let (Kind::Did { act, .. }, Some(roll)) = (&m.kind, &m.roll) else {
+                    continue;
+                };
+                if asked.contains(&(who, m.beat)) {
+                    continue;
+                }
+                if let Some((_, p)) = plans.iter().find(|p| p.0 == who) {
+                    let planned = p.acts[m.beat].as_ref().expect("it was planned");
+                    assert_eq!(planned.act, *act);
+                    assert_eq!(planned.odds.as_ref(), Some(&roll.odds));
+                }
+            }
+            g = r.game;
+        }
+    }
+}
+
+#[test]
+fn every_number_is_a_step_of_five_and_comes_with_its_reasons() {
+    for seed in 0..6 {
+        let mut g = Game::new(seed);
+        while g.end.is_none() && g.round < 20 {
+            for id in g.standing(Side::Hijackers) {
+                for a in act::offers(&g, id) {
+                    let Some(o) = odds::odds(&g, id, &a) else {
+                        assert_eq!(a, Act::Focus);
+                        continue;
+                    };
+                    assert!((5..=95).contains(&o.total()) && o.total() % 5 == 0);
+                    let (win, lose) = words::ends(&g, id, &a);
+                    assert!(!win.is_empty() && !lose.is_empty(), "{a:?} says nothing");
+                    for (_, why) in o.why {
+                        assert_ne!(words::reason(id, &a, why), "");
+                    }
+                }
+            }
+            g = bot::play(&g).game;
+        }
+    }
+}
+
+#[test]
+fn the_mockups_order_comes_to_the_mockups_number() {
+    // Signals alone at the comms desk, harpoon on her, hatch blocked.
+    let mut g = Game::new(1);
+    g.people[CAPTAIN].at = bottom(8, 2);
+    g.people[SIGNALS].at = top(14, 7);
+    g.people[BREAKER].at = top(12, 7);
+    g.people[MEDIC].at = bottom(9, 6);
+    g.people[SPLICER].at = top(9, 1);
+    g.hatches.fill(Hatch::Sealed);
+    let total = |d| odds::odds(&g, BREAKER, &Act::Order(SIGNALS, d)).map(|o| o.total());
+    assert!(odds::cornered(&g, SIGNALS));
+    assert_eq!(total(Demand::StepAway), Some(60));
+    assert_eq!(total(Demand::Open(0)), Some(70));
+    assert_eq!(total(Demand::StopBeacon), Some(35));
+}
+
+#[test]
+fn the_mockups_shot_comes_to_the_mockups_number() {
+    let mut g = Game::new(1);
+    let door = crate::deck::doors_of(COMMS)
+        .next()
+        .expect("comms has a door");
+    g.people[BREAKER].at = crate::deck::DOORS[door].at;
+    let o = odds::odds(&g, BREAKER, &Act::Shoot(Mark::Lamp(COMMS))).expect("it is a roll");
+    assert_eq!(o.total(), 75);
+}
+
+#[test]
+fn nobody_is_ordered_about_until_they_are_cornered() {
+    let g = Game::new(2);
+    for c in [CAPTAIN, SIGNALS, ENGINEER] {
+        if !odds::cornered(&g, c) {
+            for h in [BREAKER, SPLICER, MEDIC] {
+                assert!(!act::valid(&g, h, &Act::Order(c, Demand::StepAway)));
+            }
+        }
+    }
+}
+
+#[test]
+fn only_one_of_them_is_armed() {
+    let armed = (0..PEOPLE).filter(|&p| ROLES[p].armed).count();
+    assert_eq!(armed, 1);
+}
+
+#[test]
+fn focus_is_spent_on_the_next_roll() {
+    let mut g = Game::new(5);
+    g.people[SPLICER].at = top(9, 1);
+    g.people[CAPTAIN].at = bottom(8, 2);
+    let r = only(&g, SPLICER, &[Act::Focus, Act::Use(Job::Course)]);
+    assert!(r.moments.iter().any(|m| matches!(
+        m.kind,
+        Kind::Did {
+            act: Act::Use(_),
+            ..
+        }
+    )));
+    assert_eq!(r.game.people[SPLICER].focus, 0);
+    let after = act::foresee(
+        &g,
+        &[(
+            SPLICER,
+            &Plan {
+                acts: [Some(act::plan(&g, SPLICER, Act::Focus)), None],
+                turns: Vec::new(),
+            },
+        )],
+        1,
+    );
+    let o = odds::odds(&after, SPLICER, &Act::Use(Job::Course)).expect("it is a roll");
+    assert!(o.why.contains(&(20, Why::Focused)));
+}
+
+#[test]
+fn a_breach_floods_its_room_and_a_shut_hatch_holds_it_there() {
+    let mut g = Game::new(1);
+    g.hatches.fill(Hatch::Locked);
+    act::hole(&mut g, COMMAND, 2);
+    for _ in 0..3 {
+        crate::tide::water(&mut g);
+    }
+    assert_eq!(g.places[COMMAND].water, 6, "a level a round");
+    let wet = g.places.iter().filter(|p| p.water > 0).count();
+    assert_eq!(wet, 1, "it got through a shut hatch");
+    let _ = crate::tide::turn(&mut g);
+    assert_eq!(g.end, Some(End::Sunk));
+}
+
+#[test]
+fn water_falls_through_the_floor() {
+    let mut g = Game::new(1);
+    let high = (0..ROOMS.len())
+        .find(|&r| crate::deck::below(r).is_some())
+        .expect("there are ladders");
+    let low = crate::deck::below(high).expect("it has one");
+    g.hatches.fill(Hatch::Locked);
+    act::hole(&mut g, high, 2);
+    crate::tide::water(&mut g);
+    assert_eq!((g.places[high].water, g.places[low].water), (0, 2));
+}
+
+#[test]
+fn a_flooded_engine_goes_nowhere() {
+    let mut g = Game::new(1);
+    g.people[SPLICER].at = top(9, 1);
+    assert!(act::valid(&g, SPLICER, &Act::Use(Job::Course)));
+    g.places[ENGINE_LOW].water = 4;
+    assert!(!act::valid(&g, SPLICER, &Act::Use(Job::Course)));
+}
+
+#[test]
+fn it_goes_for_the_light() {
+    let mut hits = 0;
+    for seed in 0..60 {
+        let mut g = Game::new(seed);
+        for (r, p) in g.places.iter_mut().enumerate() {
+            p.lamp = if r == COMMS { Lamp::On } else { Lamp::Off };
+        }
+        g.round = 5;
+        let _ = crate::tide::turn(&mut g);
+        hits += u32::from(g.omen == Some(COMMS));
+    }
+    assert!(hits > 12, "one lit room in twelve drew it {hits} in 60");
+}
+
+#[test]
+fn a_hijacker_who_is_grabbed_gets_to_choose() {
+    let mut g = Game::new(1);
+    g.people[SPLICER].at = top(9, 1);
+    g.people[CAPTAIN].at = top(8, 1);
+    g.people[SPLICER].held = Some(CAPTAIN);
+    let r = only(&g, SPLICER, &[Act::Use(Job::Course)]);
+    let ask = r.ask().expect("it should stop");
+    assert_eq!(ask.trouble, Trouble::Grabbed(CAPTAIN));
+    assert!((2..=3).contains(&ask.ways.len()));
+    for w in &ask.ways {
+        let (name, gain, cost) = words::way(&r.game, ask, w.choice);
+        assert!(!name.is_empty() && !gain.is_empty() && !cost.is_empty());
+    }
+}
+
+#[test]
+fn a_patched_leak_stops_and_stays_wet() {
+    let mut g = Game::new(1);
+    act::hole(&mut g, COMMAND, 2);
+    g.places[COMMAND].water = 2;
+    g.people[SPLICER].at = ROOMS[COMMAND].leak;
+    let out = act::perform(&mut g, SPLICER, &Act::Mend(Mend::Leak(COMMAND)), true);
+    assert_eq!(out, Outcome::Patched(COMMAND));
+    assert_eq!((g.places[COMMAND].breach, g.places[COMMAND].water), (0, 2));
+}
+
+#[test]
+fn a_broken_machine_takes_two_tries_at_worst() {
+    let mut g = Game::new(1);
+    for m in MACHINES {
+        g.machines[m.index()] = Wear::Broken;
+        act::perform(&mut g, ENGINEER, &Act::Mend(Mend::Machine(m)), false);
+        assert_eq!(g.machines[m.index()], Wear::Damaged);
+        act::perform(&mut g, ENGINEER, &Act::Mend(Mend::Machine(m)), false);
+        assert_eq!(g.machines[m.index()], Wear::Working);
+    }
+}
+
+#[test]
+fn a_death_costs_a_round_and_then_a_friend() {
+    let mut g = Game::new(1);
+    g.people[SIGNALS].health = Health::Down;
+    g.people[SIGNALS].at = top(13, 6);
+    g.people[SPLICER].at = top(12, 6);
+    g.people[BREAKER].at = top(13, 7);
+    assert!(g.hurt(SIGNALS, Some(BREAKER)));
+    crate::tide::mourn(&mut g, SIGNALS);
+    // Whoever was closest and did not do it.
+    assert_eq!(g.grieving, Some(SPLICER));
+    let first = crate::tide::turn(&mut g);
+    assert!(first.iter().any(|e| e.0 == Kind::Mourned(SPLICER)));
+    let stunned = only(&g, SPLICER, &[Act::Focus, Act::Focus]);
+    let lost = stunned
+        .moments
+        .iter()
+        .filter(|m| m.who == Some(SPLICER) && matches!(m.kind, Kind::Staggered(_)))
+        .count();
+    assert_eq!(lost, 2, "a whole round");
+    assert_eq!(stunned.game.people[SPLICER].side, Side::Crew);
+}
+
+#[test]
+fn nothing_gives_the_death_away() {
+    // Everything that can be read before it has happened.
+    let banned = [
+        "die", "dead", "death", "kill", "grie", "mourn", "guilt", "side",
+    ];
+    for seed in 0..6 {
+        let mut g = Game::new(seed);
+        while g.end.is_none() && g.round < 20 {
+            for id in g.standing(Side::Hijackers) {
+                for a in act::offers(&g, id) {
+                    let (win, lose) = words::ends(&g, id, &a);
+                    let all = [words::caption(&g, id, &a), win, lose].join(" ");
+                    for word in banned {
+                        let machine = all.contains(&format!("is {word}"));
+                        assert!(
+                            machine || !all.to_lowercase().contains(word),
+                            "{all:?} hints at it"
+                        );
+                    }
+                }
+            }
+            g = bot::play(&g).game;
+        }
+    }
+}
+
+/// How games go, for tuning. `cargo test --release -p wnrpg-heist survey --
+/// --ignored --nocapture`.
+#[test]
+#[ignore = "a survey, for reading"]
+fn survey() {
+    let mut ends = BTreeMap::new();
+    let mut rounds = Vec::new();
+    for seed in 0..300 {
+        let g = game(seed).game;
+        *ends.entry(format!("{:?}", g.end)).or_insert(0) += 1;
+        rounds.push(g.round);
+    }
+    rounds.sort_unstable();
+    println!(
+        "{ends:?}, rounds at 10/50/90%: {} {} {}",
+        rounds[30], rounds[150], rounds[270]
+    );
+}

@@ -29,6 +29,15 @@ it. Thirty seconds now versus archaeology later.
 | `assets/wnrpg/sfx-src/kenney-rpg/` | "RPG Audio", 3 of its Oggs — <https://kenney.nl/assets/rpg-audio> | Kenney (Kenney Vleugels, kenney.nl) | CC0 | 2026-12 |
 | `assets/wnrpg/sfx/*.wav` | Lantern Line's sounds, baked by `crates/wnrpg-sfx` from the eight packs above (recipes in `crates/wnrpg-sfx/src/recipes.rs`) | Cassidy Prather, from the CC0 sources above | AGPL-3.0-or-later for the arrangement; the sources stay CC0 | 2026-12 |
 | Lantern Line's pixel art (`crates/wnrpg-client/src/lantern/art.rs`) | Drawn as data for this project, in the palette of the wirenook.net press kit | Cassidy Prather | AGPL-3.0-or-later | 2026-12 |
+| `docs/submarine/reference/fonts/dela.woff2` | Dela Gothic One, Latin subset, via Fontsource — <https://github.com/syakuzen/DelaGothic> | The Dela Gothic Project Authors (artakana) | OFL-1.1 | 2026-12 |
+| `docs/submarine/reference/fonts/zen*.woff2` | Zen Kaku Gothic New 500, 700 and 900, Latin subset, via Fontsource — <https://github.com/googlefonts/zen-kakugothic> | The Zen Kaku Gothic Project Authors (Yoshimichi Ohira) | OFL-1.1 | 2026-12 |
+| `assets/submarine/fonts/dela.ttf` | Dela Gothic One, Latin subset: the file above, unpacked from WOFF2 to TrueType and otherwise unchanged; licence text in `assets/submarine/fonts/OFL.txt` — <https://github.com/syakuzen/DelaGothic> | The Dela Gothic Project Authors (artakana) | OFL-1.1 | 2026-12 |
+| `assets/submarine/fonts/zen*.ttf` | Zen Kaku Gothic New 500, 700 and 900, Latin subset: the files above, unpacked from WOFF2 to TrueType and otherwise unchanged; licence text beside them — <https://github.com/googlefonts/zen-kakugothic> | The Zen Kaku Gothic Project Authors (Yoshimichi Ohira) | OFL-1.1 | 2026-12 |
+| `assets/submarine/sfx-src/kenney-impact/` | "Impact Sounds", 18 of its Oggs — <https://kenney.nl/assets/impact-sounds> | Kenney (Kenney Vleugels, kenney.nl) | CC0 | 2026-12 |
+| `assets/submarine/sfx-src/kenney-rpg/` | "RPG Audio", 9 of its Oggs — <https://kenney.nl/assets/rpg-audio> | Kenney (Kenney Vleugels, kenney.nl) | CC0 | 2026-12 |
+| `assets/submarine/sfx-src/kenney-scifi/` | "Sci-fi Sounds", 4 of its Oggs — <https://kenney.nl/assets/sci-fi-sounds> | Kenney (Kenney Vleugels, kenney.nl) | CC0 | 2026-12 |
+| `assets/submarine/sfx-src/kenney-casino/` | "Casino Audio", 2 of its Oggs — <https://kenney.nl/assets/casino-audio> | Kenney (Kenney Vleugels, kenney.nl) | CC0 | 2026-12 |
+| `assets/submarine/sfx/*.wav` | Ship in a Bottle's sounds, baked by `crates/wnrpg-sfx` from the four packs above and five of Lantern Line's (recipes in `crates/wnrpg-sfx/src/recipes/submarine.rs`) | Cassidy Prather, from the CC0 sources above | AGPL-3.0-or-later for the arrangement; the sources stay CC0 | 2026-12 |
 
 The js files are copied verbatim so refreshing them after a `cargo update` is
 a straight `cp` out of `~/.cargo/registry/src/*/<crate>/` — except

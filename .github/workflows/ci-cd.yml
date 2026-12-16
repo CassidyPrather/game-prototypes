@@ -83,7 +83,9 @@ jobs:
       # and Lantern Line (wnrpg's pilot, ~2.10 -> ~2.59 MB on its own, even
       # with its crates built at opt-level "z", see Cargo.toml; its sounds are
       # fetched at runtime, not compiled in) arrived together: ~2.80 MB.
-      MAX_WASM_BYTES: 2950000
+      # 2.95 MB until Ship in a Bottle (~950 KB on its own, also at "z" and
+      # with everything fetched at runtime) took it to ~3.00 MB.
+      MAX_WASM_BYTES: 3200000
       # The ceiling for each prototype's own wasm, which is what a link on
       # wirenook.net/games downloads. Amoeba is the biggest, at ~1.3 MB before
       # wasm-opt.

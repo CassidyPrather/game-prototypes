@@ -1,0 +1,16 @@
+[package]
+name = "json-lite"
+description = "A small JSON reader, for the few data files a prototype ships"
+readme = "../../README.md"
+keywords = ["json", "parser", "gamedev"]
+categories = ["parser-implementations"]
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+authors.workspace = true
+license.workspace = true
+repository.workspace = true
+publish.workspace = true
+
+[lints]
+workspace = true

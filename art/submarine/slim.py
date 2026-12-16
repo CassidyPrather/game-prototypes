@@ -1,0 +1,3 @@
+"""Make a baked sheet small: fewer steps of light and line, nothing under empty pixels. python3 slim.py in.png out.png"""
+import cv2,numpy as np,sys,os
+I=cv2.imread(sys.argv[1],-1); q=lambda c,s:(np.round(c.astype('f4')/s)*s).clip(0,255).astype('u1'); I[...,1]=q(I[...,1],25.5); I[...,0]=q(I[...,0],85); I[...,3]=np.where(I[...,3]>110,255,0); I[I[...,3]==0]=0; r=I[...,2]; m=cv2.medianBlur(r,3); lone=(np.stack([np.roll(r,s,a)==r for s,a in((1,0),(-1,0),(1,1),(-1,1))]).sum(0)==0)&(I[...,3]>0)&(m>0); I[...,2]=np.where(lone,m,r); cv2.imwrite(sys.argv[2],I,[cv2.IMWRITE_PNG_COMPRESSION,9]); print(os.path.getsize(sys.argv[2])//1024,'KB')

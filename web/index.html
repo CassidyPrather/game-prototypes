@@ -213,7 +213,7 @@
     <script>
         "use strict";
         // Reduced motion: Space Trucking gates its decorative animation on this
-        // key (docs/space-trucking/ART_DIRECTION.md, Motion). Mirror the OS preference into
+        // key, and Ship in a Bottle starts from it (docs/space-trucking/ART_DIRECTION.md, Motion). Mirror the OS preference into
         // the localStorage key the wasm reads through quad-storage when the game
         // loads:
         // '1' while reduced, removed otherwise. The change listener keeps
@@ -255,6 +255,7 @@
             "small-hours": "Small Hours",
             "windfall": "Windfall",
             "lantern-line": "Lantern Line",
+            "ship-in-a-bottle": "Ship in a Bottle",
         };
         const asked = new URLSearchParams(window.location.search).get("game");
         const game = Object.hasOwn(GAMES, asked) ? asked : null;

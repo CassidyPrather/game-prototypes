@@ -1,0 +1,28 @@
+[package]
+name = "gl-bridge"
+description = "The one door from macroquad to the graphics context under it"
+readme = "../../docs/SHIP_IN_A_BOTTLE.md"
+keywords = ["macroquad", "miniquad", "webgl"]
+categories = ["rendering"]
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+authors.workspace = true
+license.workspace = true
+repository.workspace = true
+publish.workspace = true
+
+[dependencies]
+macroquad.workspace = true
+
+# Not `workspace = true`: the workspace forbids unsafe code, and forbidding
+# cannot be relaxed for one line. Everything else is the workspace's table.
+[lints.rust]
+unsafe_code = "deny"
+
+[lints.clippy]
+all = { level = "warn", priority = -1 }
+pedantic = { level = "warn", priority = -1 }
+nursery = { level = "warn", priority = -1 }
+cargo = { level = "warn", priority = -1 }
+multiple_crate_versions = "allow"

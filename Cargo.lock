@@ -384,6 +384,7 @@ dependencies = [
  "macroquad",
  "pcm",
  "sand-nomad",
+ "ship-in-a-bottle",
  "small-hours",
  "space-trucking",
  "windfall",
@@ -399,6 +400,13 @@ dependencies = [
 [[package]]
 name = "git-version"
 version = "0.1.0"
+
+[[package]]
+name = "gl-bridge"
+version = "0.1.0"
+dependencies = [
+ "macroquad",
+]
 
 [[package]]
 name = "glam"
@@ -496,6 +504,10 @@ dependencies = [
  "futures-util",
  "wasm-bindgen",
 ]
+
+[[package]]
+name = "json-lite"
+version = "0.1.0"
 
 [[package]]
 name = "kitchen-garden"
@@ -942,6 +954,19 @@ dependencies = [
 ]
 
 [[package]]
+name = "ship-in-a-bottle"
+version = "0.1.0"
+dependencies = [
+ "game-shell",
+ "gl-bridge",
+ "json-lite",
+ "macroquad",
+ "quad-storage",
+ "wnrpg-core",
+ "wnrpg-heist",
+]
+
+[[package]]
 name = "shlex"
 version = "2.0.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -1215,6 +1240,14 @@ dependencies = [
 [[package]]
 name = "wnrpg-core"
 version = "0.1.0"
+
+[[package]]
+name = "wnrpg-heist"
+version = "0.1.0"
+dependencies = [
+ "json-lite",
+ "wnrpg-core",
+]
 
 [[package]]
 name = "wnrpg-lantern"
