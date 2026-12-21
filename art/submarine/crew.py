@@ -1,6 +1,6 @@
 """The six of them, as signed distances: who they are, what they wear, how they stand.
 
-`sheets.py` draws what comes out of here. Nothing in this file is a picture.
+`atlas.py` draws what comes out of here. Nothing in this file is a picture.
 
 Everybody has the same bones and the same poses, stretched to fit. What makes them different is
 the outline, on purpose: a wedge, a bell, a stick, a barrel, a lollipop and a brick. You should be
@@ -654,7 +654,7 @@ def medic(k, clip):
         return d
     k.head('hive', hive, ((-.21, -.21, -.18), (.21, .28, .50)), 'mag')
     k.head('streak', lambda q: np.maximum(hive(q) - .005, np.maximum(np.abs(q[..., 0] - .055 - .055 * np.sin(q[..., 2] * 14 + .3)) - .026, np.maximum(q[..., 1] - .05, .06 - q[..., 2]))), ((-.21, -.21, -.05), (.21, .28, .50)), 'ice', min(r, .007))
-    for sx in (1, -1):   # the arms of her glasses; `sheets.py` paints the rest
+    for sx in (1, -1):   # the arms of her glasses; `atlas.py` paints the rest
         k.head(f'arm{sx}', lambda q: cone(q, (sx * .098, -.132, .018), (sx * .136, .0, .008), .005, .005), ((-.2, -.24, -.10), (.2, .04, .10)), 'ink', min(r, .006))
     k.head('drops', lambda q: np.minimum(ell(q, (.137, -.005, -.082), (.014, .014, .024)), ell(q, (-.137, -.005, -.082), (.014, .014, .024))), ((-.18, -.05, -.13), (.18, .04, -.04)), 'cyan', min(r, .007))
     # The bag, and the thing out of the bag.

@@ -1,0 +1,97 @@
+{
+ "cell": [
+  176,
+  240
+ ],
+ "yaws": [
+  0,
+  45,
+  90,
+  135,
+  180
+ ],
+ "mirror": {
+  "225": 135,
+  "270": 90,
+  "315": 45
+ },
+ "foot": [
+  88,
+  217
+ ],
+ "clips": {
+  "idle": {
+   "first": 0,
+   "frames": 2
+  },
+  "walk": {
+   "first": 10,
+   "frames": 6
+  },
+  "run": {
+   "first": 40,
+   "frames": 6
+  },
+  "use": {
+   "first": 70,
+   "frames": 2
+  },
+  "grab": {
+   "first": 80,
+   "frames": 3
+  },
+  "stagger": {
+   "first": 95,
+   "frames": 3
+  },
+  "brace": {
+   "first": 110,
+   "frames": 1
+  },
+  "crouch": {
+   "first": 115,
+   "frames": 1
+  },
+  "kneel": {
+   "first": 120,
+   "frames": 1
+  },
+  "point": {
+   "first": 125,
+   "frames": 1
+  },
+  "hands_up": {
+   "first": 130,
+   "frames": 2
+  }
+ },
+ "cols": 15,
+ "count": 140,
+ "order": "clip frames, each in yaw order 0 45 90 135 180",
+ "units_per_px": 0.008958333333333334,
+ "costume": [
+  "ink",
+  "orange",
+  "ice",
+  "cyan",
+  "violet",
+  "lav",
+  "banana",
+  "pink",
+  "mag",
+  "blue",
+  "navy",
+  "slate",
+  "white",
+  "steel",
+  "brown",
+  "tan",
+  "fair",
+  "deep",
+  "red",
+  "wood",
+  "teal",
+  "grey",
+  "char"
+ ]
+}

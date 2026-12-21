@@ -1,6 +1,6 @@
 # Submarine heist: look, camera, motion, sound
 
-`reference/index.html` shows the screens. `reference/live.html` shows the ship, drawn live. This page explains the rules behind them.
+`reference/index.html` shows the screens. `reference/live.html` shows the ship, drawn live, from the hull and the cast it was designed with, which are kept in `reference/kit/`. The game's own have changed since: see [SHIP_IN_A_BOTTLE.md](../SHIP_IN_A_BOTTLE.md). This page explains the rules behind them.
 
 ## The palette rule
 
@@ -64,10 +64,13 @@ Each sheet cell holds numbers, not colours:
 | --- | --- |
 | R | costume ink, 0 for none, else 1 + its index in `costume` |
 | G | light on the figure. Above .46 is lit, above .17 is shade, below is deep |
-| B | line |
-| A | coverage |
+| B | distance to the edge of the nearest drawn line. Above a half is inside it |
+| A | distance to the edge of the outline, likewise |
 
-- Sample with nearest-neighbour, and don't premultiply. Any blending corrupts R.
+- B and A are distances, so the shader cuts both lines at whatever size the figure is. The same sheet works at 60 pixels tall and at 800.
+- R is a number, not a colour. The shader reads the four nearest pixels and takes a vote. Don't let the sampler blend it, and don't premultiply.
+- Cells are trimmed and packed. `cells` says where each is and how far it was cut.
+- Faces have a sheet of their own, `<name>-face`, at three times the detail.
 - Columns run in the order of `yaws`. Yaw 0 faces the camera. Mirror for 225, 270 and 315.
 - `foot` is where the sole sits in the cell.
 - Animate at 8 to 10 drawings a second. Holding a drawing longer looks better than adding more.
@@ -131,7 +134,7 @@ Before using a shot, check that the subject isn't hidden and the camera isn't in
 
 **Marks on top**
 
-- Sound effects are runes, big and tilted, one or two per page.
+- Sound effects are runes, big and tilted, one or two per page. They go behind the people, so they can be as big as the noise.
 - Speech is runes in balloons, at most one per panel.
 - The roll bar goes in a corner of its panel.
 - Outcomes are stamped in plain words only when the picture can't say it: "Pinned", "Lights out".

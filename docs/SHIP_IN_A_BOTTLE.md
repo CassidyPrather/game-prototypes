@@ -85,6 +85,23 @@ and marks. It tries 32 angles with two lenses for each, and keeps the one that
 sees everybody who matters. `page.rs` lays the panels out and leaves out what
 says nothing.
 
+A shot is framed by how tall the people in it are, from their sheets. Marks are
+printed before people, which is how a noise gets behind whoever made it.
+
+The people are six outlines before they are anybody: a wedge, a bell, a stick,
+a barrel, a lollipop and a brick. Their sheets hold distances to lines instead
+of lines, so the same drawing is sharp in a map and across half a screen.
+`art/submarine/` makes them and the hull, with no image models.
+
+The hull is an anglerfish. Every porthole is lit by its own room's lamp, its
+eyes by the weapon room's and its lantern by the engine room's, so the ship
+shows from outside what is going on inside. Pictures taken in a room leave the
+fins and teeth out, or they would show through a wall that is not drawn.
+`deep.rs` draws what is out there with it, and `last.rs` the endings.
+
+The planner pins the helm and the beacon. When one is out of the picture its
+pin sits on the edge and points at it. Tapping a pin goes there.
+
 In the planner, somebody behind a wall shows through it, hatched. On the page
 they do not, so a panel has only the people it is about.
 
@@ -109,6 +126,8 @@ cargo run -p wnrpg-sfx submarine
 To look at a screen without playing up to it, build with the `script` feature.
 `SHIP_SEED` picks the voyage, `SHIP_ROUNDS` has the bot play that many rounds
 of it first, and `SHIP_SCRIPT` is what to press (see `script.rs`):
+
+`SHIP_END` set to `arrived`, `overrun` or `sunk` goes straight to that ending.
 
 ```bash
 SHIP_SEED=8 SHIP_ROUNDS=4 SHIP_SCRIPT="wait 1; key f8; wait 8; shot page.png; quit" \

@@ -454,7 +454,8 @@ arguments: `docs/submarine/` (`RULES.md`, `LOOK.md`).
   `words` (every sentence that depends on the state).
 - `games/ship-in-a-bottle/src/frontend/`: `plan` and `board` (laying out a
   round), `page` (playing it), `shots` (a `Moment` as a camera, poses and
-  marks), `talk` (between rounds), `front` (the cover and the pause),
+  marks), `deep` (what is in the water), `talk` (between rounds), `last`
+  (the endings), `front` (the cover and the pause),
   `printer` and `shaders` (the four passes), `kit` (drawing), `sound`.
 - `crates/gl-bridge/`: the one crate that may say `unsafe`, so that the
   printer can use miniquad under macroquad. Keep it that small.
