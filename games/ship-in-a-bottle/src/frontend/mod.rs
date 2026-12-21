@@ -12,12 +12,14 @@ mod assets;
 mod board;
 mod camera;
 mod cast;
+mod deep;
 mod desk;
 mod emblem;
 mod eye;
 mod front;
 mod input;
 mod kit;
+mod last;
 mod layout;
 mod page;
 mod palette;
@@ -40,6 +42,7 @@ use macroquad::prelude::*;
 use wnrpg_heist::{Game as Ship, Round, bot};
 
 use front::{Front, Pick};
+use last::Last;
 use page::Page;
 use palette::Palette;
 use plan::{Done, Planning};
@@ -51,6 +54,7 @@ enum Screen {
     Plan(Box<Planning>),
     Page(Box<Page>),
     Talk(Box<Talk>),
+    Last(Box<Last>),
 }
 
 /// What came of a frame.
@@ -132,7 +136,7 @@ impl Table {
         let ship = voyage();
         let mut out = Self {
             screen: Screen::Plan(Box::new(Planning::new(ship.clone()))),
-            front: Some(Front::new(&ship, false)),
+            front: None,
             assets,
             // Without it the letters only have pale edges in a browser.
             seal: seal::Seal::new().ok(),
@@ -140,6 +144,18 @@ impl Table {
             ship,
         };
         out.assets.printer.ink(&out.ink);
+        let front = Front::new(
+            &out.ship,
+            false,
+            &desk(&out.assets, &out.ink, 0.0, prefs.still),
+        );
+        out.front = Some(front);
+        #[cfg(feature = "script")]
+        if let Some(end) = out.ship.end {
+            let last = Last::new(&out.ship, end, &desk(&out.assets, &out.ink, 0.0, false));
+            out.screen = Screen::Last(Box::new(last));
+            out.front = None;
+        }
         out
     }
 
@@ -220,7 +236,7 @@ impl Game {
             Screen::Plan(p) => {
                 let corner = p.corner_at();
                 if input.tapped(corner) || (input.key(KeyCode::Escape) && !p.open()) {
-                    t.front = Some(Front::new(&t.ship, true));
+                    t.front = Some(Front::new(&t.ship, true, &desk));
                     out.cues.push("panel");
                     return out;
                 }
@@ -243,12 +259,8 @@ impl Game {
                 out.hush = p.hush();
                 if done {
                     t.ship = p.after().clone();
-                    if t.ship.end.is_some() {
-                        t.again();
-                        if !self.auto {
-                            t.front = Some(Front::new(&t.ship, false));
-                        }
-                        None
+                    if let Some(end) = t.ship.end {
+                        Some(Screen::Last(Box::new(Last::new(&t.ship, end, &desk))))
                     } else {
                         let talk = Talk::new(p.moments(), &t.ship, &desk);
                         Some(talk.map_or_else(
@@ -256,6 +268,17 @@ impl Game {
                             |t| Screen::Talk(Box::new(t)),
                         ))
                     }
+                } else {
+                    None
+                }
+            }
+            Screen::Last(last) => {
+                if last.update(&desk, input, window, dt, self.auto) {
+                    t.ship = voyage();
+                    if !self.auto {
+                        t.front = Some(Front::new(&t.ship, false, &desk));
+                    }
+                    Some(Screen::Plan(Box::new(Planning::new(t.ship.clone()))))
                 } else {
                     None
                 }
@@ -330,6 +353,7 @@ impl game_shell::Game for Game {
             (None, Screen::Plan(p)) => p.draw(&desk),
             (None, Screen::Page(p)) => p.draw(&desk),
             (None, Screen::Talk(p)) => p.draw(&desk),
+            (None, Screen::Last(p)) => p.draw(&desk),
         }
         if let Some(s) = &t.seal {
             s.draw();
@@ -399,6 +423,13 @@ fn voyage() -> Ship {
         }
         g = r.game;
     }
+    // Or straight to one of the ends of it.
+    g.end = match std::env::var("SHIP_END").as_deref() {
+        Ok("arrived") => Some(wnrpg_heist::game::End::Arrived),
+        Ok("overrun") => Some(wnrpg_heist::game::End::Overrun),
+        Ok("sunk") => Some(wnrpg_heist::game::End::Sunk),
+        _ => g.end,
+    };
     g
 }
 

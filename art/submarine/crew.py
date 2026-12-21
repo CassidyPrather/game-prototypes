@@ -460,7 +460,12 @@ def breaker(k, clip):
     k.head('crest', tufts(L, None, .012), ((-.10, -.30, -.12), (.10, .30, .40)), 'ice')
     k.head('ring', lambda q: tor(q, (.150, .012, -.062), (1, 0, 0), .020, .006), ((.11, -.03, -.11), (.18, .05, -.02)), 'banana', min(r, .006))
     c = b.hR + b.RR @ V(0, 0, .040) * b.w['hand']
-    if clip == 'shoot':
+    if clip in ('grab', 'stagger'):   # out of the way of whoever she has hold of
+        c = b.hL + b.RL @ V(0, 0, .040) * b.w['hand']
+        d = unit(V(.35, .75, -.55)) if clip == 'grab' else unit(V(.5, .3, .8))
+        a, e = c - d * .40, c + d * .55
+        s = V(0, 0, -1) if clip == 'grab' else V(0, 1, 0)
+    elif clip == 'shoot':
         d = unit(b.hL - b.hR)
         u = b.up - (b.up @ d) * d
         u = unit(u)
@@ -470,7 +475,9 @@ def breaker(k, clip):
         k.add(lambda P: np.minimum(cyl(P, c + d * .04 - u * .07, c + d * .32 - u * .07, .040), cyl(P, e - d * .05, e, .046)), [c, e], .13, 'wood')
         k.add(lambda P: np.minimum(cone(P, e, e + d * .20, .012, .012), cone(P, e + d * .12, e + d * .28, .052, .003)), [e, e + d * .3], .08, 'steel')
         return
-    if clip in ('swing', 'brace'):
+    if clip in ('grab', 'stagger'):
+        pass
+    elif clip in ('swing', 'brace'):
         d = unit(b.hL - b.hR)
         a, e = b.hR - d * .30, b.hL + d * .55
         s = V(0, -1, 0)
@@ -834,7 +841,10 @@ def engineer(k, clip):
         d = unit(o - c)
     elif clip == 'down':
         c, d = V(-.40, -.20, .04), unit(V(-.4, -1, 0))
-    elif clip in ('grab', 'point', 'run', 'swing'):
+    elif clip in ('grab', 'stagger'):
+        c = b.hL + b.RL @ V(0, 0, .040) * b.w['hand']
+        d = unit(V(.35, .7, .6))
+    elif clip in ('point', 'run', 'swing'):
         d = unit(V(-.1, -.5, 1))
     elif clip == 'use':
         d, c = unit(V(-.15, .1, 1)), b.pel + b.Rh @ V(-.27, .10, -.12)

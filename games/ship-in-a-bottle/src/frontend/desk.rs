@@ -48,6 +48,12 @@ impl Desk<'_> {
         sheet.map_or(1.75, |s| s.head)
     }
 
+    /// How tall everybody is.
+    #[must_use]
+    pub fn heights(&self) -> shots::Heights {
+        std::array::from_fn(|who| self.head(who))
+    }
+
     /// Print a shot as it is `t` seconds in.
     pub fn expose(&self, view: &mut View, shot: &Shot, t: f32) {
         let g = shot.ship(t);

@@ -1138,7 +1138,7 @@ impl Planning {
                 continue;
             }
             let g = self.state(beat);
-            let shot = shots::planned(&g, id, &p.act, r.w / r.h, i + beat);
+            let shot = shots::planned(&g, id, &p.act, &desk.heights(), r.w / r.h, i + beat);
             let mini = &mut self.minis[i][beat];
             desk.fit(&mut mini.view, r.size());
             if let Some(v) = &mut mini.view {

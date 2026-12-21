@@ -4,8 +4,9 @@
 use macroquad::input::KeyCode;
 use macroquad::math::{Rect, Vec2, vec2};
 use macroquad::shapes::draw_rectangle;
-use wnrpg_heist::Game;
+use wnrpg_heist::{Game, Id};
 
+use super::cast::Look;
 use super::desk::{Desk, show};
 use super::input::Input;
 use super::kit::{self, Align, Face, Kit, corners, icons, inset};
@@ -23,6 +24,14 @@ const HOW: [&str; 4] = [
     "Lose all three of you, or let command flood, and it’s over.",
 ];
 
+/// Who says each of those, and the face they say it with.
+const SAYING: [(Id, Look); 4] = [
+    (0, Look::Glad),
+    (1, Look::Talk),
+    (4, Look::Calm),
+    (2, Look::Wide),
+];
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Pick {
     Play,
@@ -37,6 +46,8 @@ pub struct Front {
     ship: Game,
     shot: Shot,
     view: Option<View>,
+    /// Somebody to say each of the things there are to say.
+    faces: [(Shot, Option<View>); 4],
     window: Vec2,
     /// A voyage is waiting underneath.
     pub paused: bool,
@@ -49,11 +60,17 @@ pub struct Front {
 
 impl Front {
     #[must_use]
-    pub fn new(g: &Game, paused: bool) -> Self {
+    pub fn new(g: &Game, paused: bool, desk: &Desk) -> Self {
         Self {
             shot: shots::outward(g, 2.0),
             ship: g.clone(),
             view: None,
+            faces: SAYING.map(|(who, look)| {
+                let mut shot = shots::portrait(g, who, desk.head(who), 20.0, 0.6);
+                shot.flat = true;
+                shot.look(look);
+                (shot, None)
+            }),
             window: Vec2::ZERO,
             paused,
             at: vec2(-1.0, -1.0),
@@ -156,6 +173,17 @@ impl Front {
         {
             desk.expose(v, &self.shot, desk.now);
         }
+        if shape(window.x, window.y) == Shape::Wide {
+            for (i, (_, r)) in self.boxes().into_iter().enumerate() {
+                let (shot, view) = &mut self.faces[i];
+                if !view.as_ref().is_some_and(|v| desk.fits(v, r.size())) {
+                    desk.fit(view, r.size());
+                    if let Some(v) = view {
+                        desk.expose(v, shot, 0.0);
+                    }
+                }
+            }
+        }
         if let Some(b) = self.buttons().iter().find(|b| input.tapped(b.1)) {
             return Some(b.0);
         }
@@ -167,6 +195,9 @@ impl Front {
     /// The inks have changed.
     pub fn stale(&mut self) {
         self.view = None;
+        for f in &mut self.faces {
+            f.1 = None;
+        }
     }
 
     pub fn draw(&self, desk: &Desk, prefs: &Prefs) {
@@ -275,6 +306,27 @@ impl Front {
         }
     }
 
+    /// On a wide screen: a box for each thing there is to know, and inside
+    /// it where whoever is saying it goes.
+    fn boxes(&self) -> [(Rect, Rect); 4] {
+        let c = self.column();
+        let u = unit(self.window.x, self.window.y);
+        let buttons = self.buttons();
+        let free = buttons.iter().fold(f32::MAX, |m, b| m.min(b.1.x));
+        let gap = 10.0 * u;
+        let each = (free - gap - c.x - gap) / 2.0;
+        let tall = (c.h - gap) / 2.0;
+        [0, 1, 2, 3].map(|i| {
+            let r = Rect::new(
+                (each + gap).mul_add((i % 2) as f32, c.x),
+                (tall + gap).mul_add((i / 2) as f32, c.y),
+                each,
+                tall,
+            );
+            (r, Rect::new(r.x, r.y, (tall * 1.05).min(each * 0.32), tall))
+        })
+    }
+
     fn how(&self, k: &Kit) {
         let c = self.column();
         let (u, p) = (k.u, k.ink);
@@ -284,27 +336,29 @@ impl Front {
             k.lines(text, Face::Bold, size, wide).len() as f32 * size * 1.3 * u
         };
         if shape(self.window.x, self.window.y) == Shape::Wide {
-            let free = buttons.iter().fold(f32::MAX, |m, b| m.min(b.1.x));
-            let gap = 10.0 * u;
-            let each = (free - gap - c.x - gap) / 2.0;
-            let tall = (c.h - gap) / 2.0;
-            for (i, line) in HOW.iter().enumerate() {
-                let r = Rect::new(
-                    (each + gap).mul_add((i % 2) as f32, c.x),
-                    (tall + gap).mul_add((i / 2) as f32, c.y),
-                    each,
-                    tall,
-                );
+            for (i, (line, (r, face))) in HOW.iter().zip(self.boxes()).enumerate() {
                 k.boxed(r, PAPER, 4.0);
-                let e = 4.0 * u;
-                draw_rectangle(r.x + e, r.y + e, 12.0 * u, e.mul_add(-2.0, r.h), colours[i]);
-                let wide = 48.0f32.mul_add(-u, r.w);
+                // The side it leans to is the side that talks.
+                let mut q = corners(face);
+                q[1].x += 9.0 * u;
+                q[2].x -= 9.0 * u;
+                kit::fill(&q, p.ink);
+                let q = inset(&q, 4.0 * u);
+                kit::fill(&q, colours[i]);
+                if let Some(v) = &self.faces[i].1 {
+                    let mut q = inset(&q, 0.0);
+                    q[1].x -= 5.0 * u;
+                    q[2].x -= 5.0 * u;
+                    show(v, &q, face);
+                }
+                let left = face.w + 22.0 * u;
+                let wide = 14.0f32.mul_add(-u, r.w - left);
                 let mut size = 19.0;
                 while high(line, size, wide) > 24.0f32.mul_add(-u, r.h) && size > 11.0 {
                     size -= 0.5;
                 }
                 let y = (r.h - high(line, size, wide)).mul_add(0.5, r.y);
-                let room = Rect::new(r.x + 30.0 * u, y, wide, r.h);
+                let room = Rect::new(r.x + left, y, wide, r.h);
                 k.wrapped(line, room, Face::Bold, size, p.ink);
             }
             return;

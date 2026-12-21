@@ -10,6 +10,7 @@ use macroquad::input::KeyCode;
 use macroquad::math::{Rect, Vec2, vec2};
 use macroquad::shapes::draw_rectangle;
 use wnrpg_heist::act::{Act, Mend, Outcome};
+use wnrpg_heist::game::PEOPLE;
 use wnrpg_heist::round::{Ask, Choice, Kind, Moment, Roll, Stop, Trouble, Way};
 use wnrpg_heist::{Game, Id, Round, Side, bot, words};
 
@@ -20,7 +21,7 @@ use super::layout::{Shape, shape, unit};
 use super::palette::{PAPER, Palette};
 use super::printer::View;
 use super::scene;
-use super::shots::{self, Shot};
+use super::shots::{self, Bang, Heights, Shot};
 use super::sound;
 
 /// A page never has more than this many.
@@ -59,15 +60,6 @@ impl Pose {
     }
 }
 
-/// Runes, big and tilted.
-#[derive(Clone, Debug)]
-struct Bang {
-    text: &'static str,
-    /// Where in the panel, 0 to 1.
-    at: Vec2,
-    turn: f32,
-}
-
 struct Panel {
     shot: Shot,
     view: Option<View>,
@@ -83,7 +75,6 @@ struct Panel {
     stamp: Option<String>,
     /// Which bottom corner the stamp goes in: 0 left, 1 right.
     stamp_at: f32,
-    bang: Option<Bang>,
     /// Runes in a balloon.
     speech: Option<&'static str>,
     /// Which side the balloon is on.
@@ -150,6 +141,7 @@ pub struct Page {
     /// Seconds since the last panel landed.
     over: f32,
     bangs: usize,
+    heights: Heights,
     pub auto: bool,
     at: Vec2,
     hovers: bool,
@@ -295,6 +287,13 @@ const fn heard(k: &Kind) -> Option<&'static str> {
     })
 }
 
+/// A box this big, all of it in a panel that goes from 0 to 1: at 0 it is
+/// against one edge, and at 1 against the other.
+fn boxed(at: Vec2, size: Vec2) -> Rect {
+    let p = at * (Vec2::ONE - size);
+    Rect::new(p.x, p.y, size.x, size.y)
+}
+
 /// What it sounds like, in runes.
 const fn bang(k: &Kind) -> Option<&'static str> {
     Some(match k {
@@ -346,6 +345,7 @@ impl Page {
             scroll: 0.0,
             over: 0.0,
             bangs: 0,
+            heights: [1.75; PEOPLE],
             auto,
             at: vec2(-1.0, -1.0),
             hovers: false,
@@ -537,7 +537,7 @@ impl Page {
         let high = quad.iter().copied().fold(quad[0], Vec2::max);
         let aspect = (high.x - low.x) / (high.y - low.y);
         let interrupted = matches!(m.kind, Kind::Interrupted { .. });
-        let shot = shots::shot(m, aspect, n);
+        let mut shot = shots::shot(m, &self.heights, aspect, n);
         let lean = match m.kind {
             Kind::Interrupted { .. } => -0.035,
             Kind::Staggered(_) => 0.02,
@@ -548,33 +548,62 @@ impl Page {
         self.bangs += usize::from(noisy.is_some());
         let side = m.who.map_or(Side::Crew, |w| m.before.people[w].side);
         // Words and noises go where nobody's face is.
-        let heads = shot.heads(aspect);
-        let mut taken = heads.clone();
-        let mut free = |spots: &[Vec2]| -> Vec2 {
-            let room = |s: &Vec2| {
-                let far = |h: &Vec2| ((*h - *s) * vec2(aspect.min(1.6), 1.0)).length();
-                taken.iter().map(far).fold(1.0, f32::min)
+        let people = shot.people(&self.heights, aspect);
+        let mut taken: Vec<(Rect, f32)> = Vec::new();
+        for (head, body) in &people {
+            taken.extend([(*head, 3.0), (*body, 0.7)]);
+        }
+        let mut free = |size: Vec2, spots: &[Vec2]| -> Vec2 {
+            let cost = |s: &Vec2| {
+                let r = boxed(*s, size);
+                let over = |t: &(Rect, f32)| t.0.intersect(r).map_or(0.0, |o| o.w * o.h * t.1);
+                taken.iter().map(over).sum::<f32>()
             };
             let best = spots
                 .iter()
                 .copied()
-                .max_by(|a, b| room(a).total_cmp(&room(b)));
+                .min_by(|a, b| cost(a).total_cmp(&cost(b)));
             let best = best.unwrap_or(vec2(0.5, 0.5));
-            taken.push(best);
+            taken.push((boxed(best, size), 4.0));
             best
         };
+        // As wide as they are for the shape of the panel.
+        let wide = |w: f32| (w / aspect).min(0.9);
         if m.roll.is_some() {
-            free(&[vec2(0.15, 0.1)]);
+            free(vec2(wide(0.6), 0.16), &[vec2(0.0, 0.0)]);
         }
-        let stamp_at = free(&[vec2(1.0, 1.0), vec2(0.0, 1.0)]);
-        let bang_at = free(&[
-            vec2(0.76, 0.22),
-            vec2(0.26, 0.3),
-            vec2(0.5, 0.2),
-            vec2(0.8, 0.55),
-            vec2(0.2, 0.62),
-        ]);
-        let left = free(&[vec2(0.2, 0.17), vec2(0.8, 0.17)]).x < 0.5;
+        let stamp = words::stamp(&m.kind);
+        let long = stamp.as_ref().map_or(0.0, |s| s.len() as f32);
+        let stamp_at = free(
+            vec2(wide(long.mul_add(0.045, 0.1)), 0.17),
+            &[vec2(1.0, 1.0), vec2(0.0, 1.0)],
+        );
+        let speech = speech(&m.kind).filter(|_| !people.is_empty());
+        let left = speech.is_none()
+            || free(vec2(wide(0.75), 0.3), &[vec2(0.0, 0.0), vec2(1.0, 0.0)]).x < 0.5;
+        if let Some(text) = noisy {
+            // Behind everybody, so it can be as big as it is loud.
+            let n = text.len() as f32;
+            let size = (0.6 * aspect / (1.25 * n)).min(0.33);
+            let size_in = vec2(size * 1.25 * n / aspect, size * 1.5);
+            let at = free(
+                size_in,
+                &[
+                    vec2(0.88, 0.3),
+                    vec2(0.1, 0.4),
+                    vec2(0.5, 0.1),
+                    vec2(0.88, 0.65),
+                    vec2(0.1, 0.75),
+                ],
+            );
+            let middle = boxed(at, size_in).center();
+            shot.bang = Some(Bang {
+                text,
+                at: (middle - 0.5) * vec2(2.0 * aspect, -2.0),
+                size: size * 2.0,
+                turn: if n as usize % 2 == 0 { 0.14 } else { -0.1 },
+            });
+        }
         Panel {
             stamp_at: stamp_at.x,
             left,
@@ -583,13 +612,8 @@ impl Page {
             age: 0.0,
             roll: m.roll.clone(),
             side,
-            stamp: words::stamp(&m.kind),
-            bang: noisy.map(|text| Bang {
-                text,
-                at: bang_at,
-                turn: if n % 2 == 0 { -0.2 } else { 0.16 },
-            }),
-            speech: speech(&m.kind).filter(|_| !heads.is_empty()),
+            stamp,
+            speech,
             sound: heard(&m.kind),
             sounded: false,
             asks: interrupted && self.round.ask().is_some(),
@@ -609,6 +633,7 @@ impl Page {
             // has been seen already in place.
             let was = self.shown;
             self.window = window;
+            self.heights = desk.heights();
             self.panels.clear();
             self.used = 0;
             self.bangs = 0;
@@ -699,8 +724,7 @@ impl Page {
         }
         self.over += dt;
         let ready = self.over > 0.35;
-        (skip && !skipped && ready)
-            || (self.auto && self.over > if self.after().end.is_some() { 5.0 } else { 1.6 })
+        (skip && !skipped && ready) || (self.auto && self.over > 1.6)
     }
 
     fn answer(&mut self, desk: &Desk, input: &Input, dt: f32) {
@@ -932,25 +956,6 @@ impl Page {
             }
             self.draw_panel(desk, &k, i);
         }
-        if let Some(end) = self.after().end.filter(|_| self.done()) {
-            let late = ((self.over - 0.5) / 0.35).clamp(0.0, 1.0);
-            let late = if desk.still { 1.0 } else { late };
-            let text = words::end(end);
-            let mut size = 84.0;
-            while k.wide(text, Face::Shout, size) > w * 0.8 && size > 12.0 {
-                size -= 2.0;
-            }
-            let at = vec2(w * 0.5, h - size * 1.15 * k.u);
-            let at = if shape(w, h) == Shape::Wide {
-                at
-            } else {
-                at - vec2(0.0, 56.0 * k.u)
-            };
-            if late > 0.0 {
-                let size = size * (1.0 + (1.0 - late) * 0.4);
-                k.shout(text, at, size, PAPER, Align::Middle, -0.04);
-            }
-        }
         if let Some(a) = &self.asking {
             self.draw_ask(desk, &k, a);
         } else if self.done() && !self.auto {
@@ -995,16 +1000,6 @@ impl Page {
         }
         let happened = t >= p.shot.turn || desk.still;
         let since = t - p.shot.turn;
-        if let Some(b) = p.bang.as_ref().filter(|_| happened) {
-            let pop = if desk.still { 1.0 } else { pop(since) };
-            let size = (r.h * 0.19).min(r.w * 0.085) / u;
-            let half = k.runes_wide(b.text, size) * 0.5 / r.w;
-            let x = b.at.x.clamp((half + 0.03).min(0.5), (0.97 - half).max(0.5));
-            let at = pose.put(r.point() + vec2(x, b.at.y) * r.size());
-            let size = size * pop * pose.grow;
-            k.runes(b.text, at, size, ink.ink, size * 0.34, b.turn + pose.turn);
-            k.runes(b.text, at, size, ink.pick, size * 0.17, b.turn + pose.turn);
-        }
         if let Some(s) = p.speech.filter(|_| t > 0.2 || desk.still) {
             let size = (r.h * 0.055 / u).clamp(8.0, 15.0);
             let wide = k.runes_wide(s, size) + size * 1.6 * u;

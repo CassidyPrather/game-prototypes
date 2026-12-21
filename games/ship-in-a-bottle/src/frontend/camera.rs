@@ -104,7 +104,14 @@ impl Camera {
             vec3(right.z, up.z, back.z).extend(0.0),
             vec3(-right.dot(self.eye), -up.dot(self.eye), -back.dot(self.eye)).extend(1.0),
         );
-        let near = if self.inside { 0.08 } else { 0.3 };
+        let near = if self.inside {
+            0.08
+        } else if self.pulled < 0.0 {
+            // A long way off, where a coarse depth buffer needs the help.
+            4.0
+        } else {
+            0.3
+        };
         let over = Mat4::from_translation(self.shift.extend(0.0));
         let all = over * Mat4::perspective_rh_gl(self.fov.to_radians(), aspect, near, 100.0) * view;
         Lens {

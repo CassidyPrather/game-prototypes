@@ -294,6 +294,8 @@ uniform float px;
 float dep(vec4 b) { return (b.r + b.g / 255.) * far; }
 void main() {
     float z = dep(texture2D(B, gl_FragCoord.xy / R));
+    // Open sea has no far side.
+    if (z > far * .998) z = 1e4;
     float a = col.a;
     if (z < cp.w - .3) {
         // All but solid: out of sight is out of sight.

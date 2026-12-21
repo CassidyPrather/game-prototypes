@@ -45,6 +45,8 @@ struct Piece {
     high: Vec3,
     /// Which hatch, and what state of it, if it is one.
     leaf: Option<(usize, Leaf)>,
+    /// Only there to be seen from out in the water.
+    outer: bool,
 }
 
 /// Everything about the ship that changes what it looks like.
@@ -316,6 +318,11 @@ fn leaf(name: &str) -> Option<(usize, Leaf)> {
     Some((door, state))
 }
 
+/// What the mesh calls the fins, teeth and tail. They are left out of
+/// pictures from inside, where they would show through a wall that is not
+/// drawn.
+const OUTER: &str = "vessel";
+
 /// Put the ship on the graphics card, a room at a time, so that rooms out of
 /// sight are not drawn.
 fn pieces(gl: &mut dyn RenderingBackend, doc: &Json, bin: &[u8]) -> Option<Vec<Piece>> {
@@ -326,13 +333,10 @@ fn pieces(gl: &mut dyn RenderingBackend, doc: &Json, bin: &[u8]) -> Option<Vec<P
         let name = c.get("name").text();
         let key = if name.starts_with("door") {
             name.to_owned()
+        } else if name == OUTER {
+            name.to_owned()
         } else {
-            // The hull outside is one long thing that is always in sight.
-            format!(
-                "{} {}",
-                c.get("room").text(),
-                c.get("part").text() == "outside"
-            )
+            c.get("room").text().to_owned()
         };
         let (from, n) = (c.get("vertex_offset").size(), c.get("vertices").size());
         let vertices = bin.get(from..from + n * STRIDE)?;
@@ -363,6 +367,7 @@ fn pieces(gl: &mut dyn RenderingBackend, doc: &Json, bin: &[u8]) -> Option<Vec<P
             low,
             high,
             leaf: leaf(name),
+            outer: name == OUTER,
         }
     });
     Some(made.collect())
@@ -389,6 +394,7 @@ fn surfaces(gl: &mut dyn RenderingBackend, key: u8) -> Vec<Option<Piece>> {
             low: vec3(x0, y0, z),
             high: vec3(x1, y1, z + 2.3),
             leaf: None,
+            outer: false,
         }));
     }
     out
@@ -714,6 +720,7 @@ impl Printer {
             .pieces
             .iter()
             .filter(|p| p.leaf.is_none_or(|(d, s)| scene.hatches[d] == s))
+            .filter(|p| !(p.outer && camera.inside))
             .filter(|p| lens.sees(p.low, p.high))
             .collect();
         for (pass, pipe, lit) in [

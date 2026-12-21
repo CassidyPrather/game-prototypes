@@ -8,16 +8,17 @@
 //! People act on threes: a wind-up held long, one or two quick drawings, an
 //! impact held, and a settle.
 
-use macroquad::math::{Vec3, vec3};
+use macroquad::math::{Rect, Vec2, Vec3, vec2, vec3};
 use wnrpg_heist::act::{Act, Demand, Mark, Mend, Outcome};
 use wnrpg_heist::deck::{self, DOORS, Ground, ROOMS, RoomId, Tile};
-use wnrpg_heist::game::{Lamp, ROLES, room_near};
+use wnrpg_heist::game::{End, Lamp, PEOPLE, ROLES, room_near};
 use wnrpg_heist::round::{Choice, Kind, Moment, Stop, Trouble};
 use wnrpg_heist::{Game, Health, Id};
 
 use super::camera::{Camera, LAMPS, floor, ground};
 use super::cast::{Clip, Look};
-use super::kit::fade;
+use super::deep;
+use super::kit;
 use super::palette::{PAPER, Palette};
 use super::printer::Corner;
 use super::scene::{self, Pose, facing, resting};
@@ -121,6 +122,31 @@ pub enum Fx {
     Rings { at: f32, middle: Vec3 },
 }
 
+/// How tall everybody is, hats and all.
+pub type Heights = [f32; PEOPLE];
+
+/// A noise, in runes as big as there is room for, behind whoever made it.
+#[derive(Clone, Debug)]
+pub struct Bang {
+    pub text: &'static str,
+    /// Its middle, in half-pictures from the middle and up, with both ways
+    /// measured by how tall the picture is.
+    pub at: Vec2,
+    /// How big a rune is, in half-pictures.
+    pub size: f32,
+    /// Radians.
+    pub turn: f32,
+}
+
+/// What there is in the water besides the ship.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Sea {
+    Open,
+    Floor,
+    /// Where it was going.
+    Bottle,
+}
+
 #[derive(Clone, Debug)]
 #[allow(clippy::struct_excessive_bools)] // Independent facts about one picture.
 pub struct Shot {
@@ -139,8 +165,11 @@ pub struct Shot {
     pub alone: bool,
     /// The thing outside is watching.
     pub eye: bool,
+    /// What else there is, seen from outside.
+    pub sea: Sea,
     /// The room is only a shape in two tones.
     pub flat: bool,
+    pub bang: Option<Bang>,
 }
 
 /// How close a shot is: metres from top to bottom.
@@ -213,6 +242,8 @@ fn place(
     aspect: f32,
     lean: f32,
 ) -> Camera {
+    // Somebody a long way off is a voice from out of the picture.
+    let b = b.map(|b| a + (b - a).clamp_length_max(3.4));
     let middle = b.map_or(a, |b| a.lerp(b, 0.5));
     let apart = b.map_or(Vec3::ZERO, |b| (b - a) * vec3(1.0, 1.0, 0.0));
     let span = apart.length();
@@ -397,7 +428,7 @@ impl Draft {
 /// Make a moment into a shot, for a panel this much wider than it is tall.
 /// `n` is how many panels have come before it, so that they lean by turns.
 #[must_use]
-pub fn shot(m: &Moment, aspect: f32, n: usize) -> Shot {
+pub fn shot(m: &Moment, tall: &Heights, aspect: f32, n: usize) -> Shot {
     let g = &m.before;
     let who = m.who.unwrap_or(0);
     let draft = match &m.kind {
@@ -428,6 +459,9 @@ pub fn shot(m: &Moment, aspect: f32, n: usize) -> Shot {
                 Clip::Point,
                 WAIST,
             );
+            // Whoever sent it is pleased with it.
+            d.tracks[0] = d.tracks[0].clone().then(0.75, Clip::Cheer, 0);
+            d.key = 1.3;
             d.fx.push(Fx::Rings {
                 at: 0.35,
                 middle: works(m, g.people[who].at) + vec3(0.0, 0.0, 1.7),
@@ -456,17 +490,14 @@ pub fn shot(m: &Moment, aspect: f32, n: usize) -> Shot {
     };
     if !eye && !draft.tracks.is_empty() {
         // Nobody's head goes under the roll, or over the top.
-        let lens = camera.lens(aspect);
-        let top = draft
+        let most = if m.roll.is_some() { 0.17 } else { 0.05 };
+        let people: Vec<Pose> = draft
             .tracks
             .iter()
-            .filter(|k| k.who == who || m.roll.is_some())
-            .map(|k| k.pose(draft.key).at + vec3(0.0, 0.0, 1.78))
-            .filter_map(|p| lens.project(p))
-            .map(|p| p.y)
-            .fold(1.0, f32::min);
-        let want = if m.roll.is_some() { 0.2 } else { 0.06 };
-        camera.shift.y = -((want - top) * 2.0).clamp(0.0, 0.42);
+            .map(|k| k.pose(draft.key))
+            .filter(|p| p.at.distance(draft.subject) < 3.6)
+            .collect();
+        frame(&mut camera, &people, tall, most, aspect);
     }
     // Leaks nobody is at still spray.
     let mut fx = draft.fx;
@@ -498,7 +529,57 @@ pub fn shot(m: &Moment, aspect: f32, n: usize) -> Shot {
         fx,
         alone: false,
         eye,
+        sea: Sea::Open,
         flat: false,
+        bang: None,
+    }
+}
+
+/// How high the top of somebody's head is, doing this.
+fn top(clip: Clip, tall: f32) -> f32 {
+    match clip {
+        Clip::Down => 0.5,
+        Clip::Kneel | Clip::Crouch => tall * 0.72,
+        _ => tall,
+    }
+}
+
+/// Move the picture over, and stand back if that is not enough, until nobody
+/// it is about has lost their head. `most` is how high up the top of a head
+/// may be, 0 to 1 from the top.
+fn frame(camera: &mut Camera, people: &[Pose], tall: &Heights, most: f32, aspect: f32) {
+    let first = camera.fov;
+    let side = (0.05 / aspect).min(0.04);
+    for _ in 0..10 {
+        camera.shift = Vec2::ZERO;
+        let lens = camera.lens(aspect);
+        let (mut low, mut high) = (Vec2::INFINITY, Vec2::NEG_INFINITY);
+        for p in people {
+            let head = p.at + vec3(0.0, 0.0, top(p.clip, tall[p.who]));
+            for off in [-0.3, 0.3] {
+                if let Some(q) = lens.project(head + lens.right * off) {
+                    low = low.min(q);
+                    high = high.max(q);
+                }
+            }
+        }
+        if !low.is_finite() {
+            return;
+        }
+        // Down only as far as leaves something under the lowest chin.
+        let down = (most - low.y).max(0.0);
+        let over = if high.x - low.x > side.mul_add(-2.0, 1.0) {
+            0.5 - f32::midpoint(low.x, high.x)
+        } else {
+            (side - low.x).max(0.0) - (high.x - 1.0 + side).max(0.0)
+        };
+        camera.shift = vec2(over * 2.0, -down * 2.0);
+        let fits = down < 0.3 && high.y + down < 0.72 && high.x - low.x < 1.0;
+        if fits || camera.fov > first * 1.3 {
+            camera.shift.y = camera.shift.y.max(-0.7);
+            return;
+        }
+        camera.fov *= 1.05;
     }
 }
 
@@ -1115,6 +1196,56 @@ fn outside(r: RoomId) -> Camera {
     }
 }
 
+/// How it ended, from out in the water. Pulls back from the ship until there
+/// is no missing where it is.
+#[must_use]
+pub fn ending(g: &Game, end: End, aspect: f32) -> Shot {
+    let mut s = outward(g, aspect);
+    s.key = 4.5;
+    match end {
+        End::Arrived => s.sea = Sea::Bottle,
+        End::Overrun => {}
+        End::Sunk => {
+            s.eye = true;
+            s.sea = Sea::Floor;
+            for p in &mut s.before.places {
+                p.lamp = Lamp::Off;
+            }
+            s.after = s.before.clone();
+            s.camera.roll = 17.0;
+        }
+    }
+    s.camera = backing(&s.camera, end, aspect, 0.0);
+    s
+}
+
+/// The camera for an ending, some way through pulling back.
+#[must_use]
+pub fn backing(from: &Camera, end: End, aspect: f32, t: f32) -> Camera {
+    let t = t.clamp(0.0, 1.0);
+    let t = t * t * 2.0f32.mul_add(-t, 3.0);
+    let (near, far) = match end {
+        End::Arrived => ((19.0, 14.0), (20.5, 92.0)),
+        End::Overrun => ((12.0, 26.0), (6.0, 50.0)),
+        End::Sunk => ((12.0, 34.0), (9.0, 62.0)),
+    };
+    let dist = 50.0;
+    let x = near.0.lerp(far.0, t);
+    let wide = near.1.lerp(far.1, t);
+    // Wide enough across, and on a tall screen no taller than there is
+    // anything to see.
+    let half = (wide * 0.5 / aspect).min(38.0) / dist;
+    let look = vec3(x, 4.5, 4.2);
+    Camera {
+        eye: look + vec3(0.0, -dist, 2.5),
+        look,
+        fov: half.atan().to_degrees() * 2.0,
+        with: look,
+        shift: macroquad::math::Vec2::ZERO,
+        ..from.clone()
+    }
+}
+
 trait Lerp {
     fn lerp(self, to: Self, t: f32) -> Self;
 }
@@ -1126,7 +1257,7 @@ impl Lerp for f32 {
 
 /// A picture of something that has not happened yet, for a planned panel.
 #[must_use]
-pub fn planned(g: &Game, who: Id, act: &Act, aspect: f32, n: usize) -> Shot {
+pub fn planned(g: &Game, who: Id, act: &Act, tall: &Heights, aspect: f32, n: usize) -> Shot {
     let mut after = g.clone();
     let kind = if let Act::Walk(to) = *act {
         let path = g.reach(who).path(to);
@@ -1149,7 +1280,7 @@ pub fn planned(g: &Game, who: Id, act: &Act, aspect: f32, n: usize) -> Shot {
         before: g.clone(),
         after,
     };
-    shot(&m, aspect, n)
+    shot(&m, tall, aspect, n)
 }
 
 /// Somebody's face, for a tab or for talking. The camera stands just to one
@@ -1187,7 +1318,9 @@ pub fn portrait(g: &Game, who: Id, head: f32, turn: f32, tall: f32) -> Shot {
         fx: Vec::new(),
         alone: true,
         eye: false,
+        sea: Sea::Open,
         flat: false,
+        bang: None,
     }
 }
 
@@ -1199,14 +1332,25 @@ impl Shot {
         }
     }
 
-    /// Where in the picture everybody's head is at its key pose, 0 to 1.
+    /// Where in the picture everybody is at its key pose, 0 to 1: the box
+    /// round their head, and the box round the rest of them.
     #[must_use]
-    pub fn heads(&self, aspect: f32) -> Vec<macroquad::math::Vec2> {
+    pub fn people(&self, tall: &Heights, aspect: f32) -> Vec<(Rect, Rect)> {
         let lens = self.camera.lens(aspect);
-        self.poses(self.key)
-            .iter()
-            .filter_map(|p| lens.project(p.at + vec3(0.0, 0.0, 1.5)))
-            .collect()
+        let mut out = Vec::new();
+        for p in self.poses(self.key) {
+            let tall = top(p.clip, tall[p.who]);
+            let span = |from: f32, to: f32, half: f32| {
+                let a = lens.project(p.at + vec3(0.0, 0.0, from))?;
+                let b = lens.project(p.at + vec3(0.0, 0.0, to))?;
+                let metre = (a.y - b.y).abs() / (to - from).max(0.1) / aspect;
+                let x = f32::midpoint(a.x, b.x) - half * metre;
+                Some(Rect::new(x, b.y, half * metre * 2.0, (a.y - b.y).max(0.0)))
+            };
+            let chin = (tall - 0.6).max(0.1);
+            out.extend(span(chin, tall, 0.28).zip(span(0.0, chin, 0.34)));
+        }
+        out
     }
 
     /// The ship at this point in it.
@@ -1324,65 +1468,85 @@ impl Shot {
                 }
             }
         }
+        match self.sea {
+            Sea::Open => {}
+            Sea::Floor => deep::floor(&mut out, ink),
+            Sea::Bottle => deep::bottle(&mut out, t, ink),
+        }
+        if let Some(b) = self.bang.as_ref().filter(|_| t >= self.turn) {
+            self.shout(&mut out, b, t - self.turn, ink);
+        }
         if self.eye {
-            watcher(&mut out, &self.camera, right, up, back, t, ink);
+            let on = deep::Sheet {
+                at: self.camera.look,
+                right,
+                up,
+                back,
+            };
+            deep::watcher(&mut out, on, t, ink);
         }
         out
     }
 }
 
-/// What is out there: an eye, opening slowly, a good deal bigger than the
-/// ship and a long way behind it.
-fn watcher(
-    out: &mut Vec<Corner>,
-    camera: &Camera,
-    right: Vec3,
-    up: Vec3,
-    back: Vec3,
-    t: f32,
-    ink: &Palette,
-) {
-    const STEPS: i32 = 28;
-    // Hidden by whatever is in front of it, and not just dotted.
-    let shy = |c: macroquad::color::Color| fade(c, 254.0 / 255.0);
-    let open = ((t - 0.25) / 1.5).clamp(0.0, 1.0);
-    let open = open * open * 2.0f32.mul_add(-open, 3.0);
-    let at = camera.look - back * 18.0 + up * 6.2;
-    let (wide, high) = (15.0, 7.4 * open + 0.15);
-    let lid = |grow: f32, near: f32, c, out: &mut Vec<Corner>| {
-        let p = |i: i32, side: f32| {
-            let x = i as f32 / STEPS as f32 * 2.0 - 1.0;
-            let y = (1.0 - x * x).powf(1.15) * (high + grow) * side;
-            at + back * near + right * (x * (wide + grow * 2.2)) + up * y
+impl Shot {
+    /// Runes on the inside of the lens. Marks go down before people do, so
+    /// everybody stands in front of them, and nothing else can.
+    fn shout(&self, out: &mut Vec<Corner>, b: &Bang, since: f32, ink: &Palette) {
+        let c = &self.camera;
+        let lens = c.lens(1.0);
+        let near = if c.inside { 0.3 } else { 5.0 };
+        let half = (c.fov * 0.5).to_radians().tan() * near;
+        let put = |p: Vec2, over: f32| {
+            let p = p - vec2(0.0, c.shift.y);
+            lens.eye - lens.back * near.mul_add(1.0, -over * near)
+                + (lens.right * p.x + lens.up * p.y) * half
         };
-        for i in 0..STEPS {
-            square(
-                out,
-                [p(i, 1.0), p(i + 1, 1.0), p(i + 1, -0.8), p(i, -0.8)],
-                c,
-            );
-        }
-    };
-    lid(0.55, 0.0, shy(ink.ink), out);
-    lid(0.0, 0.1, shy(ink.light), out);
-    // The ball of it is behind the lids, so it never shows past them.
-    let ball = |x: f32, y: f32, near: f32, c, out: &mut Vec<Corner>| {
-        let p = |i: i32| {
-            let a = i as f32 * std::f32::consts::TAU / STEPS as f32;
-            let (dx, dy) = (a.cos() * x, a.sin() * y);
-            let w = dx / wide;
-            let most = (1.0 - w * w).powf(1.15) * high;
-            let dy = dy.clamp(-0.8 * most, most);
-            at + back * near + right * dx + up * dy
+        // It lands big, and is all there two drawings later.
+        let grow = match (since * DRAWINGS) as u32 {
+            0 => 0.7,
+            1 => 1.16,
+            _ => 1.0,
         };
-        for i in 0..STEPS {
-            triangle(out, [at + back * near, p(i), p(i + 1)], c);
+        let s = b.size * grow;
+        let gap = s * 1.25;
+        let n = b.text.chars().count() as f32;
+        let along = Vec2::from_angle(b.turn);
+        let over = along.perp();
+        for (wide, near, colour) in [(0.42_f32, 0.0, ink.ink), (0.21, 0.01, ink.pick)] {
+            for (i, r) in b.text.chars().enumerate() {
+                let i = i as f32;
+                let at = b.at + along * ((i - n * 0.5 + 0.5) * gap);
+                // Each a bit bigger than the last, and none of them level.
+                let s = s * 0.09f32.mul_add(i, 0.86);
+                let hop = if i as usize % 2 == 0 { 0.08 } else { -0.08 } * s;
+                let point = |p: Vec2| {
+                    at + along * ((p.x - 0.35) * s) + over * ((0.5 - p.y).mul_add(s * 1.4, hop))
+                };
+                let points = kit::rune(r).map(point);
+                let last = points.len() - 1;
+                for (k, w) in points.windows(2).enumerate() {
+                    let way = (w[1] - w[0]).normalize_or_zero();
+                    // A brush: it goes on heavy and comes off light.
+                    let edge = (wide - 0.21).max(0.0) * 0.5;
+                    let brush = |j: usize| {
+                        let thin = 0.55f32.mul_add(-(j as f32 / last as f32), 1.0);
+                        s * 0.105f32.mul_add(thin, edge)
+                    };
+                    let (a, z) = (brush(k), brush(k + 1));
+                    let side = way.perp();
+                    let (from, to) = (w[0] - way * a * 0.8, w[1] + way * z * 0.8);
+                    let quad = [
+                        from - side * a,
+                        to - side * z,
+                        to + side * z,
+                        from + side * a,
+                    ];
+                    square(out, quad.map(|p| put(p, near)), colour);
+                }
+            }
         }
-    };
-    ball(6.0, 6.0, 0.2, shy(ink.ink), out);
-    ball(5.4, 5.4, 0.3, shy(ink.water[2]), out);
-    ball(3.7, 3.7, 0.4, shy(ink.water[1]), out);
-    ball(1.0, 4.9, 0.5, shy(ink.ink), out);
+    }
 }
 
 /// A number from 0 to 1 that looks like chance and is not.
@@ -1497,6 +1661,10 @@ fn spray(
 /// The lamps hanging near whoever the camera is with. The mesh has none, and
 /// they are things to shoot.
 pub fn lamps(out: &mut Vec<Corner>, g: &Game, camera: &Camera, ink: &Palette) {
+    if camera.pulled < 0.0 {
+        // From out in the water they are behind glass.
+        return;
+    }
     let back = (camera.eye - camera.look).normalize_or_zero();
     let right = vec3(0.0, 0.0, 1.0).cross(back).normalize_or_zero();
     let up = vec3(0.0, 0.0, 1.0);

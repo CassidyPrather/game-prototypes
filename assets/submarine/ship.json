@@ -1364,31 +1364,40 @@
 "indices": 4308
 },
 {
-"name": "vessel",
+"name": "hull",
 "room": "",
 "part": "outside",
 "vertex_offset": 4964536,
-"vertices": 9597,
-"index_offset": 5156476,
+"vertices": 9362,
+"index_offset": 5151776,
 "indices": 54000
+},
+{
+"name": "hull",
+"room": "",
+"part": "outside",
+"vertex_offset": 5259776,
+"vertices": 11778,
+"index_offset": 5495336,
+"indices": 54000
+},
+{
+"name": "hull",
+"room": "",
+"part": "outside",
+"vertex_offset": 5603336,
+"vertices": 2999,
+"index_offset": 5663316,
+"indices": 14373
 },
 {
 "name": "vessel",
 "room": "",
 "part": "outside",
-"vertex_offset": 5264476,
-"vertices": 12213,
-"index_offset": 5508736,
-"indices": 54000
-},
-{
-"name": "vessel",
-"room": "",
-"part": "outside",
-"vertex_offset": 5616736,
-"vertices": 6646,
-"index_offset": 5749656,
-"indices": 33312
+"vertex_offset": 5692064,
+"vertices": 6979,
+"index_offset": 5831644,
+"indices": 33561
 }
 ]
 }

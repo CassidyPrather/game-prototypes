@@ -309,7 +309,7 @@ def build():
         ring(c + n * .12, n, 1.10, .17, 'brass', k=32); ring(c - n * .10, n, 1.22, .20, 'hull', k=32)
         dome(c, n, 1.03, 'lampcol', 'weapons', high=.62, rows=7, k=28)
         # a slit of a pupil, sitting on the glass, looking down its nose
-        look = n * .9 + V(.36, 0, -.16); look /= np.linalg.norm(look); _, a, b = frame(n); q = c + look * 0; e = [(-.30, 0), (-.20, .40), (0, .56), (.20, .40), (.30, 0), (.20, -.40), (0, -.56), (-.20, -.40)]
+        look = n * .9 + V(.36, 0, -.16); look /= np.linalg.norm(look); _, a, b = frame(n); q = c + look * 0; e = [(-.36, 0), (-.25, .42), (0, .60), (.25, .42), (.36, 0), (.25, -.42), (0, -.60), (-.25, -.42)]
         off = V(look @ a, look @ b, 0) * 1.0; pts = []
         for u, w in [(0, 0)] + e:
             u, w = u * .86 + off[0] * .55, w * .92 + off[1] * .55; h = math.sqrt(max(1 - (u * u + w * w) / 1.03 ** 2, 0)) * 1.03 * .62; pts.append(c + a * u + b * w + n * (h + .035))
@@ -317,8 +317,11 @@ def build():
         if np.cross(t[1] - t[0], t[2] - t[0]) @ n < 0: f = f[:, ::-1]
         flat(pts, f, 'dark')
         # the lid: more of the same dome, a size up, above a line that slopes to the nose
-        lid = lambda m, c=c: (m[:, 2] - c[2]) > .30 - .46 * (m[:, 0] - c[0])
-        dome(c - n * .02, n, 1.13, 'hull', high=.72, rows=10, k=36, where=lid)
+        def lid(P, c=c, n=n, a=a, b=b):
+            q = P - c; h = q @ n; u = np.stack([q @ a, q @ b], -1); r = np.sqrt((u ** 2).sum(-1) / 1.15 ** 2 + (h / .80) ** 2)
+            slope = V(.44, 0, 1) / math.hypot(.44, 1)
+            return smax(np.maximum((r - 1) * .80, -h - .05), .26 - q @ slope, .05)
+        sdf(lid, c - 1.35, c + 1.35, .055, 2600, 'hull')
         for i in range(10):
             t = 2 * math.pi * i / 10 + .2; rivet(c + n * .24 + (a * math.cos(t) + b * math.sin(t)) * 1.12, n, .075)
 
@@ -379,7 +382,7 @@ def build():
     port = [('command', 1, (6.4, 8.1, 9.8), 4.45), ('mess', -1, (6.4, 8.1, 9.8), 4.45), ('dorms', 1, (12.9, 14.6), 4.55), ('comms', -1, (12.9, 14.6), 4.55), ('life', 1, (7.0, 9.4), 1.45), ('brig', -1, (7.0, 9.4), 1.45), ('ballastP', 1, (13.0, 14.9), 1.55), ('ballastS', -1, (13.0, 14.9), 1.55), ('engineU', 1, (2.9,), 4.55), ('engineU', -1, (2.9,), 3.2)]
     for room, s, xs, z in port:
         for x in xs:
-            p, n = skin(x, z, s, .02); disc(p + n * .06, n, .43, 'lampcol', room, k=20); ring(p + n * .05, n, .47, .105, 'brass', k=22, m=7)
+            p, n = skin(x, z, s, .02); disc(p + n * .06, n, .43, 'lampcol', room, k=20); ring(p + n * .05, n, .47, .105, 'brass', k=22, m=7); disc(p - n * .15, -n, .47, 'dark', room, k=20)
             for i in range(6): a = 2 * math.pi * i / 6; _, u, w = frame(n); rivet(p + n * .02 + (u * math.cos(a) + w * math.sin(a)) * .68, n, .055)
     # a line of rivets where the back is joined on
     for s in (1, -1):
@@ -401,13 +404,17 @@ def fit():
         c = dict(c, vertex_offset=len(blob), vertices=len(v) // 20); blob.extend(v); c.update(index_offset=len(blob), indices=len(i) // 2); blob.extend(i); blob.extend(b'\0' * (-len(blob) % 4)); chunks.append(c)
     for c in doc['chunks']:
         if c['part'] != 'outside': add(c, old[c['vertex_offset']:][:c['vertices'] * 20], old[c['index_offset']:][:c['indices'] * 2])
-    build(); A = np.zeros(sum(len(p) for p, *_ in OUT), VT); at = 0
-    for p, n, key, room in OUT:
-        TALLY[key] = TALLY.get(key, 0) + len(p) // 3
-        s = A[at:at + len(p)]; s['p'] = p; s['n'] = np.round(n * 127); s['key'] = keys.index(key); s['room'] = doc['rooms'].index(room); s['part'] = 3; at += len(p)
-    for s in range(0, len(A), 54000):
-        u, ix = np.unique(A[s:s + 54000], return_inverse=True); add(dict(name='vessel', room='', part='outside'), u.tobytes(), ix.astype('<u2').tobytes())
-    doc['chunks'] = chunks; open(os.path.join(ROOT, 'ship.bin'), 'wb').write(blob); json.dump(doc, open(J, 'w'), indent=0); print(TALLY, len(A) // 3, 'triangles outside,', len(blob) // 1024, 'KB')
+    build(); total = 0
+    # What only shows from the sea is a chunk of its own: from in a room, where the wall the camera is behind is not drawn, a tail would show through it.
+    juts = lambda o: o[2] in ('fin', 'tooth') or (o[0][:, 0].max() < -1.9) or (o[0][:, 0].min() > 24) or (o[0][:, 2].min() > 7)
+    for name in ('hull', 'vessel'):
+        some = [o for o in OUT if juts(o) == (name == 'vessel')]; A = np.zeros(sum(len(p) for p, *_ in some), VT); at = 0; total += len(A) // 3
+        for p, n, key, room in some:
+            TALLY[key] = TALLY.get(key, 0) + len(p) // 3
+            s = A[at:at + len(p)]; s['p'] = p; s['n'] = np.round(n * 127); s['key'] = keys.index(key); s['room'] = doc['rooms'].index(room); s['part'] = 3; at += len(p)
+        for s in range(0, len(A), 54000):
+            u, ix = np.unique(A[s:s + 54000], return_inverse=True); add(dict(name=name, room='', part='outside'), u.tobytes(), ix.astype('<u2').tobytes())
+    doc['chunks'] = chunks; open(os.path.join(ROOT, 'ship.bin'), 'wb').write(blob); json.dump(doc, open(J, 'w'), indent=0); print(TALLY, total, 'triangles outside,', len(blob) // 1024, 'KB')
 
 
 # The inks of the outside, deep to high, in each palette's own names. `back` and `push` are pal.py's:
