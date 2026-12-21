@@ -228,6 +228,12 @@ const ROOM: Style = Style {
     front: 0.0,
 };
 
+/// How far apart two people can be and both be in a picture this shape, at a
+/// size worth looking at.
+fn reach(aspect: f32) -> f32 {
+    3.6f32.mul_add(aspect, -1.3).max(2.5)
+}
+
 /// Somewhere to stand the camera, so that nothing is in the way.
 ///
 /// `a` is who the shot is about and which way they face; `b` is whatever else
@@ -243,7 +249,7 @@ fn place(
     lean: f32,
 ) -> Camera {
     // Somebody a long way off is a voice from out of the picture.
-    let b = b.map(|b| a + (b - a).clamp_length_max(3.4));
+    let b = b.map(|b| a + (b - a).clamp_length_max(reach(aspect)));
     let middle = b.map_or(a, |b| a.lerp(b, 0.5));
     let apart = b.map_or(Vec3::ZERO, |b| (b - a) * vec3(1.0, 1.0, 0.0));
     let span = apart.length();
@@ -360,6 +366,12 @@ fn in_front(p: Vec3, subject: Vec3, eye: Vec3) -> bool {
     let way = to / far.max(0.01);
     let along = ((p - eye) * level).dot(way);
     (p.z - subject.z).abs() < 1.0 && along < far - 0.45 && along > -0.5
+}
+
+/// Where somebody who has hold of whoever is at `at` stands. The rules let go
+/// of nobody for being a few steps off; a picture of it has them in reach.
+fn beside(at: Vec3, by: Vec3) -> Vec3 {
+    at + (by - at).clamp_length_max(1.15)
 }
 
 fn chest(p: Vec3) -> Vec3 {
@@ -491,7 +503,7 @@ pub fn shot(m: &Moment, tall: &Heights, aspect: f32, n: usize) -> Shot {
             .tracks
             .iter()
             .map(|k| k.pose(draft.key))
-            .filter(|p| p.at.distance(draft.subject) < 3.6)
+            .filter(|p| p.at.distance(draft.subject) < reach(aspect) + 0.3)
             .collect();
         frame(&mut camera, &people, tall, most, aspect);
     }
@@ -624,13 +636,16 @@ fn walked(m: &Moment, who: Id, path: &[Tile], run: bool, stopped: Option<Stop>) 
     d.turn = 0.0;
     match stopped {
         Some(Stop::Ambushed(by)) => {
-            let there = ground(m.after.people[by].at);
+            let from = ground(m.after.people[by].at);
+            let there = beside(end, from);
             track = track
                 .turn(arrive, facing(end, there))
                 .then(arrive, Clip::Stagger, 0)
                 .then(arrive + 0.12, Clip::Stagger, 2);
             d.tracks.push(
-                Track::still(by, there, facing(there, end), Clip::Crouch)
+                Track::still(by, from, facing(from, end), Clip::Crouch)
+                    .to(arrive - 0.15, from)
+                    .to(arrive, there)
                     .then(arrive - 0.1, Clip::Grab, 1)
                     .then(arrive, Clip::Grab, 2),
             );
@@ -944,7 +959,12 @@ fn caught(g: &Game, who: Id, trouble: Trouble) -> Draft {
         Trouble::Gone(p) => p.filter(|&p| g.people[p].at.deck == g.people[who].at.deck),
         _ => None,
     };
-    let there = other.map(|o| ground(g.people[o].at));
+    let there = other
+        .map(|o| ground(g.people[o].at))
+        .map(|t| match trouble {
+            Trouble::Grabbed(_) => beside(at, t),
+            _ => t,
+        });
     let face = match trouble {
         Trouble::Shut(d) => facing(at, hatch(d)),
         _ => there.map_or(-60.0, |t| facing(at, t)),
@@ -989,7 +1009,7 @@ fn chose(m: &Moment, who: Id, choice: Choice, won: bool) -> Draft {
     let holder = g.people[who].held;
     match (choice, holder) {
         (Choice::BreakFree, Some(by)) => {
-            let t = ground(g.people[by].at);
+            let t = beside(at, ground(g.people[by].at));
             let (face, back) = (facing(at, t), facing(t, at));
             let mut d = Draft::of(who, at, face, Clip::Stagger, BOTH);
             d.other = Some(t);
