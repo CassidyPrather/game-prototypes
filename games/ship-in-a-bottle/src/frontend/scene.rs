@@ -7,7 +7,7 @@ use wnrpg_heist::game::{Lamp, ROLES, Wear};
 use wnrpg_heist::{Game, Hatch, Health, Id, Machine, Side};
 
 use super::camera::ground;
-use super::cast::{Clip, Drawings};
+use super::cast::{Clip, Drawings, Look};
 use super::palette::Palette;
 use super::printer::{Figure, Leaf, PLACES, Scene, Sight};
 
@@ -82,7 +82,7 @@ pub fn resting(g: &Game) -> Vec<Pose> {
         .map(|who| {
             let p = &g.people[who];
             let (clip, face) = if p.health == Health::Down {
-                (Clip::Kneel, -60.0)
+                (Clip::Down, -60.0)
             } else if p.held.is_some() {
                 (Clip::Stagger, toward(g, who, p.held))
             } else if let Some(m) = g.at_computer(who) {
@@ -103,6 +103,23 @@ pub fn resting(g: &Game) -> Vec<Pose> {
             }
         })
         .collect()
+}
+
+/// The face somebody has on, from how things are going for them.
+#[must_use]
+pub fn look(g: &Game, who: Id) -> Look {
+    let p = &g.people[who];
+    if p.dead {
+        Look::Shut
+    } else if p.health == Health::Down {
+        Look::Hurt
+    } else if p.held.is_some() {
+        Look::Wide
+    } else if p.braced {
+        Look::Grit
+    } else {
+        Look::Calm
+    }
 }
 
 /// Whoever somebody would be watching: the nearest person on the other side
@@ -158,11 +175,16 @@ pub fn figures(
     poses
         .iter()
         .filter_map(|p| {
-            let d = drawings.get(p.who)?;
+            // Faces come after everybody.
+            let sheet = match p.clip {
+                Clip::Bust(_) => p.who + ROLES.len(),
+                _ => p.who,
+            };
+            let d = drawings.get(sheet)?;
             let (cell, mirrored) = d.cell(p.clip, p.frame, p.face, p.at, eye);
             debug_assert!(p.who < ROLES.len());
             Some(Figure {
-                sheet: p.who,
+                sheet,
                 at: p.at,
                 cell,
                 mirrored,

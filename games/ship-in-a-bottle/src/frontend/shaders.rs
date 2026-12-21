@@ -327,6 +327,9 @@ void main() {
 /// Somebody: full colour, a heavy line, a light rim. Behind something, a
 /// hatched shape in their side's colour. `ghost` is the same shape on
 /// purpose, for where somebody means to be.
+///
+/// A sheet says how far each of its pixels is from the outline and from the
+/// nearest line, so both are cut out here, at whatever size this is.
 pub const PERSON: &str = r"#version 100
 precision highp float;
 varying vec2 u;
@@ -340,12 +343,14 @@ uniform vec2 N;
 uniform vec4 cell;
 uniform float far;
 uniform float px;
+uniform float fine;
 uniform float ghost;
 uniform float shade;
 uniform vec3 ink;
 uniform vec3 rim;
 uniform vec3 side;
 uniform vec3 water;
+const float RIM = 2.7;
 float dep(vec4 b) { return (b.r + b.g / 255.) * far; }
 vec4 s(vec2 p) {
     vec2 h = .5 / N;
@@ -355,16 +360,24 @@ float ht(vec2 p, float a, float f) {
     a = radians(a);
     return .5 + .5 * cos(6.2832 * (-p.x * sin(a) + p.y * cos(a)) / f);
 }
+// Which ink: whichever has most of the four pixels round here.
+float which() {
+    vec2 q = u * N - .5, b = floor(q), f = q - b;
+    vec4 w = vec4((1. - f.x) * (1. - f.y), f.x * (1. - f.y), (1. - f.x) * f.y, f.x * f.y);
+    vec4 i = vec4(s((b + vec2(.5, .5)) / N).r, s((b + vec2(1.5, .5)) / N).r,
+        s((b + vec2(.5, 1.5)) / N).r, s((b + vec2(1.5, 1.5)) / N).r);
+    i = floor(i * 255. + .5);
+    vec4 t = vec4(dot(w, step(abs(i - i.x), vec4(.5))), dot(w, step(abs(i - i.y), vec4(.5))),
+        dot(w, step(abs(i - i.z), vec4(.5))), dot(w, step(abs(i - i.w), vec4(.5))));
+    t *= step(vec4(.5), i);
+    float m = max(max(t.x, t.y), max(t.z, t.w));
+    return m < .001 ? 0. : t.x >= m ? i.x : t.y >= m ? i.y : t.z >= m ? i.z : i.w;
+}
 void main() {
-    vec2 t = 1. / N;
     vec4 c = s(u);
-    float a = c.a;
-    float o = 0.;
-    for (int i = 0; i < 8; i++) {
-        float g = float(i) * .7854;
-        vec2 d = vec2(cos(g), sin(g)) * t;
-        o = max(o, s(u + d * 2.2).a);
-    }
+    float a = (c.a * 255. - 127.5) / 127.5 * 6.;
+    float seen = clamp(.5 + (a + RIM) / fine, 0., 1.);
+    if (seen < .02) discard;
     vec2 at = gl_FragCoord.xy / R;
     bool hid = dep(texture2D(B, at)) < cp.w - .45;
     float k = mod(floor(texture2D(A, at).b * 255. + .5), 64.);
@@ -372,30 +385,26 @@ void main() {
     // In a panel, what is hidden is hidden.
     if (ghost < -.5 && hid && !wet) discard;
     if (ghost > .5 || (hid && !wet)) {
-        if (a < .5 && o < .5) discard;
-        float e = step(a, .5);
         float h = step(.62, ht(gl_FragCoord.xy, 45., 6. * px));
-        gl_FragColor = vec4(side, e > .5 ? 1. : .30 + .5 * h);
+        gl_FragColor = vec4(side, (a < 0. ? 1. : .30 + .5 * h) * seen);
         return;
     }
-    if (a < .5) {
-        if (o < .5 || wet) discard;
-        gl_FragColor = vec4(rim, 1.);
-        return;
-    }
-    vec2 cn = (floor(u * N) + .5) / N;
-    float i = floor(s(cn).r * 255. + .5);
+    float body = clamp(.5 + a / fine, 0., 1.);
+    if (wet && body < .5) discard;
     vec3 q = ink;
+    float i = which();
     if (i > .5) {
         float l = c.g - shade;
         vec3 b = texture2D(K, vec2((i - .5) / 64., .834)).rgb;
         vec3 sh = texture2D(K, vec2((i - .5) / 64., .5)).rgb;
         vec3 dk = texture2D(K, vec2((i - .5) / 64., .167)).rgb;
-        float tn = clamp((.66 - l) / .18, 0., 1.) * step(.46, l);
-        float h = step(1. - tn * .75, ht(gl_FragCoord.xy, 38., 5.6 * px));
+        // The edge of a shadow is hatched, where there is room.
+        float tn = clamp((.56 - l) / .10, 0., 1.) * step(.46, l);
+        float h = step(1. - tn * .6, ht(gl_FragCoord.xy, 38., 5.6 * px));
         q = l > .46 ? mix(b, sh, h) : l > .17 ? sh : dk;
-        q = mix(q, ink, smoothstep(.3, .7, c.b));
+        float n = (c.b * 255. - 127.5) / 127.5 * 3.;
+        q = mix(q, ink, clamp(.5 + (n + clamp(fine * .35 - .35, 0., .8)) / fine, 0., 1.));
     }
     if (wet) q = mix(q, water, .62);
-    gl_FragColor = vec4(q, 1.);
+    gl_FragColor = vec4(mix(rim, q, body), seen);
 }";

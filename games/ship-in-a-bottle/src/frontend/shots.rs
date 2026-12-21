@@ -16,11 +16,11 @@ use wnrpg_heist::round::{Choice, Kind, Moment, Stop, Trouble};
 use wnrpg_heist::{Game, Health, Id};
 
 use super::camera::{Camera, LAMPS, floor, ground};
-use super::cast::Clip;
+use super::cast::{Clip, Look};
 use super::kit::fade;
 use super::palette::{PAPER, Palette};
 use super::printer::Corner;
-use super::scene::{Pose, facing, resting};
+use super::scene::{self, Pose, facing, resting};
 
 /// Drawings a second. Holding one longer looks better than adding more.
 const DRAWINGS: f32 = 10.0;
@@ -672,7 +672,7 @@ fn shooting(m: &Moment, who: Id, mark: Mark, outcome: Outcome) -> Draft {
     {
         let there = ground(g.people[p].at);
         let end = if m.after.people[p].health == Health::Down {
-            Clip::Kneel
+            Clip::Down
         } else {
             Clip::Stagger
         };
@@ -844,14 +844,14 @@ fn mending(m: &Moment, who: Id, mend: Mend, outcome: Outcome) -> Draft {
             d.other = Some(there);
             let up = m.after.people[p].health > Health::Down;
             let first = if g.people[p].health == Health::Down {
-                Clip::Kneel
+                Clip::Down
             } else {
                 Clip::Stagger
             };
             d.tracks
                 .push(Track::still(p, there, facing(there, at), first).then(
                     0.65,
-                    if up { Clip::Idle } else { Clip::Kneel },
+                    if up { Clip::Idle } else { Clip::Down },
                     0,
                 ));
             d
@@ -1007,7 +1007,7 @@ fn somebody(m: &Moment, p: Id) -> Draft {
     match m.kind {
         Kind::Died(_) => {
             d.style = ROOM;
-            d.tracks[0] = Track::still(p, at, -60.0, Clip::Kneel);
+            d.tracks[0] = Track::still(p, at, -60.0, Clip::Down);
             d.turn = 9.0;
             d.key = 1.6;
         }
@@ -1087,7 +1087,7 @@ fn room(m: &Moment) -> Draft {
 #[must_use]
 pub fn outward(g: &Game, aspect: f32) -> Shot {
     let mut s = portrait(g, 0, 1.0, 0.0, 1.0);
-    s.camera = outside(wnrpg_heist::deck::COMMAND);
+    s.camera = outside(wnrpg_heist::deck::COMMS);
     s.camera.shift = macroquad::math::vec2(0.2, -0.42);
     // All of it, however narrow the window is.
     let wide = (2.5 / aspect).max(1.0);
@@ -1178,7 +1178,12 @@ pub fn portrait(g: &Game, who: Id, head: f32, turn: f32, tall: f32) -> Shot {
         turn: 0.0,
         key: 0.0,
         kick: false,
-        tracks: vec![Track::still(who, at, -60.0, Clip::Idle).run(Clip::Idle, 1.6)],
+        tracks: vec![Track::still(
+            who,
+            at,
+            -60.0,
+            Clip::Bust(scene::look(g, who)),
+        )],
         fx: Vec::new(),
         alone: true,
         eye: false,
@@ -1187,6 +1192,13 @@ pub fn portrait(g: &Game, who: Id, head: f32, turn: f32, tall: f32) -> Shot {
 }
 
 impl Shot {
+    /// For a portrait: another face.
+    pub fn look(&mut self, look: Look) {
+        for t in &mut self.tracks {
+            t.cells = vec![(0.0, Clip::Bust(look), 0)];
+        }
+    }
+
     /// Where in the picture everybody's head is at its key pose, 0 to 1.
     #[must_use]
     pub fn heads(&self, aspect: f32) -> Vec<macroquad::math::Vec2> {

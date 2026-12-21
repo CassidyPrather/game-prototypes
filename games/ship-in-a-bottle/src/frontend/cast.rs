@@ -22,6 +22,40 @@ pub enum Clip {
     HandsUp,
     Swing,
     Shoot,
+    /// On the floor.
+    Down,
+    /// Both arms up, and pleased about it.
+    Cheer,
+    /// Head and shoulders only, from the other sheet.
+    Bust(Look),
+}
+
+/// What a face is doing, close to.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Look {
+    Calm,
+    Talk,
+    Grit,
+    Shout,
+    Wide,
+    Glad,
+    Hurt,
+    Shut,
+}
+
+impl Look {
+    const fn key(self) -> &'static str {
+        match self {
+            Self::Calm => "calm",
+            Self::Talk => "talk",
+            Self::Grit => "grit",
+            Self::Shout => "shout",
+            Self::Wide => "wide",
+            Self::Glad => "glad",
+            Self::Hurt => "hurt",
+            Self::Shut => "shut",
+        }
+    }
 }
 
 impl Clip {
@@ -40,6 +74,9 @@ impl Clip {
             Self::HandsUp => "hands_up",
             Self::Swing => "swing",
             Self::Shoot => "shoot",
+            Self::Down => "down",
+            Self::Cheer => "cheer",
+            Self::Bust(look) => look.key(),
         }
     }
 
@@ -49,6 +86,8 @@ impl Clip {
             Self::Swing => Self::Grab,
             Self::Shoot => Self::Point,
             Self::Run => Self::Walk,
+            Self::Down => Self::Kneel,
+            Self::Cheer => Self::HandsUp,
             _ => Self::Idle,
         }
     }
@@ -91,6 +130,10 @@ impl Drawings {
     pub fn cell(&self, clip: Clip, frame: usize, face: f32, at: Vec3, eye: Vec3) -> (usize, bool) {
         let to_eye = (eye.y - at.y).atan2(eye.x - at.x).to_degrees();
         let turn = (face - to_eye).rem_euclid(360.0);
+        if matches!(clip, Clip::Bust(_)) {
+            // Drawn once, turned a little to our left.
+            return (self.find(clip).0, turn < 180.0);
+        }
         let eighth = (turn / 45.0).round() as usize % 8;
         let (yaw, mirrored) = if eighth > 4 {
             (8 - eighth, true)

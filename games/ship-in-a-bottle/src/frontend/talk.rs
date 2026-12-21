@@ -11,6 +11,7 @@ use wnrpg_heist::deck::ROOMS;
 use wnrpg_heist::round::{Kind, Moment};
 use wnrpg_heist::{Game, Id, Side};
 
+use super::cast::Look;
 use super::desk::{Desk, show};
 use super::input::Input;
 use super::kit::{self, corners, inset};
@@ -105,6 +106,17 @@ pub fn lines(moments: &[Moment], g: &Game) -> Vec<Line> {
     said.into_iter().flatten().filter(|l| g.up(l.0)).collect()
 }
 
+/// How somebody looks saying this, and not saying it.
+fn mood(text: &str) -> (Look, Look) {
+    match text {
+        STOP | NO => (Look::Shout, Look::Grit),
+        HELP | WATER => (Look::Shout, Look::Wide),
+        WHAT => (Look::Talk, Look::Wide),
+        YES => (Look::Glad, Look::Calm),
+        _ => (Look::Talk, Look::Calm),
+    }
+}
+
 struct Face {
     who: Id,
     shot: Shot,
@@ -192,6 +204,9 @@ impl Talk {
         }
         let t = if desk.still { 0.0 } else { self.t.max(0.0) };
         for i in 0..self.faces.len() {
+            let mine = self.lines.get(line).filter(|_| line == i && into >= 0.0);
+            let look = self.look(i, mine.map(|l| l.1), into, t);
+            self.faces[i].shot.look(look);
             let size = self.place(i).size();
             let f = &mut self.faces[i];
             desk.fit(&mut f.view, size);
@@ -200,6 +215,23 @@ impl Talk {
             }
         }
         input.any() || line >= self.lines.len()
+    }
+
+    /// The face to go with what is being said, or with hearing it.
+    fn look(&self, i: usize, saying: Option<&str>, into: f32, t: f32) -> Look {
+        let mood = mood(self.lines[i].1);
+        let Some(text) = saying else {
+            // They blink, not together.
+            let blink = (t + i as f32 * 1.3) % 2.6 > 2.45;
+            return if blink { Look::Shut } else { mood.1 };
+        };
+        let beat = into / BEAT;
+        // Open on the beat and shut off it, until they have finished.
+        if beat < syllables(text) as f32 && beat.fract() < 0.6 {
+            mood.0
+        } else {
+            mood.1
+        }
     }
 
     fn place(&self, i: usize) -> Rect {

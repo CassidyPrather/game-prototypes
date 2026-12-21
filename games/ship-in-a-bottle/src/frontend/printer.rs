@@ -94,12 +94,11 @@ pub struct Figure {
 /// A sheet of drawings of somebody.
 pub struct Sheet {
     pub texture: Texture2D,
-    pub cell: Vec2,
-    pub cols: usize,
+    /// Where each drawing is on it: left, top, width, height, and then how far
+    /// its left and top are from whoever's feet, all in pixels.
+    pub cells: Vec<[f32; 6]>,
     /// Metres to a pixel of the sheet.
     pub unit: f32,
-    /// How far up the cell the soles are.
-    pub sole: f32,
     /// How high the top of the head is, standing still.
     pub head: f32,
 }
@@ -237,6 +236,7 @@ const PERSON: &[(&str, UniformType, usize)] = &[
     ("N", UniformType::Float2, 1),
     ("far", UniformType::Float1, 1),
     ("px", UniformType::Float1, 1),
+    ("fine", UniformType::Float1, 1),
     ("ghost", UniformType::Float1, 1),
     ("shade", UniformType::Float1, 1),
     ("ink", UniformType::Float3, 1),
@@ -651,27 +651,32 @@ impl Printer {
     ) {
         let (w, h) = (view.size.0 as f32, view.size.1 as f32);
         let all = vec4(sheet.texture.width(), sheet.texture.height(), 0.0, 0.0);
-        let cell = sheet.cell;
-        let (col, row) = (f.cell % sheet.cols, f.cell / sheet.cols);
+        let Some(&[x, y, wide, tall, left, top]) = sheet.cells.get(f.cell) else {
+            return;
+        };
         // Up is mostly the ship's up and partly the picture's, so that
         // nobody is squashed when seen from above.
         let up = (lens.up * 0.35 + vec3(0.0, 0.0, 0.65)).normalize();
+        let unit = sheet.unit;
+        let middle = wide.mul_add(0.5, left) * unit;
+        let middle = if f.mirrored { -middle } else { middle };
+        // How many of its pixels there are to one on the screen.
+        let metre = lens
+            .project(f.at + up)
+            .zip(lens.project(f.at + up + lens.up * 0.1))
+            .map_or(1.0, |(a, b)| (a.y - b.y).abs() * h * 10.0);
+        let fine = 1.0 / (metre * unit).max(0.05);
         gl.apply_pipeline(&self.person);
         let mut b = self.stand.clone();
         b.images = vec![texture, view.lit.1, costumes, view.what.1];
         gl.apply_bindings(&b);
         Block::default()
             .m(&lens.all)
-            .v3(f.at - up * sheet.sole)
+            .v3(f.at + lens.right * middle - up * ((top + tall) * unit))
             .v3(lens.right)
             .v3(up)
-            .v2(cell.x * sheet.unit, cell.y * sheet.unit)
-            .v4([
-                col as f32 * cell.x / all.x,
-                row as f32 * cell.y / all.y,
-                cell.x / all.x,
-                cell.y / all.y,
-            ])
+            .v2(wide * unit, tall * unit)
+            .v4([x / all.x, y / all.y, wide / all.x, tall / all.y])
             .f(f32::from(u8::from(f.mirrored)))
             .v2(w, h)
             .v2(all.x, all.y)
@@ -681,6 +686,7 @@ impl Printer {
                 FAR
             })
             .f(px)
+            .f(fine.max(0.25))
             .f(match f.sight {
                 Sight::Ghost => 1.0,
                 Sight::Solid => -1.0,
