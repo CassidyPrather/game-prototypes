@@ -4,7 +4,7 @@
 
 use game_shell::ui::{Frame, MqVec2};
 use macroquad::color::Color;
-use macroquad::math::vec2;
+use macroquad::math::{Vec2, vec2};
 
 use super::kit::{disc, fill, stroke};
 use super::palette::hex;
@@ -68,28 +68,7 @@ pub fn draw(frame: &Frame, centre: MqVec2, width: f32, clock: f32) {
     let mut round = eye.clone();
     round.push(eye[0]);
     stroke(&round, line * 0.8, ink);
-    // The ship, riding it.
-    let bob = (clock * 1.1).sin() * 0.8;
-    let hull = [
-        (-27.0, 4.0),
-        (-22.0, 10.5),
-        (8.0, 10.5),
-        (15.0, 5.5),
-        (12.0, 2.5),
-        (-22.0, 2.5),
-    ]
-    .map(|(x, y)| at(x, y + bob));
-    let tower = [(-9.0, 2.5), (-7.5, -4.0), (0.5, -4.0), (2.0, 2.5)].map(|(x, y)| at(x, y + bob));
-    let orange: Color = hex("#f5a742");
-    for (part, colour) in [(&tower[..], pale), (&hull[..], orange)] {
-        fill(part, colour);
-        let mut edge = part.to_vec();
-        edge.push(part[0]);
-        stroke(&edge, line * 0.9, ink);
-    }
-    for x in [-17.0, -9.0, -1.0] {
-        disc(at(x, 6.2 + bob), 1.5 * s, ink);
-    }
+    ship(&at, s, (clock * 1.1).sin() * 0.8);
     body.push(body[0]);
     stroke(&body, line * 1.3, ink);
     let cork = [(44.0, -6.0), (50.0, -7.0), (50.0, 7.0), (44.0, 6.0)].map(|(x, y)| at(x, y));
@@ -99,4 +78,71 @@ pub fn draw(frame: &Frame, centre: MqVec2, width: f32, clock: f32) {
     stroke(&edge, line, ink);
     // The shine on the glass.
     stroke(&[at(-30.0, -18.5), at(6.0, -18.5)], 1.8 * s, pale);
+}
+
+/// The ship, riding it: a fish with rivets, and a lantern to see by. `at` is
+/// where something in the drawing is on the screen, and `s` how big it is.
+fn ship(at: &impl Fn(f32, f32) -> Vec2, s: f32, bob: f32) {
+    let ink = hex("#16302f");
+    let pale = hex("#8fb89c");
+    let line = 2.2 * s;
+    let put =
+        |points: &[(f32, f32)]| -> Vec<_> { points.iter().map(|&(x, y)| at(x, y + bob)).collect() };
+    let brass = hex("#e0a53c");
+    let edged = |points: &[(f32, f32)], colour: Color| {
+        let mut shape = put(points);
+        fill(&shape, colour);
+        shape.push(shape[0]);
+        stroke(&shape, line * 0.8, ink);
+    };
+    edged(
+        &[(-25.0, 6.0), (-33.0, -1.5), (-31.5, 6.0), (-33.0, 13.5)],
+        brass,
+    );
+    edged(
+        &[(-19.0, 0.0), (-20.5, -6.5), (-12.0, -4.5), (-3.0, -2.5)],
+        brass,
+    );
+    edged(
+        &[(-7.0, -2.0), (-5.5, -7.5), (2.0, -7.5), (4.0, -2.0)],
+        pale,
+    );
+    let boom = [(5.0, -2.5), (10.0, -9.0), (17.0, -11.0), (22.0, -7.5)];
+    stroke(&put(&boom), line * 0.9, ink);
+    let hull = [
+        (-27.0, 6.0),
+        (-20.0, 0.0),
+        (-8.0, -3.0),
+        (5.0, -3.0),
+        (13.0, -0.5),
+        (18.5, 4.5),
+        (17.5, 11.0),
+        (12.0, 14.0),
+        (-6.0, 14.0),
+        (-20.0, 11.0),
+    ];
+    edged(&hull, pale);
+    // All the better to be looked at with.
+    let mouth = [(18.5, 4.8), (4.5, 9.8), (12.0, 10.6), (17.8, 10.2)];
+    fill(&put(&mouth), ink);
+    for i in 0..4 {
+        let x = (i as f32).mul_add(-3.1, 17.0);
+        let y = (17.0 - x).mul_add(0.36, 5.4);
+        let paper = hex("#f2e8cc");
+        fill(
+            &put(&[(x, y), (x - 2.4, y + 0.9), (x - 1.0, y + 3.2)]),
+            paper,
+        );
+    }
+    let one = |x: f32, y: f32| at(x, y + bob);
+    disc(one(9.5, 2.0), 2.9 * s, ink);
+    disc(one(9.5, 2.0), 2.1 * s, hex("#f2e8cc"));
+    disc(one(10.3, 2.3), 1.0 * s, ink);
+    stroke(&put(&[(5.5, -1.8), (12.5, 0.6)]), line * 1.1, ink);
+    for x in [-15.0, -8.5, -2.0] {
+        disc(one(x, 4.5), 2.2 * s, ink);
+        disc(one(x, 4.5), 1.3 * s, hex("#ffe9a8"));
+    }
+    disc(one(22.0, -5.0), 3.4 * s, ink);
+    disc(one(22.0, -5.0), 2.3 * s, hex("#ffe9a8"));
 }

@@ -27,7 +27,7 @@ const FAR: f32 = 60.0;
 /// Rooms in the mesh: the rules' twelve, after one for everywhere else.
 pub const PLACES: usize = 13;
 /// Marks on the floor are streamed; this many corners of them at most.
-const MARKS: usize = 6000;
+pub const MARKS: usize = 12_000;
 
 /// A hatch in one of its states, as the mesh names them.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -331,9 +331,7 @@ fn pieces(gl: &mut dyn RenderingBackend, doc: &Json, bin: &[u8]) -> Option<Vec<P
     let mut batches: Vec<Batch> = Vec::new();
     for c in doc.get("chunks").list() {
         let name = c.get("name").text();
-        let key = if name.starts_with("door") {
-            name.to_owned()
-        } else if name == OUTER {
+        let key = if name.starts_with("door") || name == OUTER {
             name.to_owned()
         } else {
             c.get("room").text().to_owned()

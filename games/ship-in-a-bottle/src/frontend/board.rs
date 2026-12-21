@@ -2,11 +2,11 @@
 
 use macroquad::color::Color;
 use macroquad::math::{Rect, Vec2, Vec3, vec2, vec3};
-use macroquad::shapes::draw_rectangle;
+use macroquad::shapes::{draw_poly, draw_rectangle, draw_triangle};
 use wnrpg_heist::act::{self, Act};
 use wnrpg_heist::deck::{ENGINE_LOW, ROOMS, RoomId};
 use wnrpg_heist::game::{BEACON, COURSE, Lamp, ROLES};
-use wnrpg_heist::{Hatch, Health, Id, Odds, Side, words};
+use wnrpg_heist::{Hatch, Health, Id, Machine, Odds, Side, words};
 
 use super::camera::ground;
 use super::desk::{Desk, show};
@@ -501,6 +501,9 @@ impl Planning {
                     self.plate(k, r, at);
                 }
             } else {
+                for (icon, m, c) in self.goals(p) {
+                    self.goal(k, &lens, (icon, m, c));
+                }
                 self.names(k, &lens);
             }
         }
@@ -565,11 +568,37 @@ impl Planning {
         }
     }
 
+    /// A pin over something somebody wants.
+    fn goal(&self, k: &Kit, lens: &Lens, (icon, m, c): (&str, Machine, Color)) {
+        let (u, p) = (k.u, k.ink);
+        let (at, way) = self.pin(lens, m);
+        let hot = self.hovers && at.distance(self.at) < 22.0 * u;
+        let c = if hot { p.pick } else { c };
+        for (grow, c) in [(3.0, p.ink), (0.0, c)] {
+            let r = (15.0 + grow) * u;
+            draw_poly(at.x, at.y, 24, r, 0.0, c);
+            let side = way.perp() * r * 0.62;
+            let foot = at + way * r * 0.7;
+            draw_triangle(
+                foot + side,
+                foot - side,
+                at + way * (24.0 + grow * 1.6) * u,
+                c,
+            );
+        }
+        k.icon(icon, at, 19.0, p.ink, 2.2);
+    }
+
     /// What everybody in sight is up to.
     fn names(&self, k: &Kit, lens: &Lens) {
         let (u, p) = (k.u, k.ink);
         let here = self.visiting.unwrap_or_else(|| self.then.room_of(self.who));
-        let mut taken: Vec<Rect> = Vec::new();
+        let pins = self.goals(p).into_iter().map(|(_, m, _)| {
+            let at = self.pin(lens, m).0;
+            let r = 20.0 * u;
+            Rect::new(at.x - r, at.y - r, r * 2.0, r * 2.3)
+        });
+        let mut taken: Vec<Rect> = pins.collect();
         for (id, person) in self.game.people.iter().enumerate() {
             let near = self.game.room_of(id) == here
                 || self.game.sees(self.then.people[self.who].at, person.at);
@@ -625,7 +654,9 @@ impl Planning {
         };
         let wet = place.water > 0 || place.breach > 0;
         let more = if wet { 38.0 } else { 0.0 };
-        let w = k.wide(name, Face::Bold, size) + (14.0 + more) * u;
+        let goal = self.goals(p).into_iter().find(|g| g.1.room() == r);
+        let lead = if goal.is_some() { 21.0 } else { 0.0 };
+        let w = k.wide(name, Face::Bold, size) + (14.0 + more + lead) * u;
         let h = if small { 22.0 } else { 26.0 } * u;
         let b = Rect::new(w.mul_add(-0.5, at.x), h.mul_add(-0.5, at.y), w, h);
         let (back, fore) = if self.then.omen == Some(r) {
@@ -638,7 +669,11 @@ impl Planning {
             (PAPER, p.ink)
         };
         k.boxed(b, back, 2.0);
-        let t = vec2(b.x + 7.0 * u, size.mul_add(0.36 * u, at.y));
+        if let Some((icon, _, c)) = goal {
+            draw_rectangle(b.x + 2.0 * u, b.y + 2.0 * u, 22.0 * u, b.h - 4.0 * u, c);
+            k.icon(icon, vec2(b.x + 13.0 * u, at.y), 16.0, p.ink, 2.2);
+        }
+        let t = vec2(b.x + (7.0 + lead) * u, size.mul_add(0.36 * u, at.y));
         k.text(name, t, Face::Bold, size, fore, Align::Left);
         if wet {
             let at = vec2(b.x + b.w - 37.0 * u, at.y + 7.0 * u);

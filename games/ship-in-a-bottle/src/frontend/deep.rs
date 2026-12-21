@@ -270,15 +270,19 @@ fn bank(out: &mut Vec<Corner>, on: &Sheet, level: f32, near: f32, wave: f32, c: 
     for i in 0..30 {
         let (a, b) = (-90.0 + 7.0 * i as f32, -83.0 + 7.0 * i as f32);
         let p = |x: f32, y: f32| on.put(vec2(x, y), near);
-        square(out, [p(a, y(a)), p(b, y(b)), p(b, -70.0), p(a, -70.0)], c);
+        square(out, [p(a, y(a)), p(b, y(b)), p(b, -110.0), p(a, -110.0)], c);
     }
 }
 
-/// Where a ship ends up that nobody is steering.
+/// Where a ship ends up that nobody is steering: the far side of it.
+pub fn beyond(out: &mut Vec<Corner>, ink: &Palette) {
+    bank(out, &SIDE, -0.6, -13.0, 0.9, shy(ink.ink));
+    bank(out, &SIDE, -1.0, -12.9, 0.9, shy(ink.sea[1]));
+}
+
+/// The near side of it, which hides where anything comes out of it.
 pub fn floor(out: &mut Vec<Corner>, ink: &Palette) {
     let on = &SIDE;
-    bank(out, on, -0.6, -13.0, 0.9, shy(ink.ink));
-    bank(out, on, -1.0, -12.9, 0.9, shy(ink.sea[1]));
     bank(out, on, -2.5, 8.8, 0.8, ink.ink);
     bank(out, on, -2.9, 8.9, 0.8, ink.sea[2]);
 }
@@ -290,11 +294,8 @@ pub fn bottle(out: &mut Vec<Corner>, t: f32, ink: &Palette) {
     let on = SIDE;
     let line = |s: f32| -> Vec<Vec2> {
         let curve = |i: usize, f: f32| {
-            let at = |j: i32| {
-                let (x, r) = GLASS[(i as i32 + j).clamp(0, GLASS.len() as i32 - 1) as usize];
-                vec2(x, r)
-            };
-            let (a, b, c, d) = (at(-1), at(0), at(1), at(2));
+            let at = |i: usize| Vec2::from(GLASS[i.min(GLASS.len() - 1)]);
+            let (a, b, c, d) = (at(i.saturating_sub(1)), at(i), at(i + 1), at(i + 2));
             0.5 * (2.0 * b
                 + (c - a) * f
                 + (2.0 * a - 5.0 * b + 4.0 * c - d) * f * f
@@ -358,22 +359,11 @@ pub fn bottle(out: &mut Vec<Corner>, t: f32, ink: &Palette) {
     shine(17.0, 21.5, 8.7, 0.5, out);
     shine(38.5, 45.5, 2.2, 0.3, out);
     shine(14.0, 27.0, -8.6, 0.28, out);
-    // Half sunk in the sand, which has come over the front of it.
-    bank(1.7, 10.0, 0.55, ink.ink, out);
-    bank(1.25, 10.1, 0.55, ink.sea[2], out);
-    // And the cork it will not be needing.
-    let cork = vec2(3.0, floor - 5.6);
-    let turned = |v: Vec2| cork + Vec2::from_angle(0.5).rotate(v);
-    let block = |w: f32, h: f32| [(-w, -h * 0.8), (w, -h), (w, h), (-w, h * 0.8)];
-    for (w, h, near, c) in [(3.5, 3.1, 10.3, ink.ink), (3.0, 2.6, 10.4, ink.pick)] {
-        let q = block(w, h).map(|(x, y)| on.put(turned(vec2(x, y)), near));
-        square(out, q, c);
-    }
     // What is holding it.
     let reach = ease((t - 2.4) / 1.6);
     if reach > 0.0 {
         for (x, way, bend, curl, long) in
-            [(-24.0, 1.2, -1.1, -2.0, 25.0), (37.0, 1.9, 1.0, 2.2, 21.0)]
+            [(-24.0, 1.2, -1.1, -2.0, 33.0), (37.0, 1.9, 1.0, 2.2, 29.0)]
         {
             let a = Arm {
                 from: vec2(x, floor - 9.0),
@@ -386,5 +376,48 @@ pub fn bottle(out: &mut Vec<Corner>, t: f32, ink: &Palette) {
             };
             arm(out, &on, &a, t, ink);
         }
+    }
+    // Half sunk in the sand, which has come over the front of it.
+    bank(1.7, 10.0, 0.55, ink.ink, out);
+    bank(1.25, 10.1, 0.55, ink.sea[2], out);
+    cork(out, &on, vec2(1.0, floor - 5.2), ink);
+}
+
+/// The cork, which it will not be needing.
+fn cork(out: &mut Vec<Corner>, on: &Sheet, at: Vec2, ink: &Palette) {
+    let turned = |x: f32, y: f32| at + Vec2::from_angle(0.32).rotate(vec2(x, y));
+    let bark = blend(ink.pick, ink.ink, 0.38);
+    for (more, near, c) in [(0.42, 10.3, ink.ink), (0.0, 10.4, bark)] {
+        let (long, thin, wide) = (3.6 + more, 1.75 + more, 2.5 + more);
+        let q = [(-long, -thin), (long, -wide), (long, wide), (-long, thin)];
+        square(out, q.map(|(x, y)| on.put(turned(x, y), near)), c);
+        // The end that stuck out, seen a little from the side.
+        let end = if more > 0.0 {
+            c
+        } else {
+            blend(ink.pick, PAPER, 0.35)
+        };
+        round(
+            out,
+            on,
+            turned(long - more, 0.0),
+            vec2(1.1 + more, wide),
+            near + 0.02,
+            end,
+        );
+    }
+    for (x, y) in [
+        (-2.4, 0.6),
+        (-1.0, -0.9),
+        (0.3, 1.2),
+        (-0.6, 0.2),
+        (1.2, -1.3),
+    ] {
+        let fleck = [(-0.45, 0.0), (0.0, -0.14), (0.45, 0.0), (0.0, 0.14)];
+        square(
+            out,
+            fleck.map(|(a, b)| on.put(turned(x + a, y + b), 10.5)),
+            ink.ink,
+        );
     }
 }

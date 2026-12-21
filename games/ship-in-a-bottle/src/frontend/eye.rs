@@ -35,15 +35,21 @@ pub const fn follow(with: Vec3) -> Aim {
 /// The whole ship, filling a picture this shape.
 #[must_use]
 pub fn whole(aspect: f32) -> Aim {
+    if aspect <= 1.0 {
+        // There is more room up than across, so it goes away from us.
+        return Aim {
+            with: vec3(10.5, 4.5, 2.2),
+            yaw: -2.35,
+            pitch: 0.95,
+            dist: 21.0,
+            whole: true,
+        };
+    }
     Aim {
         with: vec3(10.5, 4.5, 2.2),
         yaw: -1.3,
         pitch: 0.55,
-        dist: if aspect > 1.0 {
-            (42.0 / aspect).max(17.0)
-        } else {
-            27.0
-        },
+        dist: (42.0 / aspect).max(17.0),
         whole: true,
     }
 }

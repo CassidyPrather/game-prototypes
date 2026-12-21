@@ -568,26 +568,26 @@ impl Page {
             best
         };
         // As wide as they are for the shape of the panel.
-        let wide = |w: f32| (w / aspect).min(0.9);
+        let across = |w: f32| (w / aspect).min(0.9);
         if m.roll.is_some() {
-            free(vec2(wide(0.6), 0.16), &[vec2(0.0, 0.0)]);
+            free(vec2(across(0.6), 0.16), &[vec2(0.0, 0.0)]);
         }
         let stamp = words::stamp(&m.kind);
         let long = stamp.as_ref().map_or(0.0, |s| s.len() as f32);
         let stamp_at = free(
-            vec2(wide(long.mul_add(0.045, 0.1)), 0.17),
+            vec2(across(long.mul_add(0.045, 0.1)), 0.17),
             &[vec2(1.0, 1.0), vec2(0.0, 1.0)],
         );
         let speech = speech(&m.kind).filter(|_| !people.is_empty());
         let left = speech.is_none()
-            || free(vec2(wide(0.75), 0.3), &[vec2(0.0, 0.0), vec2(1.0, 0.0)]).x < 0.5;
+            || free(vec2(across(0.75), 0.3), &[vec2(0.0, 0.0), vec2(1.0, 0.0)]).x < 0.5;
         if let Some(text) = noisy {
             // Behind everybody, so it can be as big as it is loud.
             let n = text.len() as f32;
-            let size = (0.6 * aspect / (1.25 * n)).min(0.33);
-            let size_in = vec2(size * 1.25 * n / aspect, size * 1.5);
+            let high = (0.6 * aspect / (1.25 * n)).min(0.33);
+            let room = vec2(high * 1.25 * n / aspect, high * 1.5);
             let at = free(
-                size_in,
+                room,
                 &[
                     vec2(0.88, 0.3),
                     vec2(0.1, 0.4),
@@ -596,11 +596,11 @@ impl Page {
                     vec2(0.1, 0.75),
                 ],
             );
-            let middle = boxed(at, size_in).center();
+            let middle = boxed(at, room).center();
             shot.bang = Some(Bang {
                 text,
                 at: (middle - 0.5) * vec2(2.0 * aspect, -2.0),
-                size: size * 2.0,
+                size: high * 2.0,
                 turn: if n as usize % 2 == 0 { 0.14 } else { -0.1 },
             });
         }

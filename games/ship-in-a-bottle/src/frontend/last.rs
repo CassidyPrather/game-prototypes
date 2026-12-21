@@ -86,8 +86,11 @@ impl Last {
     fn places(&self) -> Vec<Rect> {
         let r = self.picture();
         let u = unit(self.window.x, self.window.y);
-        let n = self.faces.len().max(1) as f32;
         let tall = shape(self.window.x, self.window.y) == Shape::Tall;
+        // Six abreast is too many for a phone.
+        let row = if tall { 3 } else { 6 };
+        let rows = self.faces.len().div_ceil(row);
+        let n = self.faces.len().clamp(1, row) as f32;
         let high = r.h * if tall { 0.15 } else { 0.25 };
         let gap = 10.0 * u;
         let most = r.w * if tall { 0.94 } else { 0.52 };
@@ -96,7 +99,11 @@ impl Last {
         let y = r.y + r.h - high - 16.0 * u;
         let x = 18.0f32.mul_add(-u, r.x + r.w - all);
         (0..self.faces.len())
-            .map(|i| Rect::new((wide + gap).mul_add(i as f32, x), y, wide, high))
+            .map(|i| {
+                let up = (rows - 1 - i / row) as f32;
+                let x = (wide + gap).mul_add((i % row) as f32, x);
+                Rect::new(x, (high + gap).mul_add(-up, y), wide, high)
+            })
             .collect()
     }
 

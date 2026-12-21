@@ -425,6 +425,20 @@ impl Draft {
     }
 }
 
+/// Whoever got the beacon out, and pleased with it.
+fn sent(g: &Game, who: Id) -> Draft {
+    let tile = g.people[who].at;
+    let (at, radio) = (ground(tile), works(wnrpg_heist::Machine::Radio, tile));
+    let mut d = Draft::of(who, at, facing(at, radio), Clip::Point, WAIST);
+    d.tracks[0] = d.tracks[0].clone().then(0.75, Clip::Cheer, 0);
+    d.key = 1.3;
+    d.fx.push(Fx::Rings {
+        at: 0.35,
+        middle: radio + vec3(0.0, 0.0, 1.7),
+    });
+    d
+}
+
 /// Make a moment into a shot, for a panel this much wider than it is tall.
 /// `n` is how many panels have come before it, so that they lean by turns.
 #[must_use]
@@ -449,25 +463,7 @@ pub fn shot(m: &Moment, tall: &Heights, aspect: f32, n: usize) -> Shot {
             d
         }
         Kind::Swept(p) | Kind::Died(p) | Kind::Mourned(p) | Kind::Defected(p) => somebody(m, *p),
-        Kind::BeaconSent => {
-            let m = wnrpg_heist::Machine::Radio;
-            let at = ground(g.people[who].at);
-            let mut d = Draft::of(
-                who,
-                at,
-                facing(at, works(m, g.people[who].at)),
-                Clip::Point,
-                WAIST,
-            );
-            // Whoever sent it is pleased with it.
-            d.tracks[0] = d.tracks[0].clone().then(0.75, Clip::Cheer, 0);
-            d.key = 1.3;
-            d.fx.push(Fx::Rings {
-                at: 0.35,
-                middle: works(m, g.people[who].at) + vec3(0.0, 0.0, 1.7),
-            });
-            d
-        }
+        Kind::BeaconSent => sent(g, who),
         Kind::Flooded { .. } | Kind::Loomed(_) | Kind::Struck { .. } | Kind::Ended(_) => room(m),
     };
     let lean = if n % 2 == 0 { 1.0 } else { -1.0 };
@@ -1169,9 +1165,11 @@ fn room(m: &Moment) -> Draft {
 pub fn outward(g: &Game, aspect: f32) -> Shot {
     let mut s = portrait(g, 0, 1.0, 0.0, 1.0);
     s.camera = outside(wnrpg_heist::deck::COMMS);
-    s.camera.shift = macroquad::math::vec2(0.2, -0.42);
-    // All of it, however narrow the window is.
+    // All of it, however narrow the window is. Where there is room, the title
+    // has the other side.
     let wide = (2.5 / aspect).max(1.0);
+    let over = if aspect > 1.2 { 0.2 } else { 0.0 };
+    s.camera.shift = vec2(over, -0.42);
     s.camera.fov = (15.0f32.to_radians().tan() * wide).atan().to_degrees() * 2.0;
     s.tracks.clear();
     s
@@ -1233,15 +1231,24 @@ pub fn backing(from: &Camera, end: End, aspect: f32, t: f32) -> Camera {
     let x = near.0.lerp(far.0, t);
     let wide = near.1.lerp(far.1, t);
     // Wide enough across, and on a tall screen no taller than there is
-    // anything to see.
-    let half = (wide * 0.5 / aspect).min(38.0) / dist;
+    // anything to see. A bottle stands on end there, or it would not fit.
+    let on_end = end == End::Arrived && aspect < 0.8;
+    let most = if on_end { 64.0 } else { 50.0 };
+    let half = (wide * 0.5 / aspect).min(most) / dist;
+    let roll = if on_end { -60.0 * t } else { from.roll };
     let look = vec3(x, 4.5, 4.2);
     Camera {
         eye: look + vec3(0.0, -dist, 2.5),
         look,
         fov: half.atan().to_degrees() * 2.0,
         with: look,
-        shift: macroquad::math::Vec2::ZERO,
+        roll,
+        // Clear of the faces along the bottom.
+        shift: if on_end {
+            vec2(0.1, 0.14) * t
+        } else {
+            Vec2::ZERO
+        },
         ..from.clone()
     }
 }
@@ -1470,7 +1477,7 @@ impl Shot {
         }
         match self.sea {
             Sea::Open => {}
-            Sea::Floor => deep::floor(&mut out, ink),
+            Sea::Floor => deep::beyond(&mut out, ink),
             Sea::Bottle => deep::bottle(&mut out, t, ink),
         }
         if let Some(b) = self.bang.as_ref().filter(|_| t >= self.turn) {
@@ -1484,6 +1491,9 @@ impl Shot {
                 back,
             };
             deep::watcher(&mut out, on, t, ink);
+        }
+        if self.sea == Sea::Floor {
+            deep::floor(&mut out, ink);
         }
         out
     }
@@ -1740,5 +1750,28 @@ fn ring(
             ],
             c,
         );
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::super::printer::MARKS;
+    use super::*;
+
+    #[test]
+    fn every_ending_fits_in_the_printer() {
+        // Marks past the end are dropped, and the last are the ones in front.
+        let doc = std::fs::read_to_string(concat!(
+            env!("CARGO_MANIFEST_DIR"),
+            "/../../assets/submarine/palettes.json"
+        ));
+        let doc = json_lite::Json::parse(&doc.expect("the inks are in the repository"));
+        let inks = super::super::palette::load(&doc.expect("they parse"), &[]);
+        for end in [End::Arrived, End::Overrun, End::Sunk] {
+            for t in [0.0, 2.0, 5.0, 9.0] {
+                let n = ending(&Game::new(1), end, 1.8).marks(t, &inks[0]).len();
+                assert!(n < MARKS, "{end:?} at {t}: {n}");
+            }
+        }
     }
 }

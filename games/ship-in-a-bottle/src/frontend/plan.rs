@@ -11,7 +11,7 @@ use macroquad::math::{Rect, Vec2, Vec3, vec2, vec3};
 use wnrpg_heist::act::{self, Act, Job, Mark, Mend, Plan, Turn};
 use wnrpg_heist::deck::{self, DOORS, ROOMS, RoomId, Tile};
 use wnrpg_heist::game::{PEOPLE, ROLES};
-use wnrpg_heist::{Game, Hatch, Id, Side, bot, brain, words};
+use wnrpg_heist::{Game, Hatch, Id, Machine, Side, bot, brain, words};
 
 use super::board::Card;
 use super::camera::{LAMPS, floor, ground, tile_at};
@@ -696,12 +696,65 @@ impl Planning {
 
     /// Rooms, when the whole ship is on show.
     pub(super) fn plates(&self, lens: &Lens) -> Vec<(RoomId, Vec2)> {
-        (0..ROOMS.len())
+        let mut out: Vec<(RoomId, Vec2)> = (0..ROOMS.len())
             .filter_map(|r| {
                 let p = ground(ROOMS[r].middle()) + vec3(0.0, 0.0, 0.2);
                 Some((r, self.put(lens, p)?))
             })
-            .collect()
+            .collect();
+        // One deck is over the other, and their names must not be: whichever
+        // two are closest to on top of each other give way, up and down.
+        let u = self.layout.u;
+        let small = self.layout.shape != Shape::Wide;
+        let (letter, high): (f32, f32) = if small { (6.6, 25.0) } else { (8.4, 30.0) };
+        let half = |r: RoomId| (ROOMS[r].name.len() as f32).mul_add(letter, 30.0) * u * 0.5;
+        for _ in 0..24 {
+            for i in 0..out.len() {
+                for j in 0..i {
+                    let d = out[i].1 - out[j].1;
+                    let over = high.mul_add(u, -d.y.abs());
+                    if over > 0.0 && d.x.abs() < half(out[i].0) + half(out[j].0) {
+                        let way = if d.y < 0.0 { -0.5 } else { 0.5 };
+                        out[i].1.y += over * way;
+                        out[j].1.y -= over * way;
+                    }
+                }
+            }
+        }
+        out
+    }
+
+    /// What this voyage is about, where it is: the icon the header has for
+    /// it, its machine, and the colour of whoever wants it.
+    pub(super) fn goals(&self, p: &Palette) -> Vec<(&'static str, Machine, Color)> {
+        let mut out = vec![(icons::COURSE, Machine::Helm, p.hijackers)];
+        if !self.game.sent() {
+            out.push((icons::BEACON, Machine::Radio, p.crew));
+        }
+        out
+    }
+
+    /// Where a goal's pin goes, and which way it points: down at the machine,
+    /// or off the edge towards it.
+    pub(super) fn pin(&self, lens: &Lens, m: Machine) -> (Vec2, Vec2) {
+        let tiles = m.tiles();
+        let at = tiles.iter().map(|&t| ground(t)).sum::<Vec3>() / tiles.len() as f32;
+        let (u, r) = (self.layout.u, self.frame());
+        let over = at + vec3(0.0, 0.0, 1.5);
+        let reach = 26.0 * u;
+        if let Some(p) = self.put(lens, over) {
+            let p = p - vec2(0.0, reach);
+            if p.y > r.y + reach {
+                return (p, vec2(0.0, 1.0));
+            }
+        }
+        let c = lens.all * over.extend(1.0);
+        // Behind the camera everything is the wrong way round.
+        let way = vec2(c.x, -c.y) * if c.w < 0.0 { -1.0 } else { 1.0 };
+        let way = (way * r.size()).normalize_or(vec2(1.0, 0.0));
+        let half = r.size() * 0.5 - reach;
+        let k = (half.x / way.x.abs().max(1e-4)).min(half.y / way.y.abs().max(1e-4));
+        (r.center() + way * k, way)
     }
 
     /// The next mark in a direction on the screen.
@@ -984,6 +1037,13 @@ impl Planning {
             self.visiting = None;
             self.look();
             self.eye.reset();
+            return;
+        }
+        let pin = [Machine::Helm, Machine::Radio]
+            .into_iter()
+            .find(|&m| self.pin(lens, m).0.distance(tap) < 22.0 * self.layout.u);
+        if let Some(m) = pin {
+            self.visit(m.room());
             return;
         }
         // Anybody on the team is picked by tapping them.
