@@ -217,6 +217,7 @@ const PRINT: &[(&str, UniformType, usize)] = &[
     ("s2", UniformType::Float3, 1),
     ("scr", UniformType::Float3, 1),
     ("lit", UniformType::Float3, 1),
+    ("halo", UniformType::Float4, 1),
 ];
 const MARK: &[(&str, UniformType, usize)] = &[
     ("M", UniformType::Mat4, 1),
@@ -597,6 +598,7 @@ impl Printer {
                 .rgb(palette.sea[2])
                 .rgb(palette.screen)
                 .rgb(palette.light)
+                .v4(halo(camera, &lens, scene))
                 .apply(gl);
             gl.draw(0, 6, 1);
             let marks = &marks[..marks.len().min(MARKS)];
@@ -732,7 +734,11 @@ impl Printer {
                     .v4(camera.hole(view.size.0 as f32 / view.size.1 as f32))
                     .f(camera.reach())
                     .f(camera.deck())
-                    .f(f32::from(u8::from(camera.inside)));
+                    .f(match (camera.inside, camera.pulled > 0.5) {
+                        (true, _) => 1.0,
+                        (false, true) => -1.0,
+                        (false, false) => 0.0,
+                    });
                 if lit {
                     for (at, on) in self.lamps.iter().zip(scene.lamps) {
                         b = b.v4([at.x, at.y, at.z, on]);
@@ -766,6 +772,20 @@ impl Printer {
             gl.end_render_pass();
         }
     }
+}
+
+/// The lantern it dangles in front of itself, as the shader has it.
+pub const LURE: Vec3 = vec3(26.5, 4.5, 6.75);
+
+/// Where the lantern is in the picture, counting up from the bottom, how far
+/// its light carries through the water, and how bright it is.
+fn halo(camera: &Camera, lens: &Lens, scene: &Scene) -> [f32; 4] {
+    // From inside, whatever sea there is to see is not that bit of it.
+    let at = lens.project(LURE).filter(|_| !camera.inside);
+    at.map_or([0.0, 0.0, 1.0, 0.0], |p| {
+        let near = lens.eye.distance(LURE) * (camera.fov * 0.5).to_radians().tan();
+        [p.x, 1.0 - p.y, 5.5 / near.max(1.0), scene.lamps[1]]
+    })
 }
 
 /// A camera worked out for one shape of picture.

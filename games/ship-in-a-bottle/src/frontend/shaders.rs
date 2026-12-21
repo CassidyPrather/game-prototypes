@@ -70,6 +70,15 @@ void peel() {
         if (part > .5 && (part < 1.5 || part > 3.5) && close && m > bayer(gl_FragCoord.xy / 2.)) discard;
         return;
     }
+    if (mode < -.5 && part > 2.5 && part < 3.5) {
+        // Pulled all the way back it is a cutaway: the near half is gone, and
+        // the far half and whatever stands along its back make the outline.
+        float side = E.y < 4.5 ? w.y : 9. - w.y;
+        bool rooms = w.x > -.4 && w.x < 21.4;
+        bool ridge = w.z > 7.1 && abs(w.y - 4.5) < 1.3;
+        if (rooms ? !ridge && (up || d < fd + 3.) : side < 4.35) discard;
+        return;
+    }
     if (part > .5 && part < 1.5) open = up || back || near;
     // Ceilings go, but the lamps hanging from them stay.
     if (part > 1.5 && part < 2.5) open = w.z > deck + 2.2 || w.z < deck;
@@ -84,7 +93,8 @@ float paintkey() {
         float z = w.z > 2.95 ? w.z - 3.1 : w.z;
         k = z < .82 ? 3. : 2.;
     }
-    if (kk.z > 2.5 && kk.z < 3.5 && k < 1.5) k = w.z < .9 ? 1. : 0.;
+    // So is the edge of its belly, which swoops up to the jaw.
+    if (kk.z > 2.5 && kk.z < 3.5 && k < 1.5) k = w.z < .55 + max(w.x - 15., 0.) * .075 + max(1. - w.x, 0.) * .5 ? 1. : 0.;
     return k;
 }
 ";
@@ -96,11 +106,12 @@ void main() {
     vec3 a = abs(nn);
     float ax = a.x > a.y && a.x > a.z ? 0. : a.y > a.z ? 1. : 2.;
     vec3 v = normalize(vn);
-    gl_FragColor = vec4(v.xy * .5 + .5, (paintkey() + 32. * ax) / 255., kk.y / 255.);
+    gl_FragColor = vec4(v.xy * .5 + .5, (paintkey() + 64. * ax) / 255., kk.y / 255.);
 }";
 
 /// How far, how lit, and how much of the light is cool.
 const LIT: &str = r"
+const vec3 LURE = vec3(26.5, 4.5, 6.75);
 uniform vec4 lamp[13];
 uniform float glow[13];
 uniform vec4 spot[4];
@@ -120,8 +131,9 @@ void main() {
             }
         }
     }
+    bool out_ = kk.z > 2.5 && kk.z < 3.5;
     for (int i = 0; i < 4; i++) {
-        if (spot[i].w > 0.) {
+        if (spot[i].w > 0. && !out_) {
             vec3 d = spot[i].xyz - w;
             float r = dot(d, d);
             float k = spot[i].w * max(dot(n, d) / sqrt(r), 0.) * 1.1 / (r + .35);
@@ -129,7 +141,15 @@ void main() {
             cool += k;
         }
     }
-    float amb = kk.z > 2.5 && kk.z < 3.5 ? .34 + .5 * max(n.z, 0.) : .075 + .035 * n.z;
+    float amb = .075 + .035 * n.z;
+    if (out_) {
+        // Out here there is what comes down from above, and its own lantern.
+        float day = .5 + .5 * dot(n, vec3(.36, 0., .933));
+        vec3 d = LURE - w;
+        float r = dot(d, d);
+        amb = .05 + 1.05 * day * day;
+        l = 9. * lamp[1].w * max(dot(n, d) / sqrt(r), 0.) / (r + 5.);
+    }
     float t = l + amb;
     float b = clamp(log2(t / .03) / 7., 0., 1.);
     // Things that shine: a lamp or a screen says here whether it is.
@@ -176,6 +196,7 @@ uniform vec3 s1;
 uniform vec3 s2;
 uniform vec3 scr;
 uniform vec3 lit;
+uniform vec4 halo;
 float dep(vec4 b) { return (b.r + b.g / 255.) * far; }
 float ht(vec2 p, float a, float f) {
     a = radians(a);
@@ -187,13 +208,13 @@ float cov(float d, float ax, vec2 p, float f) {
     float j = clamp((ht(p, b, f) - (1. - clamp(d * 2. - .95, 0., 1.) * .8)) * f * .6 + .5, 0., 1.);
     return max(i, j);
 }
-vec3 tone(float k, float i) { return texture2D(T, vec2((k + .5) / 32., (i + .5) / 4.)).rgb; }
+vec3 tone(float k, float i) { return texture2D(T, vec2((k + .5) / 64., (i + .5) / 4.)).rgb; }
 void main() {
     vec2 g = gl_FragCoord.xy;
     vec4 a = texture2D(A, u), b = texture2D(B, u);
     float z = dep(b);
     vec3 c;
-    float ka = floor(a.b * 255. + .5), ax = floor(ka / 32.), k = ka - 32. * ax;
+    float ka = floor(a.b * 255. + .5), ax = floor(ka / 64.), k = ka - 64. * ax;
     float f = 6.4 * px;
     if (two > .5) {
         // Only there to stand somebody in front of.
@@ -201,11 +222,13 @@ void main() {
         return;
     }
     if (b.r > .998) {
-        // Nothing there: the sea.
+        // Nothing there: the sea, and what the lantern does to it.
         float v = (1. - u.y) * 2.;
+        vec2 q = (u - halo.xy) * R / max(R.y, 1.);
+        v = max(v - halo.w * 2.6 * exp(-dot(q, q) / (halo.z * halo.z)), -.999);
         float i = floor(v);
         float m = cov(fract(v), 2., g, f);
-        c = i < .5 ? mix(s2, s1, m) : mix(s1, s0, m);
+        c = i < -.5 ? mix(mix(s2, lit, .5), s2, m) : i < .5 ? mix(s2, s1, m) : mix(s1, s0, m);
         gl_FragColor = vec4(c, 1.);
         return;
     }
@@ -240,7 +263,7 @@ void main() {
         float k2 = floor(a2.b * 255. + .5);
         e = max(e, step(.06 * min(z, z2) + .02, abs(z - z2) * .8));
         e = max(e, step(.42, distance(a.rg, a2.rg)));
-        e = max(e, step(.5, abs(mod(k2, 32.) - k)) * .75);
+        e = max(e, step(.5, abs(mod(k2, 64.) - k)) * .75);
     }
     c = mix(c, mix(soft, ink, .15), e * .92);
     gl_FragColor = vec4(c, 1.);
@@ -344,7 +367,7 @@ void main() {
     }
     vec2 at = gl_FragCoord.xy / R;
     bool hid = dep(texture2D(B, at)) < cp.w - .45;
-    float k = mod(floor(texture2D(A, at).b * 255. + .5), 32.);
+    float k = mod(floor(texture2D(A, at).b * 255. + .5), 64.);
     bool wet = k > 25.5 && k < 26.5 && dep(texture2D(B, at)) < cp.w - .02;
     // In a panel, what is hidden is hidden.
     if (ghost < -.5 && hid && !wet) discard;
@@ -365,9 +388,9 @@ void main() {
     vec3 q = ink;
     if (i > .5) {
         float l = c.g - shade;
-        vec3 b = texture2D(K, vec2((i - .5) / 32., .834)).rgb;
-        vec3 sh = texture2D(K, vec2((i - .5) / 32., .5)).rgb;
-        vec3 dk = texture2D(K, vec2((i - .5) / 32., .167)).rgb;
+        vec3 b = texture2D(K, vec2((i - .5) / 64., .834)).rgb;
+        vec3 sh = texture2D(K, vec2((i - .5) / 64., .5)).rgb;
+        vec3 dk = texture2D(K, vec2((i - .5) / 64., .167)).rgb;
         float tn = clamp((.66 - l) / .18, 0., 1.) * step(.46, l);
         float h = step(1. - tn * .75, ht(gl_FragCoord.xy, 38., 5.6 * px));
         q = l > .46 ? mix(b, sh, h) : l > .17 ? sh : dk;

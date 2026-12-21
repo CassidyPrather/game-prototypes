@@ -6,7 +6,7 @@ use json_lite::Json;
 use macroquad::color::Color;
 
 /// Columns in a palette's lookup textures.
-pub const COLUMNS: usize = 32;
+pub const COLUMNS: usize = 64;
 
 #[derive(Clone, Debug)]
 pub struct Palette {
