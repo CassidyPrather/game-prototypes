@@ -405,8 +405,8 @@ def fit():
     for c in doc['chunks']:
         if c['part'] != 'outside': add(c, old[c['vertex_offset']:][:c['vertices'] * 20], old[c['index_offset']:][:c['indices'] * 2])
     build(); total = 0
-    # What only shows from the sea is a chunk of its own: from in a room, where the wall the camera is behind is not drawn, a tail would show through it.
-    juts = lambda o: o[2] in ('fin', 'tooth') or (o[0][:, 0].max() < -1.9) or (o[0][:, 0].min() > 24) or (o[0][:, 2].min() > 7)
+    # What only shows from the sea is a chunk of its own: from in a room, where the wall the camera is behind is not drawn, a tail or a strap would show through it. The brass that stays is the rims of the portholes.
+    juts = lambda o: o[2] in ('fin', 'tooth') or (o[0][:, 0].max() < -1.9) or (o[0][:, 0].min() > 24) or (o[0][:, 2].min() > 7) or (o[2] in ('brass', 'metal', 'cap') and not .8 < np.ptp(o[0], 0).max() < 1.3)
     for name in ('hull', 'vessel'):
         some = [o for o in OUT if juts(o) == (name == 'vessel')]; A = np.zeros(sum(len(p) for p, *_ in some), VT); at = 0; total += len(A) // 3
         for p, n, key, room in some:
