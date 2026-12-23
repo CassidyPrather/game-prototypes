@@ -297,8 +297,11 @@ there.
   resolves a `RenderView` down to a glyph and two colours per cell. `actors`,
   `ai`, `combat`, `organelles`, `player`, `schedule` (who acts when),
   `mapgen/` (the classic cavern and the warren), `effect` (ordered news for
-  the animations), `log`. The ignored whole-playthrough bots in `sim.rs` are
-  the balance check.
+  the animations), `log`. The balance check is
+  `examples/amoeba_lab/`: eight bots that know only what is on screen, half
+  of them careful, plus an idle and a random one. Run it before and after any
+  change to a rule or a number. The ignored whole-playthrough bots in `sim.rs`
+  only prove the machinery holds together.
 - `games/amoeba/src/synth.rs` — every sound, as WAV bytes.
 - `games/amoeba/src/frontend.rs` — the old standalone loop as a `Game`, and the
   emblem. Draws across the **whole window**, not the shared `Frame`: the
@@ -461,6 +464,7 @@ cargo test --release -p space-trucking --test space_trucking_perf -- --ignored  
 cargo run -p space-trucking --example space_trucking_convoy                      # six-client lockstep convoy
 cargo run -p space-trucking -- --replay <tape>                                  # play a Space Trucking black box
 cargo test --release -p amoeba -- --ignored                # Amoeba's whole-playthrough bots
+cargo run --release -p amoeba --example amoeba_lab         # ...its balance bench: eight bots, who wins and when
 cargo bench -p amoeba --bench amoeba_bench -- --quick                   # ...and Amoeba's bench
 cargo test -p small-hours                                  # Small Hours' rules, pars and sounds
 cargo run --release -p small-hours --example small_hours_lab                 # ...each night's par and a way to keep it

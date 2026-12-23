@@ -361,6 +361,7 @@ pub(crate) struct Terrified {
 }
 
 /// The world.
+#[derive(Clone)]
 pub struct Sim {
     seed: u64,
     rng: Rng,
@@ -460,6 +461,31 @@ impl Sim {
             drag_cache: None,
             input_style: InputStyle::Keys,
         }
+    }
+
+    /// This world as somebody at the screen could imagine it: no human who is
+    /// out of sight, and dice that will fall differently.
+    ///
+    /// For anything that wants to think a move ahead. Trying a command on a
+    /// plain clone would read the run's own future rolls and see round
+    /// corners, and no player can do either.
+    #[must_use]
+    pub fn fork(&self, seed: u64) -> Self {
+        let mut copy = self.clone();
+        copy.rng = Rng::with_seed(seed);
+        let unseen: Vec<ActorId> = copy
+            .actors
+            .iter()
+            .filter(|(_, a)| actors::is_npc(a.kind) && !copy.grid.in_fov(a.pos))
+            .map(|(id, _)| id)
+            .collect();
+        for id in unseen {
+            copy.remove_actor(id);
+        }
+        // Nobody reads the log of a world that never happened, and copying it
+        // is most of what trying a move costs.
+        copy.messages = MessageLog::new();
+        copy
     }
 
     /// Tell the sim what the player is holding, so the lines that name controls

@@ -82,6 +82,7 @@ rebalanced core, a cavern with streets in it and humans with somewhere to be
 cargo run -p amoeba                                          # play it
 cargo test -p amoeba                                         # the sim, and the frontend's layout and input
 cargo test --release -p amoeba -- --ignored                  # whole-playthrough bots
+cargo run --release -p amoeba --example amoeba_lab -- --seeds 0..40   # the balance bench: eight bots, who wins and when
 cargo bench -p amoeba --bench amoeba_bench -- --quick      # a whole playout
 ```
 
