@@ -19,6 +19,7 @@
 //! - [`run`]: the night, and how a round plays out.
 //! - [`brain`]: how the neighbours decide; forecasts and intents.
 //! - [`story`]: the adaptive aspirations and the marks.
+//! - [`bots`]: players for the tests.
 //! - [`event`]: the beats a round is told in.
 
 // Board coordinates and counts are small; casts between them are safe.
@@ -35,6 +36,7 @@
 #![allow(clippy::too_many_lines)]
 
 pub mod action;
+pub mod bots;
 pub mod brain;
 pub mod event;
 pub mod map;

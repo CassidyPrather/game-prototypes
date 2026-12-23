@@ -17,5 +17,10 @@ macroquad.workspace = true
 game-shell.workspace = true
 wnrpg-client.workspace = true
 
+[dev-dependencies]
+bots.workspace = true
+wnrpg-core.workspace = true
+wnrpg-lantern.workspace = true
+
 [lints]
 workspace = true

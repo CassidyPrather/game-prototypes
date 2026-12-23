@@ -192,7 +192,7 @@ The end is soft. A night ends at dawn (after round 9) or when nobody in the
 crew is left standing. Either way you get the same card: your marks, what
 the night was like, and an offer to go again.
 
-A purposeful but not clever bot, in `src/tests.rs`, earns about 5 marks a
+A purposeful but not clever bot, in `src/bots.rs`, earns about 5 marks a
 night and always reaches dawn. Treat that as the floor for a player who
 means it. The test fails if the night becomes too stingy (under 2 marks a
 night) or too deadly (fewer than half of its crews reach dawn).
@@ -336,6 +336,8 @@ a way to play.
   - `brain.rs`: the moths' and scrappers' minds, and the forecasts.
   - `story.rs`: aspirations and marks. `event.rs`: the beats a round is
     told in.
+  - `bots.rs`: a careless player and a purposeful one, for the tests and for
+    `./scripts/bots.sh lantern-line`.
   - `tests.rs`: the first-turn lessons, careless nights (nothing breaks,
     crates are conserved, fog never leaks), determinism, the purposeful
     bot.

@@ -518,9 +518,12 @@ dependencies = [
 name = "lantern-line"
 version = "0.1.0"
 dependencies = [
+ "bots",
  "game-shell",
  "macroquad",
  "wnrpg-client",
+ "wnrpg-core",
+ "wnrpg-lantern",
 ]
 
 [[package]]
