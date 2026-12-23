@@ -13,6 +13,7 @@
 
 mod audio;
 mod draw;
+mod words;
 
 use crate::night::{Cell, Cue, Step, Target, Watch, World};
 use crate::nights::NIGHTS;
@@ -22,92 +23,46 @@ use macroquad::input::{
     KeyCode, MouseButton, is_key_pressed, is_mouse_button_pressed, mouse_position,
 };
 use macroquad::math::{Vec2, vec2};
+use macroquad::text::{Font, load_ttf_font_from_bytes};
 use macroquad::window::{screen_height, screen_width};
 
 use game_shell::ui::{Frame, MqVec2};
 
 use self::audio::Audio;
+use self::layout::View;
+use self::words::Moment;
+
+/// wirenook's body face, for the words. See `CREDITS.md`.
+const FONT: &[u8] = include_bytes!("../../../assets/fonts/AtkinsonHyperlegible-Bold.ttf");
 
 /// How long one hour takes to play out on screen: the keepers go first,
 /// then the shades.
 const STEP_SECS: f32 = 0.26;
 /// The gap between hours while sleeping through to dawn.
 const SLEEP_SECS: f32 = 0.2;
-/// How long a cold dawn sits before the night runs backward by itself.
-const COLD_SECS: f32 = 1.5;
+/// How long a cold dawn sits before the night runs backward by itself. The
+/// first one a player sees waits for a press instead: it has something to
+/// read.
+const COLD_SECS: f32 = 1.8;
+/// The least the night takes to run backward, and the first time.
+const REWIND_SECS: (f32, f32) = (0.7, 2.0);
 
 /// Where things are, in frame units. Drawing and hit-testing both read
 /// these, so they cannot disagree.
+///
+/// A window wider than it is tall gets the 800x600 frame, with the words in
+/// the margin left of the board. A phone held upright gets a [`View`] that
+/// runs over the letterbox: words above a board as wide as the screen, and
+/// buttons a thumb can hit below it.
 mod layout {
-    use super::{Cell, Vec2, vec2};
+    use super::{Cell, Frame, Vec2, vec2};
     use crate::night::Ground;
 
-    pub const BOARD: Vec2 = vec2(400.0, 298.0);
-    pub const RULER_Y: f32 = 36.0;
-    pub const CAPS_Y: f32 = 566.0;
-    pub const CAP: f32 = 30.0;
-    pub const UNDO: Vec2 = vec2(566.0, CAPS_Y);
-    pub const RESTART: Vec2 = vec2(608.0, CAPS_Y);
-    pub const WAIT: Vec2 = vec2(672.0, CAPS_Y);
-    pub const WAIT_W: f32 = 74.0;
-    pub const ENTER: Vec2 = vec2(750.0, CAPS_Y);
-    pub const ENTER_W: f32 = 46.0;
-    pub const PIP_X: f32 = 30.0;
-    pub const PIP_Y: f32 = 30.0;
-    pub const PIP_GAP: f32 = 21.0;
-    pub const LANTERN_X: f32 = 36.0;
-    pub const LANTERN_GAP: f32 = 28.0;
-    /// The mute toggle, top right, beside where the shell's back button
-    /// goes (the night pips hold the top-left corner).
-    pub const SPEAKER: Vec2 = vec2(722.0, 30.0);
-    /// The square around [`SPEAKER`] that takes a press.
-    pub const SPEAKER_HIT: f32 = 36.0;
-    /// The shell's back button, when it has to sit on the frame.
-    pub const BACK: Vec2 = vec2(770.0, 30.0);
-    /// The caps take a press anywhere below this and right of
-    /// [`CAPS_LEFT`], each owning the strip nearest it, so a thumb on a
-    /// phone, where a cap is a few millimetres across, need not land on
-    /// one. The strip runs on into the letterbox below the frame.
-    pub const CAPS_TOP: f32 = 524.0;
-    pub const CAPS_LEFT: f32 = 540.0;
+    pub const LANTERNS: usize = crate::night::MAX_KEEPERS;
+    /// How much taller than wide the window is before it counts as upright.
+    const UPRIGHT: f32 = 1.4;
 
-    /// The side of one cell.
-    pub fn cell(ground: &Ground) -> f32 {
-        (434.0 / f32::from(ground.height))
-            .min(640.0 / f32::from(ground.width))
-            .min(62.0)
-    }
-
-    /// The middle of a cell, which need not be a whole one.
-    pub fn spot(ground: &Ground, x: f32, y: f32) -> Vec2 {
-        let side = cell(ground);
-        let half = vec2(f32::from(ground.width), f32::from(ground.height)) * 0.5;
-        BOARD + (vec2(x, y) + Vec2::splat(0.5) - half) * side
-    }
-
-    pub fn centre(ground: &Ground, at: Cell) -> Vec2 {
-        spot(ground, f32::from(at.x), f32::from(at.y))
-    }
-
-    /// The cell under a frame position, if it is on the board.
-    #[allow(clippy::cast_possible_truncation)]
-    pub fn cell_at(ground: &Ground, p: Vec2) -> Option<Cell> {
-        let side = cell(ground);
-        let half = vec2(f32::from(ground.width), f32::from(ground.height)) * 0.5;
-        let local = (p - BOARD) / side + half;
-        let at = Cell::new(local.x.floor() as i8, local.y.floor() as i8);
-        ground.inside(at).then_some(at)
-    }
-
-    pub fn pip(night: usize) -> Vec2 {
-        vec2((night as f32).mul_add(PIP_GAP, PIP_X), PIP_Y)
-    }
-
-    pub fn within(p: Vec2, centre: Vec2, size: Vec2) -> bool {
-        (p.x - centre.x).abs() <= size.x * 0.5 && (p.y - centre.y).abs() <= size.y * 0.5
-    }
-
-    /// One of the caps along the bottom.
+    /// One of the buttons along the bottom.
     #[derive(Clone, Copy, Debug, PartialEq, Eq)]
     pub enum Cap {
         Undo,
@@ -116,20 +71,194 @@ mod layout {
         Enter,
     }
 
-    /// The cap whose strip `p` is in, if any: see [`CAPS_TOP`].
-    pub fn cap_at(p: Vec2) -> Option<Cap> {
-        if p.y < CAPS_TOP || p.x < CAPS_LEFT {
-            return None;
+    impl Cap {
+        pub const ALL: [Self; 4] = [Self::Undo, Self::Restart, Self::Wait, Self::Enter];
+    }
+
+    #[derive(Clone, Copy, Debug)]
+    pub struct View {
+        pub upright: bool,
+        /// The window's top and bottom edges.
+        top: f32,
+        bottom: f32,
+    }
+
+    impl View {
+        pub fn of(frame: &Frame) -> Self {
+            let (top_left, bottom_right) = frame.window_bounds();
+            let size = bottom_right - top_left;
+            Self {
+                upright: size.y > size.x * UPRIGHT,
+                top: top_left.y,
+                bottom: bottom_right.y,
+            }
         }
-        [
-            (Cap::Undo, UNDO.x),
-            (Cap::Restart, RESTART.x),
-            (Cap::Wait, WAIT.x),
-            (Cap::Enter, ENTER.x),
-        ]
-        .into_iter()
-        .min_by(|a, b| (a.1 - p.x).abs().total_cmp(&(b.1 - p.x).abs()))
-        .map(|(cap, _)| cap)
+
+        /// The middle of the board, and the most room it can take.
+        fn board(self) -> (Vec2, Vec2) {
+            if self.upright {
+                let (above, below) = (self.top + 520.0, self.bottom - 330.0);
+                let centre = vec2(400.0, f32::midpoint(above, below));
+                (centre, vec2(772.0, below - above))
+            } else {
+                (vec2(400.0, 298.0), vec2(434.0, 434.0))
+            }
+        }
+
+        /// The side of one cell.
+        pub fn cell(self, ground: &Ground) -> f32 {
+            let (_, room) = self.board();
+            let most = if self.upright { 120.0 } else { 62.0 };
+            (room.y / f32::from(ground.height))
+                .min(room.x / f32::from(ground.width))
+                .min(most)
+        }
+
+        /// The middle of a cell, which need not be a whole one.
+        pub fn spot(self, ground: &Ground, x: f32, y: f32) -> Vec2 {
+            let side = self.cell(ground);
+            let half = vec2(f32::from(ground.width), f32::from(ground.height)) * 0.5;
+            self.board().0 + (vec2(x, y) + Vec2::splat(0.5) - half) * side
+        }
+
+        pub fn centre(self, ground: &Ground, at: Cell) -> Vec2 {
+            self.spot(ground, f32::from(at.x), f32::from(at.y))
+        }
+
+        /// The cell under a frame position, if it is on the board.
+        #[allow(clippy::cast_possible_truncation)]
+        pub fn cell_at(self, ground: &Ground, p: Vec2) -> Option<Cell> {
+            let side = self.cell(ground);
+            let half = vec2(f32::from(ground.width), f32::from(ground.height)) * 0.5;
+            let local = (p - self.board().0) / side + half;
+            let at = Cell::new(local.x.floor() as i8, local.y.floor() as i8);
+            ground.inside(at).then_some(at)
+        }
+
+        /// The line the hours, the moon and the sun sit on.
+        pub fn ruler_y(self) -> f32 {
+            if self.upright { self.top + 230.0 } else { 30.0 }
+        }
+
+        /// How big the ruler and what is on it are drawn.
+        pub const fn ruler_scale(self) -> f32 {
+            if self.upright { 1.9 } else { 1.0 }
+        }
+
+        /// The night's dot in the row of them.
+        pub fn pip(self, night: usize) -> Vec2 {
+            if self.upright {
+                vec2((night as f32).mul_add(72.0, 148.0), self.top + 130.0)
+            } else {
+                vec2((night as f32).mul_add(21.0, 30.0), 30.0)
+            }
+        }
+
+        /// How big a dot is drawn, and the square around it that takes a
+        /// press.
+        pub const fn pip_size(self) -> (f32, f32) {
+            if self.upright {
+                (2.2, 72.0)
+            } else {
+                (1.0, 20.0)
+            }
+        }
+
+        /// The words: the title's middle or left end, how wide a line may
+        /// run, the size of the title, and of the rest.
+        pub fn words(self) -> Words {
+            if self.upright {
+                Words {
+                    at: vec2(400.0, self.top + 320.0),
+                    centred: true,
+                    width: 740.0,
+                    title: 46.0,
+                    size: 38.0,
+                }
+            } else {
+                Words {
+                    at: vec2(20.0, 108.0),
+                    centred: false,
+                    width: 150.0,
+                    title: 21.0,
+                    size: 18.0,
+                }
+            }
+        }
+
+        /// The keepers, as lanterns in a row, and how big.
+        pub fn lantern(self, i: usize) -> (Vec2, f32) {
+            if self.upright {
+                let x = ((LANTERNS - 1) as f32)
+                    .mul_add(-0.5, i as f32)
+                    .mul_add(80.0, 400.0);
+                (vec2(x, self.bottom - 268.0), 2.0)
+            } else {
+                (vec2((i as f32).mul_add(28.0, 36.0), 566.0), 1.0)
+            }
+        }
+
+        /// The mute toggle, top right, beside where the shell's back button
+        /// goes, how big it is drawn, and the square that takes a press.
+        pub fn speaker(self) -> (Vec2, f32, f32) {
+            if self.upright {
+                (vec2(730.0, self.top + 60.0), 2.0, 100.0)
+            } else {
+                (vec2(722.0, 30.0), 1.0, 36.0)
+            }
+        }
+
+        /// A button's middle and size.
+        pub fn cap(self, cap: Cap) -> (Vec2, Vec2) {
+            if self.upright {
+                let i = Cap::ALL.iter().position(|&c| c == cap).unwrap_or(0);
+                let x = (i as f32).mul_add(194.0, 109.0);
+                (vec2(x, self.bottom - 140.0), vec2(180.0, 130.0))
+            } else {
+                let (x, width) = match cap {
+                    Cap::Undo => (536.0, 30.0),
+                    Cap::Restart => (598.0, 30.0),
+                    Cap::Wait => (670.0, 66.0),
+                    Cap::Enter => (752.0, 46.0),
+                };
+                (vec2(x, 566.0), vec2(width, 30.0))
+            }
+        }
+
+        /// The button whose strip `p` is in, if any. Each owns everything
+        /// nearest it along the bottom, down through the letterbox, so a
+        /// thumb need not land on the drawing.
+        pub fn cap_at(self, p: Vec2) -> Option<Cap> {
+            let (undo, size) = self.cap(Cap::Undo);
+            let above = if self.upright { 20.0 } else { 27.0 };
+            let left = if self.upright {
+                f32::MIN
+            } else {
+                undo.x - 26.0
+            };
+            if p.y < size.y.mul_add(-0.5, undo.y - above) || p.x < left {
+                return None;
+            }
+            Cap::ALL.into_iter().min_by(|&a, &b| {
+                let off = |cap| (self.cap(cap).0.x - p.x).abs();
+                off(a).total_cmp(&off(b))
+            })
+        }
+    }
+
+    pub struct Words {
+        pub at: Vec2,
+        pub centred: bool,
+        pub width: f32,
+        pub title: f32,
+        pub size: f32,
+    }
+
+    /// The shell's back button, when it has to sit on the frame.
+    pub const BACK: Vec2 = vec2(770.0, 30.0);
+
+    pub fn within(p: Vec2, centre: Vec2, size: Vec2) -> bool {
+        (p.x - centre.x).abs() <= size.x * 0.5 && (p.y - centre.y).abs() <= size.y * 0.5
     }
 }
 
@@ -173,8 +302,12 @@ impl Press {
     }
 }
 
+// Four things that are simply true or not, and not together.
+#[allow(clippy::struct_excessive_bools)]
 pub struct Game {
     audio: Audio,
+    font: Font,
+    view: View,
     night: usize,
     watch: Watch,
     /// The most marks each night has been kept with; zero is not yet.
@@ -192,6 +325,8 @@ pub struct Game {
     /// Whether the player has taken a step yet; the arrow caps go once
     /// they have.
     stepped: bool,
+    /// Whether the night has ever run backward.
+    rewound: bool,
     /// Waiting out the rest of the night, an hour at a time.
     sleeping: bool,
     hover: Option<Cell>,
@@ -202,6 +337,8 @@ impl Game {
         let watch = Watch::new(NIGHTS[0]);
         let mut game = Self {
             audio: Audio::load().await,
+            font: load_ttf_font_from_bytes(FONT).expect("the vendored font parses"),
+            view: View::of(&Frame::fit(screen_width(), screen_height())),
             night: 0,
             watch,
             best: [0; NIGHTS.len()],
@@ -212,6 +349,7 @@ impl Game {
             tiles: Vec::new(),
             motes: Vec::new(),
             stepped: false,
+            rewound: false,
             sleeping: false,
             hover: None,
         };
@@ -241,9 +379,23 @@ impl Game {
         self.watch.keepers() - 1
     }
 
+    /// What the words are about.
+    const fn moment(&self) -> Moment {
+        match self.mode {
+            // The last hour is still playing out.
+            Mode::Cold { age } | Mode::Kept { age, .. } if age < 0.0 => Moment::Playing,
+            Mode::Night => Moment::Playing,
+            Mode::Cold { .. } => Moment::Cold {
+                first: !self.rewound,
+            },
+            Mode::Kept { .. } => Moment::Kept,
+            Mode::Rewind { .. } => Moment::Rewinding,
+        }
+    }
+
     fn wake_mote(&mut self, keeper: usize) {
         let ground = self.watch.ground();
-        let at = layout::centre(ground, ground.beds[keeper]);
+        let at = self.view.centre(ground, ground.beds[keeper]);
         draw::burst(&mut self.motes, at, draw::keeper_colour(keeper), 10, 0.0);
     }
 
@@ -274,7 +426,7 @@ impl Game {
                 Cue::Snuffed { from, at, .. } => {
                     let delay = if from == at { 0.4 } else { 0.85 } * STEP_SECS;
                     self.audio.later(delay, Sfx::Snuff);
-                    let p = layout::centre(&ground, at);
+                    let p = self.view.centre(&ground, at);
                     draw::smoke(&mut self.motes, p, 9, delay);
                 }
                 Cue::Fed { embers, .. } => {
@@ -282,7 +434,7 @@ impl Game {
                     let out = embers == 0;
                     self.audio
                         .later(delay, if out { Sfx::Out } else { Sfx::Fed });
-                    let p = layout::centre(&ground, ground.hearth);
+                    let p = self.view.centre(&ground, ground.hearth);
                     draw::smoke(&mut self.motes, p, if out { 16 } else { 7 }, delay);
                     draw::burst(&mut self.motes, p, draw::EMBER, 8, delay);
                 }
@@ -333,7 +485,13 @@ impl Game {
     /// reaches dusk.
     fn rewind(&mut self) {
         let film = self.watch.history().to_vec();
-        let secs = (film.len() as f32 * 0.09).max(0.7);
+        let least = if self.rewound {
+            REWIND_SECS.0
+        } else {
+            REWIND_SECS.1
+        };
+        let secs = (film.len() as f32 * 0.09).max(least);
+        self.rewound = true;
         self.audio.play(Sfx::Rewind);
         self.mode = Mode::Rewind {
             film,
@@ -379,21 +537,24 @@ impl Game {
         let frame = Frame::fit(screen_width(), screen_height());
         let (mx, my) = mouse_position();
         let pointer = frame.frame_pos(vec2(mx, my));
+        self.view = View::of(&frame);
+        let view = self.view;
         let ground = self.watch.ground();
-        self.hover = layout::cell_at(ground, pointer);
+        self.hover = view.cell_at(ground, pointer);
         if is_mouse_button_pressed(MouseButton::Left) {
-            if let Some(cap) = layout::cap_at(pointer) {
+            let (speaker, _, hit) = view.speaker();
+            if let Some(cap) = view.cap_at(pointer) {
                 match cap {
                     layout::Cap::Undo => press.undo = true,
                     layout::Cap::Restart => press.restart = true,
                     layout::Cap::Wait => press.step = Some(Step::Wait),
                     layout::Cap::Enter => press.enter = true,
                 }
-            } else if layout::within(pointer, layout::SPEAKER, Vec2::splat(layout::SPEAKER_HIT)) {
+            } else if layout::within(pointer, speaker, Vec2::splat(hit)) {
                 mute = true;
-            } else if let Some(night) = (0..NIGHTS.len())
-                .find(|&night| layout::within(pointer, layout::pip(night), Vec2::splat(20.0)))
-            {
+            } else if let Some(night) = (0..NIGHTS.len()).find(|&night| {
+                layout::within(pointer, view.pip(night), Vec2::splat(view.pip_size().1))
+            }) {
                 press.night = Some(night);
             } else if let Some(at) = self.hover {
                 // A click on the board is one step toward it, along the
@@ -451,10 +612,10 @@ impl Game {
                     self.sleeping = !self.sleeping;
                 }
             }
-            Mode::Cold { .. } => {
+            Mode::Cold { age } => {
                 if press.undo {
                     self.undo();
-                } else if press.enter || press.step.is_some() {
+                } else if (press.enter || press.step.is_some()) && (self.rewound || age > 0.4) {
                     self.rewind();
                 }
             }
@@ -478,7 +639,7 @@ impl Game {
             }
             Mode::Cold { age } => {
                 *age += dt;
-                if *age > COLD_SECS {
+                if self.rewound && *age > COLD_SECS {
                     self.rewind();
                 }
             }
@@ -578,38 +739,105 @@ pub fn emblem(frame: &Frame, centre: MqVec2, width: f32, clock: f32) {
 
 #[cfg(test)]
 mod tests {
-    use super::layout::{self, Cap, cap_at};
-    use macroquad::math::vec2;
+    use super::layout::{self, Cap, LANTERNS, View};
+    use crate::night::Ground;
+    use crate::nights::NIGHTS;
+    use game_shell::ui::Frame;
+    use macroquad::math::{Vec2, vec2};
 
-    #[test]
-    fn every_cap_owns_the_strip_around_it() {
-        for (cap, at) in [
-            (Cap::Undo, layout::UNDO),
-            (Cap::Restart, layout::RESTART),
-            (Cap::Wait, layout::WAIT),
-            (Cap::Enter, layout::ENTER),
-        ] {
-            assert_eq!(cap_at(at), Some(cap), "{cap:?} on itself");
-            // Above the icon, and far down in a phone's letterbox.
-            assert_eq!(cap_at(vec2(at.x, layout::CAPS_TOP)), Some(cap));
-            assert_eq!(cap_at(vec2(at.x, 1200.0)), Some(cap));
-        }
-        // Past the right edge of the frame is still the last cap.
-        assert_eq!(cap_at(vec2(900.0, layout::CAPS_Y)), Some(Cap::Enter));
+    /// A desktop window, a phone held upright, a short one, and a phone on
+    /// its side.
+    const WINDOWS: [(f32, f32); 4] = [
+        (800.0, 600.0),
+        (412.0, 860.0),
+        (375.0, 620.0),
+        (860.0, 412.0),
+    ];
+
+    fn views() -> impl Iterator<Item = (Frame, View)> {
+        WINDOWS.iter().map(|&(w, h)| {
+            let frame = Frame::fit(w, h);
+            (frame, View::of(&frame))
+        })
     }
 
     #[test]
-    fn the_strip_leaves_the_board_and_the_lanterns_alone() {
-        assert_eq!(cap_at(vec2(400.0, layout::BOARD.y)), None);
-        assert_eq!(cap_at(vec2(layout::LANTERN_X, layout::CAPS_Y)), None);
-        assert_eq!(cap_at(vec2(layout::UNDO.x, layout::CAPS_TOP - 1.0)), None);
+    fn every_cap_owns_the_strip_around_it() {
+        for (frame, view) in views() {
+            let (_, corner) = frame.window_bounds();
+            for cap in Cap::ALL {
+                let (at, size) = view.cap(cap);
+                assert_eq!(view.cap_at(at), Some(cap), "{cap:?} on itself");
+                let above = vec2(at.x, size.y.mul_add(-0.5, at.y) - 15.0);
+                assert_eq!(view.cap_at(above), Some(cap));
+                assert_eq!(view.cap_at(vec2(at.x, corner.y)), Some(cap));
+            }
+            // Past the right edge of the frame is still the last cap.
+            let (last, _) = view.cap(Cap::Enter);
+            assert_eq!(view.cap_at(vec2(900.0, last.y)), Some(Cap::Enter));
+        }
+    }
+
+    #[test]
+    fn a_thumb_can_hit_a_phones_buttons() {
+        let frame = Frame::fit(412.0, 860.0);
+        let view = View::of(&frame);
+        assert!(view.upright);
+        for cap in Cap::ALL {
+            let (_, size) = view.cap(cap);
+            assert!(size.x * frame.scale() >= 44.0 && size.y * frame.scale() >= 44.0);
+        }
+        for level in &NIGHTS {
+            let side = view.cell(&Ground::parse(level.rows)) * frame.scale();
+            assert!(side >= 44.0, "a square is {side} pixels");
+        }
+    }
+
+    #[test]
+    fn the_board_keeps_clear_of_everything_else() {
+        for (frame, view) in views() {
+            let (_, corner) = frame.window_bounds();
+            for level in &NIGHTS {
+                let ground = Ground::parse(level.rows);
+                let half = Vec2::splat(view.cell(&ground) * 0.5);
+                let first = view.spot(&ground, 0.0, 0.0) - half;
+                let last = view.spot(
+                    &ground,
+                    f32::from(ground.width) - 1.0,
+                    f32::from(ground.height) - 1.0,
+                ) + half;
+                assert!(first.x >= 0.0 && last.x <= 800.0);
+                let words = view.words();
+                if words.centred {
+                    // Three lines under the title.
+                    let end = words
+                        .size
+                        .mul_add(3.9, words.title.mul_add(0.5, words.at.y));
+                    assert!(
+                        end <= first.y,
+                        "words end at {end}, board starts at {}",
+                        first.y
+                    );
+                } else {
+                    assert!(words.at.x + words.width <= first.x);
+                }
+                for i in 0..LANTERNS {
+                    let (at, size) = view.lantern(i);
+                    assert!(size.mul_add(-13.0, at.y) >= last.y);
+                    assert_eq!(view.cap_at(at), None);
+                }
+                assert_eq!(view.cap_at(last - half), None);
+                assert!(corner.y > last.y);
+            }
+        }
     }
 
     #[test]
     fn the_back_button_and_the_speaker_keep_apart() {
+        let view = View::of(&Frame::fit(800.0, 600.0));
+        let (speaker, _, hit) = view.speaker();
         let back = game_shell::back::ON_FRAME_SIDE.1 * 0.5;
-        let speaker = layout::SPEAKER_HIT * 0.5;
-        let gap = (layout::BACK.x - back) - (layout::SPEAKER.x + speaker);
+        let gap = (layout::BACK.x - back) - hit.mul_add(0.5, speaker.x);
         assert!(gap >= 0.0, "they overlap by {}", -gap);
     }
 }

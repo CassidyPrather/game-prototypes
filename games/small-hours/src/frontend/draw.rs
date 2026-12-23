@@ -6,8 +6,9 @@
 //! eyes take the colour of the ground it stands on. Nobody has to count
 //! squares; the board is already the answer.
 //!
-//! No text. The hours are a ruler with a moon on it, the keepers are
-//! lanterns in a row, the keys are caps with a drawing over each.
+//! Around the board: the night's name and one line about it (`words` decides
+//! which), a ruler of hours with a moon on it, the keepers as lanterns in a
+//! row, and the buttons, each named.
 
 // Drawing is points, radii and colours, over and over.
 #![allow(clippy::many_single_char_names)]
@@ -19,7 +20,9 @@ use crate::nights::NIGHTS;
 use macroquad::color::Color;
 use macroquad::math::{Vec2, vec2};
 
-use super::{Game, Mode, STEP_SECS, layout};
+use super::layout::{Cap, LANTERNS, View};
+use super::words;
+use super::{Game, Mode, STEP_SECS};
 use game_shell::ui::Frame;
 
 const fn hex(rgb: u32) -> Color {
@@ -69,6 +72,8 @@ const PINE: Color = hex(0x0d_24_3a);
 const PINE_LIT: Color = hex(0x1b_42_56);
 const BARK: Color = hex(0x2a_1c_30);
 const STONE: Color = hex(0x3a_36_58);
+/// Writing on a bright sky.
+const DUSK_INK: Color = hex(0x27_14_52);
 /// The hearth's light.
 pub const EMBER: Color = hex(0xff_9a_3c);
 const KEEPERS: [Color; 4] = [
@@ -100,6 +105,7 @@ const fn light_colour(world: &World, target: Target) -> Color {
 /// keeper can be drawn on the board and on the menu's card.
 struct Pen<'a> {
     frame: &'a Frame,
+    view: View,
     origin: Vec2,
     k: f32,
 }
@@ -307,8 +313,10 @@ pub fn tile_targets(watch: &Watch, world: &World) -> Vec<Color> {
     tiles
 }
 
-fn lerp_cell(ground: &Ground, a: Cell, b: Cell, t: f32) -> Vec2 {
-    layout::centre(ground, a).lerp(layout::centre(ground, b), t)
+fn lerp_cell(pen: &Pen, ground: &Ground, a: Cell, b: Cell, t: f32) -> Vec2 {
+    pen.view
+        .centre(ground, a)
+        .lerp(pen.view.centre(ground, b), t)
 }
 
 fn step_dir(step: Step) -> Vec2 {
@@ -333,12 +341,13 @@ fn dawn(game: &Game) -> (f32, bool) {
 pub fn scene(frame: &Frame, game: &Game) {
     let pen = Pen {
         frame,
+        view: View::of(frame),
         origin: frame.at(Vec2::ZERO),
         k: 1.0,
     };
     let shown = shown(game);
     let ground = game.watch.ground();
-    let side = layout::cell(ground);
+    let side = pen.view.cell(ground);
     let (dawn, kept) = dawn(game);
     let hours = f32::from(game.watch.level().hours);
     let hour = (f32::from(shown.to.hour) - f32::from(shown.from.hour))
@@ -356,7 +365,7 @@ pub fn scene(frame: &Frame, game: &Game) {
                 let day = if kept { ICE } else { COLD_LOW };
                 colour = mix(colour, day, dawn * 0.45);
             }
-            let centre = layout::centre(ground, Cell::new(x, y));
+            let centre = pen.view.centre(ground, Cell::new(x, y));
             pen.round(centre, Vec2::splat(side - 4.0), side * 0.16, colour);
         }
     }
@@ -365,7 +374,7 @@ pub fn scene(frame: &Frame, game: &Game) {
         && ground.open(at)
         && shown.to.keepers[game.me()].at.distance(at) == 1
     {
-        let centre = layout::centre(ground, at);
+        let centre = pen.view.centre(ground, at);
         pen.frame.rect_lines_centred(
             pen.px(centre),
             Vec2::splat(side - 14.0),
@@ -387,7 +396,7 @@ pub fn scene(frame: &Frame, game: &Game) {
             let at = Cell::new(x, y);
             if ground.tree(at) {
                 let lit = at.distance(ground.hearth) <= 2 && shown.to.lit();
-                tree(&pen, layout::centre(ground, at), side, lit);
+                tree(&pen, pen.view.centre(ground, at), side, lit);
             }
         }
     }
@@ -414,6 +423,7 @@ pub fn scene(frame: &Frame, game: &Game) {
     if shown.rewinding {
         rewind_wash(&pen, game.clock);
     }
+    names(&pen, game, shown.to, ground, side);
     if !game.stepped && matches!(game.mode, Mode::Night) {
         arrow_caps(&pen, game, ground, side);
     }
@@ -454,7 +464,7 @@ fn sky(pen: &Pen, clock: f32, through: f32, dawn: f32, kept: bool) {
 
 fn beds(pen: &Pen, game: &Game, ground: &Ground, side: f32) {
     for (i, &bed) in ground.beds.iter().enumerate() {
-        let centre = layout::centre(ground, bed) + vec2(0.0, side * 0.24);
+        let centre = pen.view.centre(ground, bed) + vec2(0.0, side * 0.24);
         let colour = keeper_colour(i);
         // Opaque on purpose: a rounded box is overlapping pieces, and a
         // see-through one shows its seams.
@@ -484,8 +494,8 @@ fn threads(pen: &Pen, game: &Game, world: &World, ground: &Ground, side: f32) {
             continue;
         };
         let colour = light_colour(world, intent.target);
-        let a = layout::centre(ground, *from);
-        let b = layout::centre(ground, intent.toward);
+        let a = pen.view.centre(ground, *from);
+        let b = pen.view.centre(ground, intent.toward);
         let length = a.distance(b);
         let dir = (b - a).normalize_or_zero();
         let gap = 13.0;
@@ -498,7 +508,7 @@ fn threads(pen: &Pen, game: &Game, world: &World, ground: &Ground, side: f32) {
             pen.circle(a + dir * at, 1.8, alpha(colour, 0.5 * fade));
         }
         if let Some(next) = intent.next {
-            let to = layout::centre(ground, next);
+            let to = pen.view.centre(ground, next);
             let step = (to - a).normalize_or_zero();
             pen.chevron(
                 a.lerp(to, 0.5),
@@ -511,7 +521,7 @@ fn threads(pen: &Pen, game: &Game, world: &World, ground: &Ground, side: f32) {
 }
 
 fn hearth(pen: &Pen, game: &Game, shown: &Shown, ground: &Ground, side: f32, dawn: f32) {
-    let centre = layout::centre(ground, ground.hearth);
+    let centre = pen.view.centre(ground, ground.hearth);
     let world = if shown.shades > 0.85 {
         shown.to
     } else {
@@ -626,7 +636,7 @@ fn keepers(pen: &Pen, game: &Game, shown: &Shown, ground: &Ground, side: f32, ch
         } else {
             0.0
         };
-        let p = lerp_cell(ground, from.at, to.at, shown.keepers) - vec2(0.0, hop + cheer);
+        let p = lerp_cell(pen, ground, from.at, to.at, shown.keepers) - vec2(0.0, hop + cheer);
         // Keepers sharing a cell stand a little apart.
         let crowd = shown.to.keepers[..i]
             .iter()
@@ -715,17 +725,17 @@ fn keeper(pen: &Pen, p: Vec2, side: f32, colour: Color, lit: bool, clock: f32) {
 }
 
 fn shades(pen: &Pen, game: &Game, shown: &Shown, ground: &Ground, side: f32, dawn: f32) {
-    let hearth = layout::centre(ground, ground.hearth);
+    let hearth = pen.view.centre(ground, ground.hearth);
     for (i, from) in shown.from.shades.iter().enumerate() {
         let Some(from) = from else { continue };
         let to = shown.to.shades.get(i).copied().flatten();
         let (p, fade) = to.map_or_else(
             // It walked into the fire: go there and go out.
             || {
-                let p = layout::centre(ground, *from).lerp(hearth, shown.shades);
+                let p = pen.view.centre(ground, *from).lerp(hearth, shown.shades);
                 (p, 1.0 - shown.shades)
             },
-            |to| (lerp_cell(ground, *from, to, shown.shades), 1.0),
+            |to| (lerp_cell(pen, ground, *from, to, shown.shades), 1.0),
         );
         // What it is looking at, as of the moment being settled into.
         let world = if shown.shades > 0.5 {
@@ -735,7 +745,7 @@ fn shades(pen: &Pen, game: &Game, shown: &Shown, ground: &Ground, side: f32, daw
         };
         let at = to.unwrap_or(*from);
         let (target, toward) = world.nearest_light(ground, at);
-        let look = (layout::centre(ground, toward) - p).normalize_or_zero();
+        let look = (pen.view.centre(ground, toward) - p).normalize_or_zero();
         let eyes = light_colour(world, target);
         let rise = vec2(0.0, -dawn * side * 0.5);
         shade(
@@ -797,7 +807,7 @@ fn arrow_caps(pen: &Pen, game: &Game, ground: &Ground, side: f32) {
         if !ground.open(to) {
             continue;
         }
-        let p = layout::centre(ground, to);
+        let p = pen.view.centre(ground, to);
         pen.frame.arrow_cap(
             step_dir(step),
             pen.px(p),
@@ -810,230 +820,267 @@ fn arrow_caps(pen: &Pen, game: &Game, ground: &Ground, side: f32) {
 fn hud(pen: &Pen, game: &Game, shown: &Shown, hour: f32, dawn: f32, kept: bool) {
     let level = game.watch.level();
     let hours = f32::from(level.hours);
+    let y = pen.view.ruler_y();
+    let k = pen.view.ruler_scale();
 
     // The hours: a ruler, a moon crossing it, and the sun at the far end.
-    let gap = (340.0 / hours).min(46.0);
+    let gap = (340.0 / hours).min(46.0) * k;
     let left = hours.mul_add(-gap * 0.5, 400.0);
     let ruler = if kept { 1.0 - dawn } else { 1.0 };
     for i in 0..=level.hours {
         let x = f32::from(i).mul_add(gap, left);
         let past = f32::from(i) < hour - 0.01;
         let colour = alpha(ICE, if past { 0.22 } else { 0.7 } * ruler);
-        pen.rect(vec2(x, layout::RULER_Y + 12.0), vec2(2.0, 9.0), colour);
+        pen.rect(vec2(x, 18.0f32.mul_add(k, y)), vec2(2.0, 9.0) * k, colour);
     }
-    let sun = vec2(hours.mul_add(gap, left), layout::RULER_Y - 6.0);
+    let sun = vec2(hours.mul_add(gap, left), y);
     let sun_colour = if kept { BANANA } else { mix(BANANA, ASH, dawn) };
     let near = smooth((hour - (hours - 2.0)) / 2.0);
-    let sun_size = near.mul_add(2.0, 6.0) * ruler;
+    let sun_size = near.mul_add(2.0, 6.0) * ruler * k;
     pen.glow(sun, sun_size * 2.6, sun_colour, near * 0.5 * ruler);
     pen.sparkle(sun, sun_size * 1.7, alpha(sun_colour, 0.55 * ruler));
     pen.circle(sun, sun_size, alpha(sun_colour, ruler));
-    let moon = vec2(hour.mul_add(gap, left), layout::RULER_Y - 6.0);
+    let moon = vec2(hour.mul_add(gap, left), y);
     let moon_level = ruler * smooth((hour - (hours - 1.0)) / 1.0).mul_add(-0.8, 1.0);
-    pen.circle(moon, 8.0, alpha(ICE, moon_level));
+    pen.circle(moon, 8.0 * k, alpha(ICE, moon_level));
     pen.circle(
-        moon + vec2(4.0, -2.5),
-        7.0,
+        moon + vec2(4.0, -2.5) * k,
+        7.0 * k,
         alpha(mix(NIGHT_TOP, DAWN_TOP, dawn), moon_level),
     );
 
     marks(pen, game, dawn);
     pips(pen, game, dawn, kept);
-    lanterns(pen, game, shown.to);
+    say(pen, game, dawn, kept);
+    lanterns(pen, shown.to);
     caps(pen, game, dawn, kept);
 }
 
-/// Dawn on a lit hearth: three marks where the ruler was, each over a
-/// small drawing of what it is for.
+/// The colour of writing: pale on the night, dark on a kept dawn.
+fn ink(dawn: f32, kept: bool) -> Color {
+    if kept { mix(ICE, DUSK_INK, dawn) } else { ICE }
+}
+
+/// The night's name, and the one thing worth saying about it now.
+fn say(pen: &Pen, game: &Game, dawn: f32, kept: bool) {
+    let words = pen.view.words();
+    let ink = ink(dawn, kept);
+    let put = |text: &str, y: f32, size: f32, colour: Color| {
+        let half = pen.frame.label_width(Some(&game.font), text, size) * 0.5;
+        let x = if words.centred {
+            words.at.x
+        } else {
+            words.at.x + half
+        };
+        pen.frame
+            .label(Some(&game.font), text, pen.px(vec2(x, y)), size, colour);
+    };
+    let mut y = words.at.y;
+    let title = words::title(game.night);
+    for line in wrap(pen, game, &title, words.title, words.width) {
+        put(&line, y, words.title, ink);
+        y = words.title.mul_add(1.2, y);
+    }
+    y = words.size.mul_add(0.2, y);
+    let text = words::line(
+        game.night,
+        &game.watch,
+        game.moment(),
+        game.stepped,
+        pen.view.upright,
+    );
+    for line in wrap(pen, game, &text, words.size, words.width) {
+        put(&line, y, words.size, alpha(ink, 0.88));
+        y = words.size.mul_add(1.25, y);
+    }
+}
+
+/// `text` in as many lines as it takes to stay within `width`.
+fn wrap(pen: &Pen, game: &Game, text: &str, size: f32, width: f32) -> Vec<String> {
+    let mut lines: Vec<String> = Vec::new();
+    for word in text.split_whitespace() {
+        if let Some(line) = lines.last_mut() {
+            let longer = format!("{line} {word}");
+            if pen.frame.label_width(Some(&game.font), &longer, size) <= width {
+                *line = longer;
+                continue;
+            }
+        }
+        lines.push(word.to_owned());
+    }
+    lines
+}
+
+/// Dawn on a lit hearth: three marks where the ruler was, each over what it
+/// is for.
 fn marks(pen: &Pen, game: &Game, dawn: f32) {
     if let Mode::Kept { age, earned, .. } = game.mode {
-        let ink = alpha(hex(0x27_14_52), 0.75 * dawn);
-        for i in 0..3_u8 {
+        let k = pen.view.ruler_scale();
+        for (i, text) in (0..3_u8).zip(words::marks(game.watch.level().par)) {
+            let got = earned[usize::from(i)];
             let pop = smooth((age - mark_born(i)) / 0.25);
             let p = vec2(
-                (f32::from(i) - 1.0).mul_add(64.0, 400.0),
-                layout::RULER_Y - 6.0,
+                (f32::from(i) - 1.0).mul_add(125.0 * k, 400.0),
+                pen.view.ruler_y(),
             );
-            pen.sparkle(p, 16.0, alpha(hex(0x27_14_52), 0.3 * dawn));
-            if earned[usize::from(i)] && pop > 0.0 {
-                let size = (1.0 - pop).mul_add(10.0, 14.0) * pop.sqrt();
+            pen.sparkle(p, 16.0 * k, alpha(DUSK_INK, 0.3 * dawn));
+            if got && pop > 0.0 {
+                let size = (1.0 - pop).mul_add(10.0, 14.0) * pop.sqrt() * k;
                 pen.sparkle(p, size, BANANA);
                 pen.sparkle(p, size * 0.5, hex(0xff_ff_ff));
             }
-            let below = p + vec2(0.0, 27.0);
-            match i {
-                // The hearth, lit.
-                0 => {
-                    pen.tri(
-                        below - vec2(0.0, 8.0),
-                        below + vec2(5.0, 4.0),
-                        below + vec2(-5.0, 4.0),
-                        ink,
-                    );
-                    pen.circle(below + vec2(0.0, 3.0), 5.0, ink);
-                }
-                // As few lanterns as the night can be kept with.
-                1 => {
-                    let par = game.watch.level().par;
-                    for k in 0..par {
-                        let x = f32::from(par - 1).mul_add(-0.5, f32::from(k)) * 11.0;
-                        pen.round(below + vec2(x, 0.0), vec2(7.0, 10.0), 2.0, ink);
-                    }
-                }
-                // Every lantern still lit.
-                _ => {
-                    pen.round(below, vec2(7.0, 10.0), 2.0, ink);
-                    pen.ring(below, 9.5, 1.5, ink);
-                }
-            }
+            let level = if got { 0.9 } else { 0.45 };
+            pen.frame.label(
+                Some(&game.font),
+                &text,
+                pen.px(p + vec2(0.0, 27.0 * k)),
+                15.0 * k,
+                alpha(DUSK_INK, level * dawn),
+            );
         }
     }
 }
 
 /// The nights, as a row of pips with their marks under them.
 fn pips(pen: &Pen, game: &Game, dawn: f32, kept: bool) {
+    let (k, _) = pen.view.pip_size();
+    let ink = ink(dawn, kept);
     for night in 0..NIGHTS.len() {
-        let p = layout::pip(night);
+        let p = pen.view.pip(night);
         let best = game.best[night];
-        let here = night == game.night;
-        let ink = if kept {
-            mix(ICE, hex(0x27_14_52), dawn)
-        } else {
-            ICE
-        };
-        if here {
-            pen.ring(p, 8.5, 2.0, alpha(ink, 0.9));
+        if night == game.night {
+            pen.ring(p, 8.5 * k, 2.0 * k, alpha(ink, 0.9));
         }
         if best > 0 {
-            pen.circle(p, 5.0, alpha(mix(BANANA, ink, 0.2), 0.95));
+            pen.circle(p, 5.0 * k, alpha(mix(BANANA, ink, 0.2), 0.95));
         } else {
-            pen.ring(p, 4.0, 1.5, alpha(ink, 0.6));
+            pen.ring(p, 4.0 * k, 1.5 * k, alpha(ink, 0.6));
         }
         for mark in 0..best {
             let x = f32::from(best - 1)
                 .mul_add(-0.5, f32::from(mark))
-                .mul_add(6.0, p.x);
-            pen.sparkle(vec2(x, p.y + 15.0), 3.2, alpha(mix(BANANA, ink, 0.3), 0.95));
+                .mul_add(6.0 * k, p.x);
+            pen.sparkle(
+                vec2(x, 15.0f32.mul_add(k, p.y)),
+                3.2 * k,
+                alpha(mix(BANANA, ink, 0.3), 0.95),
+            );
         }
     }
 }
 
 /// The keepers, as lanterns: lit, out, or not yet woken.
-fn lanterns(pen: &Pen, game: &Game, world: &World) {
-    for i in 0..game.watch.ground().beds.len() {
-        let p = vec2(
-            (i as f32).mul_add(layout::LANTERN_GAP, layout::LANTERN_X),
-            layout::CAPS_Y,
-        );
+fn lanterns(pen: &Pen, world: &World) {
+    for i in 0..LANTERNS {
+        let (p, k) = pen.view.lantern(i);
+        let size = vec2(12.0, 16.0) * k;
         let colour = keeper_colour(i);
         match world.keepers.get(i) {
             Some(keeper) if keeper.lit => {
-                pen.glow(p, 16.0, colour, 0.35);
-                pen.round(p, vec2(12.0, 16.0), 3.0, mix(colour, BANANA, 0.4));
-                pen.circle(p, 3.0, hex(0xff_ff_ff));
+                pen.glow(p, 16.0 * k, colour, 0.35);
+                pen.round(p, size, 3.0 * k, mix(colour, BANANA, 0.4));
+                pen.circle(p, 3.0 * k, hex(0xff_ff_ff));
             }
             Some(_) => {
-                pen.round(
-                    p,
-                    vec2(12.0, 16.0),
-                    3.0,
-                    mix(mix(colour, ASH, 0.7), TILE, 0.3),
-                );
+                pen.round(p, size, 3.0 * k, mix(mix(colour, ASH, 0.7), TILE, 0.3));
             }
             None => {
                 pen.frame
-                    .rect_lines_centred(pen.px(p), vec2(12.0, 16.0), 1.5, alpha(ICE, 0.3));
+                    .rect_lines_centred(pen.px(p), size, 1.5 * k, alpha(ICE, 0.3));
             }
         }
         pen.line(
-            p - vec2(3.0, 11.0),
-            p + vec2(3.0, -11.0),
-            1.5,
+            p - vec2(3.0, 11.0) * k,
+            p + vec2(3.0, -11.0) * k,
+            1.5 * k,
             alpha(ICE, 0.4),
         );
     }
 }
 
-/// The keys along the bottom, each under a drawing of what it does.
+/// The buttons along the bottom, each with what it does written on it, or
+/// over the key that does the same.
 fn caps(pen: &Pen, game: &Game, dawn: f32, kept: bool) {
-    let ink = if kept {
-        mix(ICE, hex(0x27_14_52), dawn)
-    } else {
-        ICE
-    };
-    let quiet = alpha(ink, 0.6);
-    let frame = pen.frame;
-    let cap = Vec2::splat(layout::CAP);
-    let icon = |p: Vec2| p - vec2(0.0, 28.0);
-
-    // Z: one hour back. A hooked arrow.
-    frame.key_cap(Some('Z'), pen.px(layout::UNDO), cap, quiet);
-    let p = icon(layout::UNDO);
-    frame.arc(pen.px(p), 6.0, 2.0, -90.0, 250.0, quiet);
-    pen.chevron(p + vec2(-2.0, -6.5), vec2(-1.0, 0.0), 4.0, quiet);
-
-    // R: the whole night over. Back to the bar.
-    frame.key_cap(Some('R'), pen.px(layout::RESTART), cap, quiet);
-    let p = icon(layout::RESTART);
-    pen.rect(p - vec2(9.0, 0.0), vec2(2.0, 11.0), quiet);
-    pen.chevron(p - vec2(2.0, 0.0), vec2(-1.0, 0.0), 4.5, quiet);
-    pen.chevron(p + vec2(6.0, 0.0), vec2(-1.0, 0.0), 4.5, quiet);
-
-    // Space: stay where you are. The dot a waiting keeper shows.
-    frame.key_cap(
-        None,
-        pen.px(layout::WAIT),
-        vec2(layout::WAIT_W, layout::CAP),
-        quiet,
-    );
-    pen.circle(icon(layout::WAIT), 3.0, quiet);
-
-    // Return: on, to dawn, or to the next night.
+    let ink = ink(dawn, kept);
+    let quiet = alpha(ink, 0.7);
     let wanted = !matches!(game.mode, Mode::Night | Mode::Rewind { .. });
     let pulse = (game.clock * 3.0).sin().mul_add(0.5, 0.5);
-    let colour = if wanted {
-        alpha(
-            if kept { hex(0x27_14_52) } else { BANANA },
-            pulse.mul_add(0.4, 0.6),
-        )
-    } else if game.sleeping {
-        alpha(BANANA, 0.9)
-    } else {
-        quiet
-    };
-    frame.enter_cap(
-        pen.px(layout::ENTER),
-        vec2(layout::ENTER_W, layout::CAP),
-        colour,
-    );
-    let p = icon(layout::ENTER);
-    pen.chevron(p - vec2(5.0, 0.0), vec2(1.0, 0.0), 4.5, colour);
-    pen.chevron(p + vec2(4.0, 0.0), vec2(1.0, 0.0), 4.5, colour);
+    for cap in Cap::ALL {
+        let (at, size) = pen.view.cap(cap);
+        let word = match (cap, &game.mode) {
+            (Cap::Undo, _) => "undo",
+            (Cap::Restart, _) => "restart",
+            (Cap::Wait, _) => "wait",
+            (Cap::Enter, Mode::Cold { .. }) => "again",
+            (Cap::Enter, Mode::Kept { .. }) => "next",
+            (Cap::Enter, _) => "to dawn",
+        };
+        let colour = if cap != Cap::Enter {
+            quiet
+        } else if wanted {
+            alpha(if kept { ink } else { BANANA }, pulse.mul_add(0.4, 0.6))
+        } else if game.sleeping {
+            alpha(BANANA, 0.9)
+        } else {
+            quiet
+        };
+        let frame = pen.frame;
+        if pen.view.upright {
+            frame.key_cap(None, pen.px(at), size, colour);
+            frame.label(Some(&game.font), word, pen.px(at), 40.0, colour);
+            continue;
+        }
+        match cap {
+            Cap::Undo => frame.key_cap(Some('Z'), pen.px(at), size, colour),
+            Cap::Restart => frame.key_cap(Some('R'), pen.px(at), size, colour),
+            Cap::Wait => frame.key_cap(None, pen.px(at), size, colour),
+            Cap::Enter => frame.enter_cap(pen.px(at), size, colour),
+        }
+        let over = at - vec2(0.0, 27.0);
+        frame.label(Some(&game.font), word, pen.px(over), 15.0, colour);
+    }
     speaker(pen, game.audio.is_muted(), quiet);
 }
 
 /// The mute toggle: a speaker, with its sound or struck through.
 fn speaker(pen: &Pen, muted: bool, colour: Color) {
-    let p = layout::SPEAKER;
-    pen.rect(p - vec2(6.0, 0.0), vec2(5.0, 7.0), colour);
-    pen.tri(
-        p - vec2(6.0, 0.0),
-        p + vec2(1.0, -8.0),
-        p + vec2(1.0, 8.0),
-        colour,
-    );
+    let (p, k, _) = pen.view.speaker();
+    let at = |x: f32, y: f32| p + vec2(x, y) * k;
+    pen.rect(at(-6.0, 0.0), vec2(5.0, 7.0) * k, colour);
+    pen.tri(at(-6.0, 0.0), at(1.0, -8.0), at(1.0, 8.0), colour);
     if muted {
-        pen.line(p + vec2(4.0, -4.0), p + vec2(11.0, 4.0), 2.0, colour);
-        pen.line(p + vec2(4.0, 4.0), p + vec2(11.0, -4.0), 2.0, colour);
+        pen.line(at(4.0, -4.0), at(11.0, 4.0), 2.0 * k, colour);
+        pen.line(at(4.0, 4.0), at(11.0, -4.0), 2.0 * k, colour);
     } else {
-        pen.line(p + vec2(5.0, -3.0), p + vec2(5.0, 3.0), 2.0, colour);
-        pen.line(p + vec2(9.0, -6.0), p + vec2(9.0, 6.0), 2.0, colour);
+        pen.line(at(5.0, -3.0), at(5.0, 3.0), 2.0 * k, colour);
+        pen.line(at(9.0, -6.0), at(9.0, 6.0), 2.0 * k, colour);
+    }
+}
+
+/// Who is who, at the dusk of a night being lived again.
+fn names(pen: &Pen, game: &Game, world: &World, ground: &Ground, side: f32) {
+    let me = game.me();
+    if me == 0 || world.hour > 0 || !matches!(game.mode, Mode::Night) {
+        return;
+    }
+    let em = if pen.view.upright { 30.0 } else { 16.0 };
+    for (i, keeper) in world.keepers.iter().enumerate() {
+        let text = if i == me { "you" } else { "you, before" };
+        let below = keeper.at.y > ground.hearth.y
+            || (keeper.at.y == ground.hearth.y && keeper.at.x > ground.hearth.x);
+        let off = if below { 0.6 } else { -0.6 };
+        let p = pen.view.centre(ground, keeper.at) + vec2(0.0, side * off);
+        let width = pen.frame.label_width(Some(&game.font), text, em);
+        pen.round(p, vec2(em.mul_add(0.7, width), em * 1.25), em * 0.4, INK);
+        pen.frame
+            .label(Some(&game.font), text, pen.px(p), em, keeper_colour(i));
     }
 }
 
 pub fn emblem(frame: &Frame, centre: Vec2, width: f32, clock: f32) {
     let pen = Pen {
         frame,
+        view: View::of(frame),
         origin: centre,
         k: width / 300.0,
     };
