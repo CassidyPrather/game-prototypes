@@ -9,6 +9,71 @@ Small game prototypes in Rust and macroquad, built to wasm and served as a stati
 
 Read `docs/<GAME>.md` before changing a game: its rules, where its code is, and what must stay true. It wins over this file where they differ. `docs/NEW_GAME.md` is how to wire a new one in, or start a big one elsewhere.
 
+## Making or repairing a game
+
+Cassidy is the bottleneck. Only she can say whether she would start a game, whether she would play it again, and whether it looks and sounds right. Ask her those three things and nothing else. Decide the rest and write down what you decided.
+
+If the point is a module or a framework, as with Kitchen Garden and Lantern Line, a test bench will do. A demo meant to be played goes through the stages like any other game.
+
+Start `docs/<GAME>.md` with these lines, before any code:
+
+- Her idea in her own words, if she had one, and how you read it. Leitmotif built something else.
+- What the idea does that a plain switch could not. If the answer is nothing, it is decoration.
+- The one game you are copying from, and the exact part.
+- What the player wants, and what they see that makes them want it.
+- What the player decides every ten seconds.
+- What you cannot judge.
+
+"Not like the last one" is not an answer to any of these. Past complaints say what to avoid, not what to aim at.
+
+### Stages
+
+1. **Want.** Build two to five first minutes on one page. Each offers a different thing to want, not one want in five dresses. Something happens that makes the player want it before any rule is explained, and the core is how they get it. *Ask: which would you keep playing? "None" is an answer.*
+2. **Core.** Grow the one she picked into five minutes. Write the rules in the game's library, so bots can play them. *Ask: again, or no?*
+3. **Look and sound.** Show one screen two or three ways, and ten seconds of its sound two or three ways. Aim each at a different named game, and label them only A, B and C. *Ask: tap one of each, or none.*
+4. **Finish.** Polish, wire it in, and run the checks again after adding content. Open a pull request; merging it deploys. Ask nothing more.
+
+Until stage 3, use flat shapes and no sound: plain, but tidy and readable. Cassidy's whole verdict on Kitchen Garden is that it looks awful and she has not played it.
+
+A "no" means a different idea, not a patch: go back to stage 1. After two "none"s at stage 3, stop. It needs a person's art or a reference from her.
+
+To repair a game, find the cause and start at its stage. Fix what the checks find without asking. If the core changes, ask stage 2's question again.
+
+| She says | Cause | Stage |
+| --- | --- | --- |
+| "I don't care to figure that out" | Nothing to want. The puzzle may be sound | 1 |
+| Choices don't matter, or one lazy plan wins | The core was never shown to be a game | 2 |
+| Easy, then a wall | Difficulty was proven possible, not shaped | 2 |
+| Overwhelming, or no idea what to do | Strangers are dropped in cold | 2 |
+| Stunted look or sound | No target, and no judge but you | 3 |
+| It fixes the last game and is dull | It was built from complaints | 1 |
+
+### Before you ask
+
+All of these, every time:
+
+- From stage 2 on, `./scripts/bots.sh <slug>` is clean. Flags it prints as `known` count, unless Cassidy accepted them.
+- **A stranger gets it.** Show a fresh agent only screenshots of the first minute, and nothing about the game. Ask what they want, what they can do, and what just happened. "Nothing" or a wrong answer sends you back. You wrote the rules, so it cannot be you. If you cannot start an agent, say in the ask that this was not done.
+- You played it to the end by touch, at 412x860.
+- It opens from one link or one file (`./scripts/pack-web.py`).
+- You know of nothing wrong that you could fix.
+- Each answer would change what you do next. Otherwise do not ask.
+
+An ask fits on a phone without scrolling: the link, one sentence, the question, the answers as single words. Put any report behind a link. Only one message waits for her at a time, with at most three asks in it. If she stops partway, that is a no; note when she stopped. If she is asleep, busy or silent, leave the game parked. Do not ask again, polish it or publish it.
+
+### What the checks can say
+
+`./scripts/bots.sh` flags a goal that idling or random play reaches, a rule or choice that changes the result by less than 10%, a headline rule that most levels do not need, and any level past the lessons that random tinkering wins within 1,000 tries. Change or delete what it flags. To add a game, implement a trait from `crates/bots`.
+
+- `GOAL` is what the screen tells the player. In an idle game, make it something waiting alone cannot get. `RULES` is everything the game teaches, and leaving one out hides it.
+- The idle bot does the laziest thing that might work: waiting, or hiding in a corner.
+- If a rule is inert, first check that the bot uses it. If a choice goes better at random, it is not a choice.
+- It averages whole games. Where a choice comes up often, also replay one game with a single choice changed. Sand Nomad's payments pass the average, yet about two in three change almost nothing.
+- A new game's `KNOWN` list is empty. Only Cassidy adds to it. The old games' lists are what was wrong on the day the checks arrived.
+- Never set a score mark from a bot, then test that the bot earns it.
+
+Clean output is not a good game. Small Hours' solver proved every night fair, and most were dull. No bot can tell that nobody would start a game. A stranger who wants nothing rules one out, but only Cassidy starting it and going on rules one in.
+
 ## Words and teaching
 
 Every game may use words. "No text" is Space Trucking's rule, for its own reasons, and no other game inherits it. Keep to labels and short sentences. A story does not rescue a weak core.

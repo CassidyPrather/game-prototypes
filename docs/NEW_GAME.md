@@ -1,5 +1,7 @@
 # Starting a new game
 
+How to make a game worth playing is in [SKILL.md](../SKILL.md#making-or-repairing-a-game). This page is how to wire one in, once it has passed stage 2 there.
+
 **Small** games live here, and most games start small. They fit the shared shape (macroquad, wasm, rules in a pure library), stay a small download, and need no URL, releases or collaborators of their own. **Big** games get their own repository when any of that stops being true. A small game can grow into a big one without leaving: Space Trucking is a prototype here and a bigger game in its own repository, and the two do not track each other.
 
 ## Add a small game
