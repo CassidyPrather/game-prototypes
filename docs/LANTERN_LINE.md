@@ -397,4 +397,4 @@ purposeful -- --nocapture` (the purposeful bot).
 - **Whether the tram is now too generous.** It delivers two crates nobody
   carried if a switch is thrown at the right time.
 
-Reflection: not yet written.
+Looking back on it: [the reflection](https://wirenook.net/blog/reflections/lantern-line/) on wirenook.net.

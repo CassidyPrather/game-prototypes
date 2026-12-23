@@ -99,7 +99,7 @@ provide.
 
 ### No text
 
-As elsewhere in this repo, there's no writing on screen. Prices are coins,
+There's no writing on screen. Prices are coins,
 patience is a ring, the time is the sun, the score is a jar with three
 notches, and recipes are cards of pictures. The title card teaches the three
 kinds of process in one picture each: a carrot chopped (hand), an egg fried

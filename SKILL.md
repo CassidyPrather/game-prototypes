@@ -11,18 +11,9 @@ Read `docs/<GAME>.md` before changing a game: its rules, where its code is, and 
 
 ## Words and teaching
 
-**Onboard the player.** An earlier version of this guide asked for none; that
-is revoked. A game with rules a player cannot guess needs a way to learn
-them: a short how to play before the first game, or notes as things come up.
-Keep it to one idea at a time, acted out rather than explained, skippable,
-and easy to find again.
+Every game may use words. "No text" is Space Trucking's rule, for its own reasons, and no other game inherits it. Keep to labels and short sentences. A story does not rescue a weak core.
 
-No text in the HUD (Amoeba and Lantern Line excepted, see above). A title and
-a how to play may use words, few of them. If the HUD needs to say something, say it with a shape
-the world already uses, a colour, or a key cap with one character on it.
-Sand Nomad keeps to this with runes, emotes, tally marks and a burden jar. The
-menu bends this once, for the names on its cards, because a shelf of unnamed
-pictures stops being a menu; everything else there is drawn.
+Teach each rule at the moment it is first needed, one at a time, and let the player find it again later. Pages of rules before the first move do not count as teaching. Show only what the current decision needs.
 
 ## Taste
 

@@ -150,14 +150,17 @@ The baked files are committed, so building the game needs no tools. They
 are fetched at runtime, not compiled in, so they don't count against the
 wasm budget. `scripts/build-web.sh` copies them beside the page.
 
+## Words
+
+Few of them. Pictures come first: rounds are pips,
+statuses are icon chips, steps are arrows, controls are icons. Words are
+for names (in hover cards and menus), the opening title, a few terse
+onboarding notes ("Click to walk."), the log, and the night's end. Where a sentence
+would explain what something does, a looping demo shows it instead (see
+`crates/wnrpg-client/src/lantern/demo.rs`).
+
 ## House rules this breaks, and why
 
-- **Text on screen, sparingly.** Pictures come first: rounds are pips,
-  statuses are icon chips, steps are arrows, controls are icons. Words are
-  for names (in hover cards and menus), the opening title, a few terse
-  onboarding notes ("Click to walk."), the log, and the night's end. Where a sentence
-  would explain what something does, a looping demo shows it instead (see
-  `crates/wnrpg-client/src/lantern/demo.rs`).
 - **Sounds from recordings, loaded at runtime.** See above. This was asked
   for in the brief, and it is the first step toward assets that arrive
   while a session is running.
