@@ -46,6 +46,10 @@ const SLEEP_SECS: f32 = 0.2;
 const COLD_SECS: f32 = 1.8;
 /// The least the night takes to run backward, and the first time.
 const REWIND_SECS: (f32, f32) = (0.7, 2.0);
+/// How long after a night has run backward by itself the last button does
+/// nothing. It has just changed from "again" to "to dawn", and a thumb on its
+/// way to the first must not spend the night on the second.
+const SETTLE_SECS: f32 = 0.8;
 
 /// Where things are, in frame units. Drawing and hit-testing both read
 /// these, so they cannot disagree.
@@ -315,6 +319,8 @@ pub struct Game {
     clock: f32,
     /// Seconds since the last hour was spent.
     since: f32,
+    /// Seconds since a night last finished running backward.
+    woken: f32,
     /// Whether the last change was an hour spent (so it animates) rather
     /// than a jump.
     moved: bool,
@@ -344,6 +350,7 @@ impl Game {
             best: [0; NIGHTS.len()],
             clock: 0.0,
             since: 9.0,
+            woken: 9.0,
             moved: false,
             mode: Mode::Night,
             tiles: Vec::new(),
@@ -558,18 +565,29 @@ impl Game {
                 press.night = Some(night);
             } else if let Some(at) = self.hover {
                 // A click on the board is one step toward it, along the
-                // longer side; a click on yourself is a wait.
+                // longer side, or along the other if a tree or the fire is
+                // in the way; a click on yourself is a wait. A click that
+                // leads nowhere spends nothing.
                 let me = self.watch.world().keepers[self.me()].at;
                 let (dx, dy) = (at.x - me.x, at.y - me.y);
-                press.step = Some(if dx == 0 && dy == 0 {
-                    Step::Wait
-                } else if dx.abs() >= dy.abs() {
-                    if dx > 0 { Step::East } else { Step::West }
-                } else if dy > 0 {
-                    Step::South
+                let across = if dx > 0 { Step::East } else { Step::West };
+                let along = if dy > 0 { Step::South } else { Step::North };
+                let sides = if dx.abs() >= dy.abs() {
+                    [(dx, across), (dy, along)]
                 } else {
-                    Step::North
-                });
+                    [(dy, along), (dx, across)]
+                };
+                press.step = if dx == 0 && dy == 0 {
+                    Some(Step::Wait)
+                } else {
+                    sides
+                        .into_iter()
+                        .find(|&(off, step)| off != 0 && ground.open(me.stepped(step)))
+                        .map(|(_, step)| step)
+                };
+                if press.step.is_none() && matches!(self.mode, Mode::Night) {
+                    self.audio.play(Sfx::Balk);
+                }
                 if !matches!(self.mode, Mode::Night) {
                     // Off the night, a click anywhere on the board is the
                     // same as the return key.
@@ -608,7 +626,7 @@ impl Game {
                 } else if let Some(step) = press.step {
                     self.sleeping = false;
                     self.spend(step);
-                } else if press.enter {
+                } else if press.enter && self.woken > SETTLE_SECS {
                     self.sleeping = !self.sleeping;
                 }
             }
@@ -657,6 +675,7 @@ impl Game {
                 if *age >= *secs {
                     self.watch.again();
                     self.mode = Mode::Night;
+                    self.woken = 0.0;
                     self.moved = false;
                     let me = self.me();
                     self.audio.play(Sfx::Wake(sound_index(me)));
@@ -693,6 +712,7 @@ impl game_shell::Game for Game {
     fn update(&mut self, dt: f32) {
         self.clock += dt;
         self.since += dt;
+        self.woken += dt;
         let press = self.read_press();
         if press.any() {
             self.audio.wake();
