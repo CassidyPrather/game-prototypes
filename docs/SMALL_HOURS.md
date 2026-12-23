@@ -105,9 +105,9 @@ menu's build, the back arrow leaves for the menu, as Escape does.
 
 ## The nights
 
-The last night came first, because Cassidy's verdict on the first version was
-that only its puzzle was worth solving, after seven that were "mind-numbingly
-easy". `games/small-hours/src/ideas.rs` counts every way of keeping a night,
+The last night came first, because in the first version only its puzzle was
+worth solving: a player making random changes got through the seven before it.
+`games/small-hours/src/ideas.rs` counts every way of keeping a night,
 then counts again with one idea forbidden. Of the last night's 400,552 ways:
 
 - none are left if the first keeper's lantern must survive the first telling,
@@ -168,7 +168,7 @@ The reasoning leans on Cassidy's own writing at
 
 ## What is not known
 
-Whether the new nights are good. Cassidy has played only the first version.
+Whether the new nights are good. Nobody has played them yet.
 The bots say the nights are no longer trivial, and the tests say each needs
 its idea. Neither says that a person has the idea, enjoys having it, or is
 not simply stuck.
