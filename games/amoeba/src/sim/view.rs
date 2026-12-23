@@ -793,7 +793,7 @@ mod tests {
         assert_eq!(view.status.cities_remaining, 8);
         assert_eq!(view.status.cities_to_break, 4);
 
-        assert_eq!(view.status.city_armor, 10, "the first gate is the cheapest");
+        assert_eq!(view.status.city_armor, 4, "the first gate is the cheapest");
         assert!((view.status.turn - 1.0).abs() < f32::EPSILON);
     }
 

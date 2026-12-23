@@ -85,7 +85,7 @@ impl Difficulty {
                 evolution_rate: 6,
                 max_budget: 5,
                 // What a gate costs.
-                city_armor_step: 10,
+                city_armor_step: 4,
                 // How many there are.
                 num_cities: 8,
                 grace_cities: 4,
@@ -98,7 +98,7 @@ impl Difficulty {
                 evolution_rate: 7,
                 max_budget: 5,
                 // What a gate costs.
-                city_armor_step: 10,
+                city_armor_step: 4,
                 // How many there are.
                 num_cities: 7,
                 grace_cities: 4,
@@ -111,7 +111,7 @@ impl Difficulty {
                 evolution_rate: 5,
                 max_budget: 6,
                 // What a gate costs.
-                city_armor_step: 32,
+                city_armor_step: 5,
                 // How many there are.
                 num_cities: 8,
                 grace_cities: 0,
@@ -1339,7 +1339,7 @@ mod tests {
         let gj = Difficulty::Gj.rules();
         assert_eq!((gj.map_width, gj.map_height), (64, 48));
 
-        assert_eq!(gj.city_armor(0), 32);
+        assert_eq!(gj.city_armor(0), 5);
 
         assert_eq!(gj.cities_required(), 8);
     }
@@ -1347,8 +1347,8 @@ mod tests {
     #[test]
     fn every_gate_costs_one_step_more_than_the_last() {
         let normal = Difficulty::Normal.rules();
-        assert_eq!(normal.city_armor(0), 10, "the first gate is cheap");
-        assert_eq!(normal.city_armor(1), 20);
+        assert_eq!(normal.city_armor(0), 4, "the first gate is cheap");
+        assert_eq!(normal.city_armor(1), 8);
 
         // The dearest gate a Normal run can be asked for, before any relief the
         // rock gives back for the wrecks around it.

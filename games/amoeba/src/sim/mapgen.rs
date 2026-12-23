@@ -1087,7 +1087,7 @@ mod tests {
         assert_eq!(sim.cities().len(), 8);
         assert_eq!(sim.grid().width(), 64);
         for id in sim.cities() {
-            assert_eq!(sim.actors()[*id].armor, 32);
+            assert_eq!(sim.actors()[*id].armor, 5);
         }
     }
 
