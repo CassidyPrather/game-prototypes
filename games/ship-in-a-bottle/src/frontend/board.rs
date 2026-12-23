@@ -53,9 +53,24 @@ struct Type {
     go: f32,
 }
 
-const fn card_type(l: &Layout) -> Type {
-    match l.shape {
-        Shape::Wide => Type {
+/// `more` is how many columns there have to be besides, for it all to fit.
+const fn card_type(l: &Layout, more: usize) -> Type {
+    match (l.shape, more) {
+        (Shape::Wide, 1..) => Type {
+            wide: 420.0,
+            cols: 1 + more,
+            ..card_type(l, 0)
+        },
+        (Shape::Short, 1..) => Type {
+            wide: if more == 1 { 300.0 } else { 390.0 },
+            cols: 1 + more,
+            ..card_type(l, 0)
+        },
+        (Shape::Tall, 1..) => Type {
+            cols: 1 + more,
+            ..card_type(l, 0)
+        },
+        (Shape::Wide, 0) => Type {
             wide: 268.0,
             pad: 14.0,
             cols: 1,
@@ -65,7 +80,7 @@ const fn card_type(l: &Layout) -> Type {
             why: 20.0,
             go: 44.0,
         },
-        Shape::Tall => Type {
+        (Shape::Tall, 0) => Type {
             wide: 0.0,
             pad: 12.0,
             cols: 2,
@@ -75,7 +90,7 @@ const fn card_type(l: &Layout) -> Type {
             why: 19.0,
             go: 46.0,
         },
-        Shape::Short => Type {
+        (Shape::Short, 0) => Type {
             wide: 226.0,
             pad: 10.0,
             cols: 2,
@@ -89,15 +104,27 @@ const fn card_type(l: &Layout) -> Type {
 }
 
 impl Planning {
-    /// Lay the card out. Drawing it and pressing it have to agree.
-    #[allow(clippy::too_many_lines)] // Top to bottom, one line of the card at a time.
+    /// Lay the card out, in as few columns as keep it in the picture. Drawing
+    /// it and pressing it have to agree.
     pub(super) fn card(&self, k: &Kit) -> Option<Card> {
+        let big = self.layout.big;
+        let fits = |c: &Card| c.r.y >= big.y && c.r.y + c.r.h <= big.y + big.h;
+        let one = self.set(k, 0)?;
+        if fits(&one) {
+            return Some(one);
+        }
+        self.set(k, 1).filter(fits).or_else(|| self.set(k, 2))
+    }
+
+    #[allow(clippy::too_many_lines)] // Top to bottom, one line of the card at a time.
+    fn set(&self, k: &Kit, more: usize) -> Option<Card> {
         let a = self.chosen()?;
         let g = &self.then;
         let planned = act::plan(g, self.who, a);
         let (l, u) = (self.layout, k.u);
         let big = l.big;
-        let ty = card_type(&l);
+        let rows = self.lines();
+        let ty = card_type(&l, more);
         let w = if ty.wide > 0.0 {
             ty.wide * u
         } else {
@@ -117,7 +144,6 @@ impl Planning {
         });
         y += 28.0 * u;
         let mut lines = Vec::new();
-        let rows = self.lines();
         if rows.len() > 1 {
             let each = (cols - 1.0).mul_add(-6.0 * u, inner) / cols;
             for (n, (name, i)) in rows.into_iter().enumerate() {
@@ -173,7 +199,11 @@ impl Planning {
             rule = Some(y);
             y += 6.0 * u;
             let step = ty.why * u;
-            let side = if l.shape == Shape::Tall { 2 } else { 1 };
+            let side = if more > 0 || l.shape == Shape::Tall {
+                2
+            } else {
+                1
+            };
             for (i, (by, w)) in o.why.iter().enumerate() {
                 let (c, r) = ((i % side) as f32, (i / side) as f32);
                 why.push((
@@ -684,7 +714,7 @@ impl Planning {
 
     fn draw_card(&self, k: &Kit, c: &Card) {
         let (u, p) = (k.u, k.ink);
-        let ty = card_type(&self.layout);
+        let ty = card_type(&self.layout, 0);
         let small = self.layout.shape == Shape::Short;
         let pad = ty.pad * u;
         let inner = pad.mul_add(-2.0, c.r.w);
@@ -725,7 +755,7 @@ impl Planning {
             k.boxed(x.r, back, 2.5);
             let y = x.r.y + x.r.h * 0.5 + 5.0 * u;
             let mut size = if small { 12.0 } else { 14.5 };
-            let more = if x.odds.is_some() { 50.0 } else { 18.0 } * u;
+            let more = if x.odds.is_some() { 54.0 } else { 18.0 } * u;
             while k.wide(&x.name, Face::Bold, size) > x.r.w - more && size > 8.5 {
                 size -= 0.5;
             }
@@ -752,6 +782,9 @@ impl Planning {
             draw_rectangle(c.r.x + pad, y, inner, 2.5 * u, p.ink);
         }
         let size = if small { 12.0 } else { 13.5 };
+        // Two to a line, or one.
+        let two = c.why.iter().any(|w| w.0.x > c.r.x + pad + u);
+        let most = 38.0f32.mul_add(-u, if two { inner * 0.5 } else { inner });
         for (at, by, why) in &c.why {
             let n = if *by < 0 {
                 format!("−{}", -by)
@@ -760,6 +793,10 @@ impl Planning {
             };
             k.text(&n, *at, Face::Bold, size, p.ink, Align::Left);
             let at = *at + vec2(32.0 * u, 0.0);
+            let mut size = size;
+            while k.wide(why, Face::Plain, size) > most && size > 9.0 {
+                size -= 0.5;
+            }
             k.text(why, at, Face::Plain, size, p.ink, Align::Left);
         }
         let hot = self.hovers && c.go.contains(self.at);

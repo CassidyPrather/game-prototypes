@@ -27,6 +27,7 @@ use super::kit::{self, Align, Face, Kit, fade, inset};
 use super::layout::{Shape, shape, unit};
 use super::letters;
 use super::palette::{PAPER, Palette};
+use super::printer::LURE;
 use super::printer::View;
 use super::scene;
 use super::shots::{self, Bang, Heights, Shot};
@@ -377,6 +378,11 @@ const fn heard(k: &Kind) -> Option<&'static str> {
     })
 }
 
+/// A box with its middle here.
+fn around(at: Vec2, size: Vec2) -> Rect {
+    Rect::new(at.x - size.x * 0.5, at.y - size.y * 0.5, size.x, size.y)
+}
+
 /// A box this big, all of it in a panel that goes from 0 to 1: at 0 it is
 /// against one edge, and at 1 against the other.
 fn boxed(at: Vec2, size: Vec2) -> Rect {
@@ -655,6 +661,11 @@ impl Page {
         let mut taken: Vec<(Rect, f32)> = Vec::new();
         for (head, body) in &people {
             taken.extend([(*head, 3.0), (*body, 0.7)]);
+        }
+        // Nor over what it came for, where there is hardly room for both.
+        let bait = shot.camera.lens(aspect).project(LURE);
+        if let Some(at) = bait.filter(|_| shot.jaws && aspect < 2.0) {
+            taken.push((around(at, vec2(0.4 / aspect, 0.45)), 2.0));
         }
         let mut free = |size: Vec2, spots: &[Vec2]| -> Vec2 {
             let cost = |s: &Vec2| {

@@ -9,8 +9,8 @@
 //! impact held, and a settle.
 
 use macroquad::math::{Rect, Vec2, Vec3, vec2, vec3};
-use wnrpg_heist::act::{Act, Demand, Mark, Mend, Outcome};
-use wnrpg_heist::deck::{self, DOORS, Ground, ROOMS, RoomId, Tile};
+use wnrpg_heist::act::{Act, Demand, Job, Mark, Mend, Outcome};
+use wnrpg_heist::deck::{self, DOORS, Ground, ROOMS, RoomId, Tile, WEAPONS};
 use wnrpg_heist::game::{End, Lamp, PEOPLE, ROLES, room_near};
 use wnrpg_heist::round::{Choice, Kind, Moment, Stop, Trouble};
 use wnrpg_heist::stakes::{Size, stakes};
@@ -338,6 +338,7 @@ fn judge(
     style: Style,
     deck: u8,
 ) -> f32 {
+    let base = floor(deck);
     let level = vec3(1.0, 1.0, 0.0);
     let way = ((eye - look) * level).normalize_or_zero();
     let apart = b.map_or(Vec3::ZERO, |b| (b - a) * level);
@@ -373,7 +374,8 @@ fn judge(
             let tall = match deck::ground(t) {
                 Ground::Wall => 1.0,
                 Ground::Tall => 0.6,
-                Ground::Low if p.z < floor(deck) + 1.25 => 0.5,
+                // The torpedo tubes. Anything else this high is a desk.
+                Ground::Low if here == WEAPONS && p.z < base + 1.5 => 0.8,
                 _ if deck::door_at(t).is_some() => 0.5,
                 _ => continue,
             };
@@ -543,6 +545,18 @@ pub fn shot(m: &Moment, tall: &Heights, aspect: f32, n: usize) -> Shot {
     );
     if m.kind == Kind::Bitten {
         return bitten(m, aspect);
+    }
+    if let Kind::Did {
+        act: Act::Use(Job::Lure),
+        ..
+    } = m.kind
+    {
+        // Over the top of the torpedo tube.
+        let on = draft.subject + vec3(0.4, 0.0, 1.2);
+        camera.eye = on + vec3(1.1, -2.7, 1.25);
+        camera.look = on;
+        camera.with = on;
+        camera.fov = 38.0;
     }
     let eye = matches!(m.kind, Kind::Loomed(_));
     let key = if eye {
