@@ -81,8 +81,8 @@ impl Difficulty {
                 map_width: 48,
                 map_height: 48,
                 // Waves.
-                spawn_rate: 50,
-                evolution_rate: 6,
+                spawn_rate: 75,
+                evolution_rate: 3,
                 max_budget: 5,
                 // What a gate costs.
                 city_armor_step: 4,
@@ -94,8 +94,8 @@ impl Difficulty {
                 map_width: 48,
                 map_height: 48,
                 // Waves.
-                spawn_rate: 75,
-                evolution_rate: 7,
+                spawn_rate: 100,
+                evolution_rate: 3,
                 max_budget: 5,
                 // What a gate costs.
                 city_armor_step: 4,
@@ -107,8 +107,8 @@ impl Difficulty {
                 map_width: 64,
                 map_height: 48,
                 // Waves.
-                spawn_rate: 50,
-                evolution_rate: 5,
+                spawn_rate: 75,
+                evolution_rate: 2,
                 max_budget: 6,
                 // What a gate costs.
                 city_armor_step: 5,
@@ -155,6 +155,12 @@ pub struct Rules {
     /// Map rows.
     pub map_height: i32,
     /// Turns between a gate's waves, after the first.
+    ///
+    /// DELIBERATE CHANGE from C# (§1), where it was 50, 75 and 50, with
+    /// [`Rules::evolution_rate`] at 6, 7 and 5. Waves that close together never
+    /// let up, and waves that slow to grow were still at their second size when
+    /// a run this length ended. Further apart and quicker to grow, there is a
+    /// lull to go and break a gate in, and a reason not to sit through many.
     pub spawn_rate: i32,
     /// Waves per step up in wave budget.
     pub evolution_rate: i32,
@@ -1333,7 +1339,7 @@ mod tests {
         let easy = Difficulty::Easy.rules();
         assert_eq!((easy.map_width, easy.map_height), (48, 48));
 
-        assert_eq!(easy.spawn_rate, 75);
+        assert_eq!(easy.spawn_rate, 100);
 
         assert_eq!(easy.cities_required(), 3);
         let gj = Difficulty::Gj.rules();

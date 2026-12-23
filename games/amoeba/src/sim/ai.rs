@@ -1556,9 +1556,9 @@ mod tests {
     #[test]
     fn a_gate_queues_its_first_wave_early() {
         for (difficulty, rate) in [
-            (Difficulty::Normal, 50),
-            (Difficulty::Easy, 75),
-            (Difficulty::Gj, 50),
+            (Difficulty::Normal, 75),
+            (Difficulty::Easy, 100),
+            (Difficulty::Gj, 75),
         ] {
             let mut sim = sandbox(10);
             sim.rules = difficulty.rules();
@@ -1598,12 +1598,13 @@ mod tests {
             levels.push(sim.rules.max_budget.min(level));
             sim.city_act(city);
         }
-        // Level one for the first wave, then two for waves one to five, then
-        // three from wave six — the spec's table, read straight off.
+        // Level one for the first wave, then two for waves one and two, and one
+        // step up every three waves after that.
         assert_eq!(levels[0], 1);
-        assert_eq!(&levels[1..6], &[2, 2, 2, 2, 2]);
-        assert_eq!(&levels[6..12], &[3, 3, 3, 3, 3, 3]);
-        assert_eq!(levels[12], 4);
+        assert_eq!(&levels[1..3], &[2, 2]);
+        assert_eq!(&levels[3..6], &[3, 3, 3]);
+        assert_eq!(&levels[6..9], &[4, 4, 4]);
+        assert_eq!(levels[9], 5);
         assert_eq!(*levels.last().unwrap(), 5, "capped at the maximum budget");
     }
 
