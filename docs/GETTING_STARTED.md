@@ -1,8 +1,6 @@
 # Getting Started
 
-Where to look when starting a new toy. Roughly three genres of toy, three
-frameworks: things that move (macroquad), things that are a spreadsheet with
-delusions (egui), things that are really a shader (wgpu). Pick early.
+Links for a new game: frameworks, assets, techniques. How to make one is in [SKILL.md](../SKILL.md).
 
 ## Frameworks
 
@@ -28,18 +26,13 @@ delusions (egui), things that are really a shader (wgpu). Pick early.
 
 ## Sounds
 
-Windfall uses CC0 recordings from opengameart.org (see
-`assets/windfall/SOURCES.md`); the older prototypes synthesise their effects
-in a `synth.rs` or `sfx.rs` beside the sim. A recording costs wasm payload and
-a `CREDITS.md` line. From a Claude Code cloud session, freesound.org and
-kenney.nl may be blocked by the network proxy while opengameart.org works.
+Windfall and Lantern Line use CC0 recordings (`assets/windfall/SOURCES.md`, `crates/wnrpg-sfx`). In a Claude Code cloud session freesound.org and kenney.nl may be blocked while opengameart.org works.
 
 - [OpenGameArt](https://opengameart.org/) — filter to CC0, and check each page
-
 - [freesound](https://freesound.org/) — filter to CC0
 - [Sonniss GDC bundles](https://sonniss.com/gameaudiogdc) — royalty-free, enormous
-- [jsfxr](https://sfxr.me/) — generate retro SFX; perfect at toy scale
-- [musicdsp.org](https://www.musicdsp.org/) — the old archive of DSP snippets, for synthesis
+- [jsfxr](https://sfxr.me/) — generates retro effects
+- [musicdsp.org](https://www.musicdsp.org/) — DSP snippets, for synthesis
 
 ## Fonts
 

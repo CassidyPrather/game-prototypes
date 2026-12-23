@@ -165,6 +165,12 @@ the first mark and not the third, and a cook who does nothing must earn
 nothing. `cargo test -p kitchen-garden day -- --nocapture` prints its
 days: about 35–65 coins over eight seeds.
 
+### What must stay true
+
+- The cooking module stays std-only and refers to itself only through `super::`. A test enforces it. Run its tests after any recipe change: `cargo test -p kitchen-garden cooking`.
+- Prices and patience are derived from `cooking::bill`, never set per dish.
+- Food moves only through `move_food`.
+
 ## Ideas not yet tried
 
 - Spoilage: milk that sours on the shelf, so the pantry is a clock too.

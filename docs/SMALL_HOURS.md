@@ -166,6 +166,12 @@ A harsher version, where shades cut corners and a keeper is caught within
 a few hours, was tried and thrown out. It made every night cost lanterns
 and left almost no room to learn.
 
+## What must stay true
+
+- The ground is tinted by `tile_targets`, which calls the same `nearest_light` the shades use, so the picture cannot disagree with the rule.
+- An animation never holds up a press: `spend` runs the hour at once and the drawing catches up.
+- `night.rs` is the rules (`World::advance` is one hour), `nights.rs` the maps and their proofs, `solve.rs` the search. `layout` in `frontend.rs` is the one source of positions.
+
 ## Knobs and tools
 
 - `nights::NIGHTS`: the maps, hours, embers and par.
@@ -175,6 +181,7 @@ and left almost no room to learn.
 
 ```bash
 cargo test -p small-hours                            # rules, nights, sounds
+./scripts/bots.sh small-hours                        # how hard each night is, with and without each rule
 cargo run --release -p small-hours --example small_hours_lab           # each night's par and a way to keep it
 FILM=1 cargo run --release -p small-hours --example small_hours_lab    # ...drawn out hour by hour
 cargo run --release -p small-hours --example small_hours_lab -- f.txt  # the same for nights in a file

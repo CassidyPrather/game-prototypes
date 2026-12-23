@@ -113,6 +113,22 @@ tuned from them.
 Notes fire on the frame the sim crosses a step, so playback carries up to a
 frame of jitter. The headroom the tests demand covers that.
 
+## What must stay true
+
+- The world and the speakers consume the same note events. A layer that is not arranged, or music that is held, emits nothing, so it neither sounds nor acts. Never let the world react to a note the player cannot hear, or play one the world ignores.
+- Every hazard is telegraphed by something audible.
+- `song.rs` and `sim.rs` never read a clock, macroquad or outside randomness. The sim advances the sequencer, one tick at a time. Anything the frontend has to tell the sim goes in `InputFrame`.
+- Gains live in `mix.rs`, never in `audio.rs`, so the tests hear what the speakers do. If the peak passes the headroom, lower `MASTER` or the voice, not the bar.
+- The game's own sounds are few and in key: bells on the motif's home note, or unpitched noise.
+- `mix::all_voices` lists every pitch to bake, from the song. A note added to a score bakes by itself.
+
+```bash
+cargo test -p leitmotif mix:: -- --nocapture         # audio headroom report
+cargo bench -p leitmotif --bench sim_bench -- --quick
+```
+
+The ignored `trace_the_careful_bot` prints where the bot goes and what it dies of.
+
 ## Ideas not yet tried
 
 - Let the *player* be an instrument: moving on the beat adds a layer.

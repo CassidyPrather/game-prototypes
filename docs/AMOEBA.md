@@ -76,6 +76,12 @@ rebalanced core, a cavern with streets in it and humans with somewhere to be
 - It is the one prototype with text on screen. It is a roguelike; the
   message log is the game.
 
+## Where things are
+
+- `games/amoeba/src/sim/`: `actors`, `ai`, `combat`, `organelles`, `player`, `schedule` (who acts when), `mapgen/`, `effect` (ordered news for the animations), `log`.
+- `games/amoeba/src/frontend/`: `render.rs` (layout and drawing), `hud.rs` (sidebar, status, log), `anim.rs` (effects as overlays), `input.rs` (keys, mouse, touch and the pad into `Command`s), `settings.rs`, `audio.rs`, `tileset.rs` (the CP437 atlas in `assets/amoeba/`).
+- `games/amoeba/src/synth.rs`: every sound, as WAV bytes.
+
 ## Commands
 
 ```bash

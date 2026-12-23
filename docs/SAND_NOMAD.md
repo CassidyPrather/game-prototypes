@@ -243,6 +243,14 @@ rug in `world.rs`. `cargo test -p sand-nomad journey -- --nocapture`
 prints the bot's days, burden and deals; `BOT_TRACE=1` prints its hold at
 every stop.
 
+### What must stay true
+
+- Traders never count the weight of what *they* give (`barter::give`), only of what they receive (`barter::receive`). That is what makes looking worth its watch.
+- `layout` in `frontend.rs` holds every rectangle that drawing and hit-testing share.
+- New state on `Journey` has to be added to `save.rs`, with a new number in `HEADER`.
+- If a rule changes, change the page that teaches it (`front/pictures.rs`).
+- `paint.rs` renders at sample count 0, because WebGL 1 has no multisample resolve. Textures are keyed by a hash of the sprite's rows, not its address, because a `const` may be copied wherever it is used.
+
 ## Ideas not yet tried
 
 - Traders who remember you: dump a heavy thing on someone and they are

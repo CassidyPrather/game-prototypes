@@ -123,11 +123,18 @@ the tab does. Like Small Hours, it touches no storage.
 
 ```bash
 cargo test -p windfall                                  # rules, pars (bar the slowest), luck
+./scripts/bots.sh windfall                              # how hard each garden is, with and without each rule
 cargo test --release -p windfall -- --ignored           # the slow proofs: last garden, wind pars
 cargo run --release -p windfall --example windfall_lab                 # every garden's par and the plans
 cargo run --release -p windfall --example windfall_lab -- 8            # just one
 cargo run --release -p windfall --example windfall_lab -- 8 --quick    # just its pieces par
 ```
+
+## What must stay true
+
+- A run reads only the cells its leaves cross (`Run::deciding_cells`). The solver relies on it, so keep it true of any new piece.
+- The trails come from running the rules on the plan (`Preview`), never from a second copy of them.
+- A sample that fails to decode is left silent rather than stopping the load.
 
 ## Not known
 

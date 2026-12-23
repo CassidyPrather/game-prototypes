@@ -134,14 +134,27 @@ perfect reproduction.
 
 ## Working on it
 
-Space Trucking follows the same split as every prototype here, and the
-notes in [SKILL.md](../SKILL.md#space-trucking) say where things live:
+Under `games/space-trucking/src/`, all but `frontend` pure and deterministic:
 
-- `games/space-trucking/src/` — the pure library: `sim` (the game), `net`
-  (lockstep multiplayer), `replay`, `telemetry`, `synth`.
-- `games/space-trucking/src/frontend.rs` and `games/space-trucking/src/frontend/` — the
-  macroquad frontend: the loop, `render`, `audio`, `juice`, `tutor`,
-  `palette`, `storage`, and the menu `emblem`.
+- `sim.rs`: `Sim`, `InputFrame`, `Cue`, `advance`, `fast_forward`. Most work belongs in `sim/`.
+  - `layout.rs`: console geometry, shared by hit-tests and rendering.
+  - `map.rs`: places, orbits and intercepts, as pure functions of the tick.
+  - `cargo.rs`: cargo kinds, pieces and placement. `barter.rs`: valuation and trades.
+  - `event.rs`, `rats.rs`, `encounter.rs`: events, one hook shape (`on_depart`, `on_dock`, `travel_tick`, `on_press`, save lines, cues). A new event copies it.
+  - `save.rs`: `STV4`.
+- `net/`: lockstep multiplayer and the flaky-network tests. `replay.rs`: the flight recorder's tape. `telemetry.rs`: opt-in statistics. `synth.rs`: sound.
+- `frontend/`: `render` (the console, into a low-res target), `audio`, `juice` (cosmetic motion), `tutor` (the idle onboarding ghost), `palette` (every colour, by role), `storage`, `emblem`.
+
+### What must stay true
+
+- **Cargo is conserved.** A piece the player owns leaves only by the accept lever, the Guild's hangar (`Cue::Delivered`), the three-for-one exchange (`Cue::Exchange`) or the outboard sweep (`Cue::Jettison`). The casino changes a piece, never destroys it. Ownership lives in `cargo::player_owned`, the drop matrix in `Sim::resolve_drop`, and the renderer asks `Sim::drop_targets()`. Never restate them. The drag-monkey tests in `sim.rs` check it.
+- Nothing outside `frontend` reads a clock, macroquad or randomness. `fresh_seed` and the `night` bit are how the outside world gets in. `fast_forward` suppresses cues.
+- Its look is directed by [ART_DIRECTION.md](space-trucking/ART_DIRECTION.md). A test fails on any raw colour outside `palette.rs`.
+- Bump the save's magic on any breaking change. A bad save becomes a fresh game, never a panic.
+- The consent card's words in `web/index.html` match [TELEMETRY.md](space-trucking/TELEMETRY.md). It waits for `space-trucking/consent-wanted`, because the menu is not play.
+- Leaving for the menu stops updates, not time. `stall_catch_up` replays the gap and `Game::leave` silences the loops and saves.
+- `web/index.html` carries its reduced-motion and deep-night mirrors and the `#pretty-please` ceremony. No other game reads the `space-trucking/*` keys.
+- [DESIGN_REVIEW.md](space-trucking/DESIGN_REVIEW.md) runs at the end of every stage of work here.
 
 Space Trucking's own commands:
 

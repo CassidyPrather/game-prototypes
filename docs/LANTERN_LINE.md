@@ -352,6 +352,14 @@ a way to play.
     plays for which beat. `art.rs`: the pixel art.
 - `crates/wnrpg-sfx/src/recipes.rs`: what every sound is made of.
 
+## What must stay true
+
+- The client holds only its seat's `View` and goes through the `Link`, even in single-player. Only GM eye reaches into the `Run`.
+- What is drawn as a plan, a forecast or an action comes from the functions the rules use (`offered`, `brain::*_forecast`).
+- Every beat has a sound (`sfx.rs`) and a visible effect (`stage.rs`).
+- Filter anything drawn or said about a cell by `view.knows`.
+- Strings are ASCII: monogram has no curly quotes or dashes.
+
 ## Knobs
 
 These are the numbers to tune first:
