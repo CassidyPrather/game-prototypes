@@ -5,6 +5,7 @@
 //!   night lived once per keeper.
 //! - [`nights`] is the eight nights, hand-made.
 //! - [`solve`] is the exhaustive search that proves each night's par.
+//! - [`ideas`] is what each night cannot be kept without.
 //! - [`sfx`] is what it sounds like.
 //!
 //! Design, reasoning and open questions: `docs/SMALL_HOURS.md`.
@@ -13,6 +14,7 @@
 #![allow(clippy::future_not_send)]
 
 mod frontend;
+pub mod ideas;
 pub mod night;
 pub mod nights;
 pub mod sfx;
