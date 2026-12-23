@@ -11,7 +11,7 @@ Read `docs/<GAME>.md` before changing a game: its rules, where its code is, and 
 
 ## Making or repairing a game
 
-Cassidy is the bottleneck. Only she can say whether she would start a game, whether she would play it again, and whether it looks and sounds right. Ask her those three things and nothing else. Decide the rest and write down what you decided.
+Spend Cassidy's time last. Only she can say whether she would start a game, whether she would play it again, and whether it looks and sounds right. Ask her those three things and nothing else. Decide the rest and write down what you decided.
 
 If the point is a module or a framework, as with Kitchen Garden and Lantern Line, a test bench will do. A demo meant to be played goes through the stages like any other game.
 
