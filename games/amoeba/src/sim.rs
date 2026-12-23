@@ -91,8 +91,8 @@ impl Difficulty {
                 grace_cities: 4,
             },
             Self::Easy => Rules {
-                map_width: 38,
-                map_height: 38,
+                map_width: 48,
+                map_height: 48,
                 // Waves.
                 spawn_rate: 75,
                 evolution_rate: 7,
@@ -121,17 +121,15 @@ impl Difficulty {
 
     /// Which of the two cavern generators this difficulty is played in.
     ///
-    /// Normal is the original 7DRL's boulder field, on its 48 by 48, so it
-    /// feels like that game. Easy is a warren. GJ is played in the districts:
-    /// big rooms joined by two-cell streets, which no single caravan can cork —
-    /// sixteen gates and no grace is a run that is mostly walking between
-    /// fights, and a warren asks the walk to be single file.
+    /// Easy and Normal are the original 7DRL's boulder field, on its 48 by 48,
+    /// so they feel like that game. GJ is played in the districts: big rooms
+    /// joined by two-cell streets, which no single caravan can cork — no
+    /// grace is a run that is mostly walking between fights.
     /// See [`mapgen::CavernStyle`].
     #[must_use]
     pub const fn cavern(self) -> CavernStyle {
         match self {
-            Self::Normal => CavernStyle::Boulders,
-            Self::Easy => CavernStyle::Warren,
+            Self::Normal | Self::Easy => CavernStyle::Boulders,
             Self::Gj => CavernStyle::Districts,
         }
     }
@@ -152,13 +150,7 @@ impl Difficulty {
 pub struct Rules {
     /// Map columns.
     ///
-    /// Normal and GJ keep the original 7DRL's sizes, 48 by 48 and 64 by 48,
-    /// and both are played in open caverns (see [`Difficulty::cavern`]).
-    ///
-    /// DELIBERATE CHANGE from C# (§2) on Easy only, which the original also
-    /// played on 48 by 48. Easy is a warren, and a warren uses its cells — see
-    /// [`mapgen`] — so it needs fewer of them; 38 by 38 is a shorter walk
-    /// between the things worth walking to.
+    /// The original 7DRL's sizes: 48 by 48, and 64 by 48 on GJ.
     pub map_width: i32,
     /// Map rows.
     pub map_height: i32,
@@ -177,13 +169,6 @@ pub struct Rules {
     /// gate now costs a small fraction of the old price and each one after it
     /// costs that much more again; [`Sim::gate_price`] is what stops the climb
     /// from becoming the same problem at the other end of the run.
-    ///
-    /// The step is also what ties the win condition to the size of the cavern.
-    /// A warren is denser than the open box the original generated, so it has
-    /// fewer floor cells in it, and a threshold that did not come down with
-    /// them would be asking the player to be a third of the map. GJ, being
-    /// played in that open box, keeps the price that was worked out against
-    /// it.
     pub city_armor_step: i32,
     /// Gates the map is generated with.
     pub num_cities: i32,
@@ -1341,15 +1326,12 @@ mod tests {
 
         assert_eq!(normal.cities_required(), 8);
         let easy = Difficulty::Easy.rules();
+        assert_eq!((easy.map_width, easy.map_height), (48, 48));
 
         assert_eq!(easy.spawn_rate, 75);
 
         assert_eq!(easy.cities_required(), 6);
         let gj = Difficulty::Gj.rules();
-        // GJ is played in the old cavern (see [`mapgen::CavernStyle`]), which
-        // is bigger and mostly floor, so its gate price is the old one too: a
-        // threshold worked out against a warren's cell count would be asking
-        // for a tenth of the map instead of a third.
         assert_eq!((gj.map_width, gj.map_height), (64, 48));
 
         assert_eq!(gj.city_armor(0), 32);

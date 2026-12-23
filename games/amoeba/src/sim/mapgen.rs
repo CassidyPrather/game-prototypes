@@ -1,14 +1,11 @@
 //! Map generation.
 //!
-//! There are three caverns, and which one a run is played in is part of what a
-//! difficulty *is* — see [`CavernStyle`]. Normal is played in the original
-//! 7DRL's [`boulders`]: an open box with blocks of rock dropped into it. Easy
-//! is played in a [`warren`]: small chambers on a jittered lattice, passages
-//! that wander between one and two cells wide, and a pillar pass that leaves no
-//! cell of the map more than a step from rock. GJ is played in the [`classic`]
-//! districts: the rock cut into districts, a chamber dissolved out of the
-//! middle of each, and streets two cells wide between them. A warren is a
-//! cavern to fight in; the field and the districts are caverns to cross.
+//! There are two caverns, and which one a run is played in is part of what a
+//! difficulty *is* — see [`CavernStyle`]. Easy and Normal are played in the
+//! original 7DRL's [`boulders`]: an open box with blocks of rock dropped into
+//! it. GJ is played in the [`classic`] districts: the rock cut into districts,
+//! a chamber dissolved out of the middle of each, and streets two cells wide
+//! between them.
 //!
 //! Everything either of them hands back goes through the same rest of the
 //! generator, which is what this file is:
@@ -21,18 +18,9 @@
 //!    allows. A gate with exactly one doorway is what the whole "hold the
 //!    doorway" tactic rests on, and everything downstream is careful not to
 //!    give it a second.
-//! 3. **Tighten the warren, and then let the air back in.** The erosion and the
-//!    pillars are the warren's own — the other two skip both — and
-//!    [`Sim::open_the_chokepoints`] is what stops the tightening from going too
-//!    far. A throat is somewhere to meet a crowd on your terms; a throat that
-//!    is the *only* way between two halves of the cavern is a door, and the
-//!    humans walk armour through this cavern that stands in doors. So nothing
-//!    that corks off [`CHOKE_POCKET`] cells stays a single cell wide: it gets a
-//!    second way round, which is a decision, in place of a wall with a wagon in
-//!    it, which was a wait.
-//! 4. **Measure the depth.** [`Sim::measure_depth`] floods outward from every
+//! 3. **Measure the depth.** [`Sim::measure_depth`] floods outward from every
 //!    gate doorway and records how far each cell is from the nearest one.
-//! 5. **Put everything else where the depth field says it goes.**
+//! 4. **Put everything else where the depth field says it goes.**
 //!
 //! That last number is what the rest of the generator asks about everything it
 //! places:
@@ -53,7 +41,7 @@
 //!
 //! DELIBERATE CHANGE from C#. The original filled an open box with twenty
 //! rectangular boulders and tunnelled between whatever got sealed off, then
-//! scattered every item by rejection sampling. Normal keeps the boulders, but
+//! scattered every item by rejection sampling. The boulders are kept, but
 //! nothing after them: scattering produced a map with no opinion about itself,
 //! where nothing on the floor meant anything by being where it was. Two of the
 //! original's own bugs are gone with it — the unbounded gate search that could
@@ -70,61 +58,18 @@ use super::{Sim, actors};
 
 mod boulders;
 mod classic;
-mod warren;
 
 /// Which of the generators lays a difficulty's cavern out.
-///
-/// More than one because the map is the difficulty. A warren is a cavern the
-/// amoeba can fight in; the field and the districts are caverns it has to
-/// cross.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum CavernStyle {
     /// The original 7DRL's: an open box with blocks of rock dropped into it.
     /// See [`boulders`].
     Boulders,
-    /// Small chambers on a jittered lattice, joined by passages that wander
-    /// between one and two cells wide, tightened afterwards with erosion and
-    /// pillars. See [`warren`].
-    Warren,
     /// The underside of a human city: the rock cut into districts, a chamber
     /// dissolved out of the middle of each, streets two cells wide between
     /// them. See [`classic`].
     Districts,
 }
-
-/// What a cavern generator hands the rest of generation.
-struct Cavern {
-    /// The middle of every chamber. The humans anchor their beats and patrols
-    /// on these and the amoeba wakes up in one of them.
-    hubs: Vec<Coord>,
-    /// Cells that the erosion and the pillars must leave alone, by cell index.
-    /// A generator that tightens nothing hands back a mask of all `false`.
-    open_ground: Vec<bool>,
-}
-
-/// Cells that have to be stranded behind one cell before it counts as a
-/// chokepoint rather than as a dead end.
-///
-/// Dead ends are the point of half this generator — a gatehouse is four cells
-/// of blind passage and an alcove is one — so the number has to sit above them
-/// and below anything that could be called part of the map. Twelve is about
-/// two per cent of a warren's floor.
-const CHOKE_POCKET: usize = 12;
-/// Bypasses one map may be cut before the pass calls it a day.
-///
-/// A backstop only: every bypass kills the whole run of chokepoints along the
-/// passage it goes round, so maps run out of them long before this.
-const CHOKE_ROUNDS: u32 = 24;
-/// How far from a chokepoint a bypass has to leave the old route, taxicab.
-///
-/// Anything less and the "bypass" is the same throat one cell over, which is
-/// still one caravan wide.
-const CHOKE_CLEAR: i32 = 3;
-/// How far from a chokepoint a bypass may look for its far end, taxicab.
-///
-/// A way round is only a way round if taking it is not its own expedition, and
-/// a long tunnel is a long scar through the warren besides.
-const CHOKE_REACH: i32 = 14;
 
 /// Shortest gatehouse passage, in cells of rock cut away.
 const GATEHOUSE_MIN: i32 = 2;
@@ -148,7 +93,7 @@ const WIRE_AMT: i32 = 8;
 /// Plants scattered.
 const PLANT_AMT: i32 = 8;
 /// Nearest and furthest a coil of wire is dropped from a gate, in steps of open
-/// floor rather than as the crow flies. In a warren the two are nothing like
+/// floor rather than as the crow flies. The two can be nothing like
 /// each other — a cell three cells off can be a dozen steps round a wall — and
 /// it is the walk that decides whether taking the wire means walking up to a
 /// gate.
@@ -227,10 +172,10 @@ impl Sim {
 
     /// One generation attempt. `false` means the map is unusable.
     fn try_generate(&mut self) -> bool {
-        let style = self.difficulty.cavern();
-        let Some(cavern) = (match style {
+        // The middle of every chamber: the humans anchor their beats and patrols
+        // on these and the amoeba wakes up in one of them.
+        let Some(hubs) = (match self.difficulty.cavern() {
             CavernStyle::Boulders => self.carve_boulders(),
-            CavernStyle::Warren => self.carve_warren(),
             CavernStyle::Districts => self.carve_districts(),
         }) else {
             return false;
@@ -239,26 +184,14 @@ impl Sim {
         if !self.place_gates() {
             return false;
         }
-        let Cavern {
-            hubs,
-            mut open_ground,
-        } = cavern;
-        if style == CavernStyle::Warren {
-            self.clear_the_approaches(&mut open_ground);
-            self.erode(&open_ground);
-            self.plant_pillars(&open_ground);
-            self.open_the_chokepoints(&open_ground);
-        }
         self.measure_depth();
-        // Planting can put a pillar on a chamber's own middle. The humans anchor
-        // their beats and patrols on these, so each one is nudged to whatever
-        // open ground is nearest — which, a pillar being a single cell in an
-        // otherwise open place, is always right beside it.
+        // Joining pockets never closes a cell, but a hub is a middle worked out
+        // by arithmetic, so each one is nudged onto open ground to be sure.
         self.junctions = hubs.into_iter().map(|at| self.on_open_ground(at)).collect();
         if !self.place_starting_mass() {
             return false;
         }
-        self.place_features(&open_ground);
+        self.place_features();
         true
     }
 
@@ -268,11 +201,6 @@ impl Sim {
             return at;
         }
         self.grid.adjacent_walkable(at).next().unwrap_or(at)
-    }
-
-    /// Whether a per-cell mask is set here. Anything off the map reads false.
-    fn marked(&self, mask: &[bool], at: Coord) -> bool {
-        self.cell_index(at).is_some_and(|i| mask[i])
     }
 
     /// Whether this cell and every one of its eight neighbours is open floor.
@@ -544,9 +472,9 @@ impl Sim {
     // -- what is lying about -------------------------------------------------
 
     /// Everything on the floor, each kind placed for its own reason.
-    fn place_features(&mut self, open_ground: &[bool]) {
+    fn place_features(&mut self) {
         self.fortify_gates();
-        self.stock_caches(open_ground);
+        self.stock_caches();
         self.seed_the_deep();
     }
 
@@ -584,15 +512,15 @@ impl Sim {
     }
 
     /// Nutrients in caches, out along the passages and by preference in the
-    /// galleries.
+    /// halls.
     ///
     /// A clump is a thing somebody left somewhere; a scatter is weather. And a
-    /// gallery is where anybody would stack supplies — which is convenient,
-    /// because a gallery is also the one place on the map where nothing can be
+    /// hall is where anybody would stack supplies — which is convenient,
+    /// because a hall is also the one place on the map where nothing can be
     /// cornered and a shot crosses the whole room. The food being in the
     /// dangerous rooms is the point: a cavern where the amoeba is safe
     /// everywhere it needs to go is a cavern with nothing to decide.
-    fn stock_caches(&mut self, open_ground: &[bool]) {
+    fn stock_caches(&mut self) {
         let (low, high) = (
             self.depth_at_percent(CACHE_BAND.0),
             self.depth_at_percent(CACHE_BAND.1),
@@ -603,13 +531,9 @@ impl Sim {
             .filter(|c| (low..=high).contains(&self.depth_at(*c)))
             .collect();
         self.shuffle(&mut sites);
-        // The middle of a hall first, then anywhere else in one, then the rest
-        // of the band behind them — so a map that came out short of galleries
-        // still gets fed. The shuffle above is what decides the order inside
-        // each of the three.
-        sites.sort_by_key(|c| {
-            u8::from(!self.wide_open(*c)) * 2 + u8::from(!self.marked(open_ground, *c))
-        });
+        // The middle of a hall first, then the rest of the band behind it. The
+        // shuffle above is what decides the order inside each.
+        sites.sort_by_key(|c| u8::from(!self.wide_open(*c)));
         let mut left = FOOD_AMT;
         let mut caches: Vec<Coord> = Vec::new();
         for site in sites {
@@ -627,7 +551,6 @@ impl Sim {
                 .filter(|c| self.grid.walkable(*c) && self.is_empty_cell(*c))
                 .collect();
             self.shuffle(&mut spots);
-            spots.sort_by_key(|c| u8::from(!self.marked(open_ground, *c)));
             #[allow(clippy::cast_sign_loss)] // `size` is at least `CACHE_SIZE.0`.
             for spot in spots.into_iter().take(size as usize) {
                 self.add_item(ItemKind::Nutrient, spot);
@@ -708,282 +631,6 @@ impl Sim {
         }
     }
 
-    // -- the chokepoints ----------------------------------------------------
-
-    /// Give every chokepoint on the map a way round it.
-    ///
-    /// A warren is made of throats, which is the whole of what it is for. But a
-    /// throat that is also the *only* way between two halves of the cavern is
-    /// not a place to meet a crowd on your terms, it is a door — and the humans
-    /// walk things through the cavern that stand in doors. A caravan is armoured
-    /// enough that an early amoeba cannot eat it and slow enough that it does
-    /// not move on, and one parked in the wrong cell used to mean the run was
-    /// over as a game and continued as a wait.
-    ///
-    /// So: nothing that strands [`CHOKE_POCKET`] cells stays a single cell wide.
-    /// The fix is a loop rather than a widening, because widening the throat
-    /// would take the throat away, and the throats are what the amoeba fights
-    /// with. What the player gets is a second way round, which is a decision;
-    /// what they had was a wall with a wagon in it.
-    ///
-    /// It runs after the pillars because the pillars are what put most of these
-    /// chokepoints there, and it plants them again afterwards because a bypass
-    /// is cut out of rock and can open a hall on its way past.
-    fn open_the_chokepoints(&mut self, open_ground: &[bool]) {
-        // Where a bypass must not go, worked out once: the gates are in and
-        // nothing moves them again.
-        let beside_a_gate: Vec<bool> = (0..self.grid.height())
-            .flat_map(|y| (0..self.grid.width()).map(move |x| Coord::new(x, y)))
-            .map(|at| self.touches_gate(at))
-            .collect();
-        for _ in 0..CHOKE_ROUNDS {
-            if !self.bypass_a_chokepoint(&beside_a_gate) {
-                break;
-            }
-        }
-        self.plant_pillars(open_ground);
-    }
-
-    /// Cut a way round the worst chokepoint the map still has.
-    ///
-    /// `false` when there is none left, or none left that can be gone round.
-    /// Worst first — the more cells a cell strands, the more of the run is
-    /// spent behind it — and on down the list, because a chokepoint whose
-    /// bypass would have to run alongside a gate is one this pass has to leave
-    /// alone rather than one it should stop at.
-    fn bypass_a_chokepoint(&mut self, beside_a_gate: &[bool]) -> bool {
-        let mut cuts = self.chokepoints();
-        cuts.sort_by_key(|(_, behind)| std::cmp::Reverse(*behind));
-        cuts.into_iter()
-            .any(|(cut, _)| self.carve_bypass(cut, beside_a_gate))
-    }
-
-    /// Every cell that corks off [`CHOKE_POCKET`] cells or more, with how many
-    /// it corks off.
-    ///
-    /// One depth-first walk of the whole cavern finds all of them at once.
-    /// A cell is a chokepoint when some branch of the walk below it never
-    /// found a way back to anything above it: that branch is then reachable
-    /// only through this cell, and its size is what filling the cell in would
-    /// strand. What is left over — everything not in one of those branches —
-    /// is a piece too, and on an ordinary corridor cell it is the whole rest of
-    /// the map.
-    ///
-    /// The number reported is the second largest of those pieces rather than
-    /// the smallest: a cell can cork a two-cell alcove and half the map at the
-    /// same time, and it is the half of the map that decides whether anybody
-    /// cares.
-    fn chokepoints(&self) -> Vec<(Coord, usize)> {
-        let cells = self.depth.len();
-        // `seen` doubles as the discovery order, counting from one so that zero
-        // means a cell the walk has not reached.
-        let mut seen = vec![0_u32; cells];
-        let mut low = vec![0_u32; cells];
-        let mut size = vec![1_u32; cells];
-        let mut parent = vec![usize::MAX; cells];
-        // The two largest branches cut off below each cell, and everything cut
-        // off below it put together.
-        let mut biggest = vec![(0_u32, 0_u32); cells];
-        let mut cut_off = vec![0_u32; cells];
-        let mut order = 0;
-        let mut stack: Vec<(Coord, usize, usize)> = Vec::new();
-        let mut out = Vec::new();
-        for root in self.open_cells() {
-            let Some(r) = self.cell_index(root) else {
-                continue;
-            };
-            if seen[r] != 0 {
-                continue;
-            }
-            let before = order;
-            order += 1;
-            seen[r] = order;
-            low[r] = order;
-            stack.push((root, r, 0));
-            let mut reached = 1_u32;
-            while let Some((at, i, step)) = stack.last_mut() {
-                let (at, i) = (*at, *i);
-                let Some(dir) = [Dir::Left, Dir::Right, Dir::Up, Dir::Down].get(*step) else {
-                    // Nothing left below this cell: hand what the walk found
-                    // back up to whatever it came from.
-                    stack.pop();
-                    let up = parent[i];
-                    if up != usize::MAX {
-                        low[up] = low[up].min(low[i]);
-                        size[up] += size[i];
-                        if low[i] >= seen[up] {
-                            let (first, second) = biggest[up];
-                            biggest[up] = if size[i] > first {
-                                (size[i], first)
-                            } else {
-                                (first, second.max(size[i]))
-                            };
-                            cut_off[up] += size[i];
-                        }
-                    }
-                    continue;
-                };
-                *step += 1;
-                let next = at + dir.offset();
-                let Some(j) = self.cell_index(next).filter(|_| self.grid.walkable(next)) else {
-                    continue;
-                };
-                if seen[j] == 0 {
-                    order += 1;
-                    reached += 1;
-                    seen[j] = order;
-                    low[j] = order;
-                    parent[j] = i;
-                    stack.push((next, j, 0));
-                } else if j != parent[i] {
-                    low[i] = low[i].min(seen[j]);
-                }
-            }
-            // Now the walk of this piece of cavern is finished, every cell in it
-            // knows what hangs off it, and the pieces one cell would leave
-            // behind are those branches and whatever is not in any of them.
-            for at in self.open_cells() {
-                let Some(i) = self.cell_index(at) else {
-                    continue;
-                };
-                if seen[i] <= before || seen[i] > order || cut_off[i] == 0 {
-                    continue;
-                }
-                let rest = reached - 1 - cut_off[i];
-                let (first, second) = biggest[i];
-                let mut pieces = [first, second, rest];
-                pieces.sort_unstable_by_key(|size| std::cmp::Reverse(*size));
-                let behind = pieces[1] as usize;
-                if behind >= CHOKE_POCKET {
-                    out.push((at, behind));
-                }
-            }
-        }
-        out
-    }
-
-    /// What the cavern falls into when one cell is filled in, largest piece
-    /// first.
-    ///
-    /// Only the pieces that touch the cell are collected, which is all of them:
-    /// [`Sim::connect_pockets`] has already made the rest of the map one piece,
-    /// so anything that comes apart here comes apart around this cell.
-    fn sides_of(&self, cut: Coord) -> Vec<Vec<Coord>> {
-        let Some(i) = self.cell_index(cut) else {
-            return Vec::new();
-        };
-        let mut seen = vec![false; self.depth.len()];
-        seen[i] = true;
-        let starts: Vec<Coord> = self.grid.adjacent_walkable(cut).collect();
-        let mut sides: Vec<Vec<Coord>> = Vec::new();
-        for start in starts {
-            if self.cell_index(start).is_some_and(|i| seen[i]) {
-                continue;
-            }
-            sides.push(self.flood(start, &mut seen));
-        }
-        sides.sort_by_key(|side| std::cmp::Reverse(side.len()));
-        sides
-    }
-
-    /// Every cell reachable from `from`, marking `seen` as it goes.
-    fn flood(&self, from: Coord, seen: &mut [bool]) -> Vec<Coord> {
-        let Some(i) = self.cell_index(from) else {
-            return Vec::new();
-        };
-        seen[i] = true;
-        let mut members = vec![from];
-        let mut queue = VecDeque::from([from]);
-        while let Some(at) = queue.pop_front() {
-            for next in self.grid.adjacent_walkable(at) {
-                if let Some(i) = self.cell_index(next)
-                    && !seen[i]
-                {
-                    seen[i] = true;
-                    members.push(next);
-                    queue.push_back(next);
-                }
-            }
-        }
-        members
-    }
-
-    /// Cut the cheapest tunnel that joins the two sides of one chokepoint
-    /// without going through it.
-    ///
-    /// Cheapest in cells of rock, because every cell this cuts is a cell the
-    /// warren does not get to keep, and then in cells walked, because of two
-    /// ways round the same throat the short one is the one anybody would take.
-    /// Both ends have to stand [`CHOKE_CLEAR`] clear of the chokepoint, or the
-    /// way round is the same throat one cell over.
-    ///
-    /// `false` when there is no such tunnel: nothing in reach, or every way
-    /// round would run alongside a gate and hand it the second doorway the
-    /// whole doorway tactic rests on it not having.
-    fn carve_bypass(&mut self, cut: Coord, beside_a_gate: &[bool]) -> bool {
-        let sides = self.sides_of(cut);
-        let (Some(near), Some(far)) = (sides.first(), sides.get(1)) else {
-            return false;
-        };
-        let ends = |side: &[Coord]| -> Vec<Coord> {
-            side.iter()
-                .copied()
-                .filter(|c| (CHOKE_CLEAR..=CHOKE_REACH).contains(&c.taxi(cut)))
-                .collect()
-        };
-        let (from, to) = (ends(near), ends(far));
-        let mut best: Option<(i32, i32, Coord, Coord, Coord)> = None;
-        for a in &from {
-            for b in &to {
-                for corner in [Coord::new(b.x, a.y), Coord::new(a.x, b.y)] {
-                    let Some((rock, length)) = self.tunnel_cost(*a, corner, *b, cut, beside_a_gate)
-                    else {
-                        continue;
-                    };
-                    if best.is_none_or(|(cheapest, shortest, ..)| {
-                        (rock, length) < (cheapest, shortest)
-                    }) {
-                        best = Some((rock, length, *a, corner, *b));
-                    }
-                }
-            }
-        }
-        let Some((_, _, a, corner, b)) = best else {
-            return false;
-        };
-        for at in elbow_path(a, corner, b) {
-            self.carve(at);
-        }
-        true
-    }
-
-    /// What one elbow of a tunnel would cost in cells of rock and in cells
-    /// walked, or `None` when it must not be cut at all.
-    ///
-    /// A tunnel through the chokepoint itself joins nothing to anything, and a
-    /// tunnel alongside a gate gives the gate a second doorway.
-    fn tunnel_cost(
-        &self,
-        from: Coord,
-        corner: Coord,
-        to: Coord,
-        cut: Coord,
-        beside_a_gate: &[bool],
-    ) -> Option<(i32, i32)> {
-        let (mut rock, mut length) = (0, 0);
-        for at in run(from, corner).chain(run(corner, to)) {
-            let i = self.cell_index(at)?;
-            if at == cut || beside_a_gate[i] {
-                return None;
-            }
-            length += 1;
-            if !self.grid.walkable(at) {
-                rock += 1;
-            }
-        }
-        (rock > 0).then_some((rock, length))
-    }
-
     // -- the connectivity backstop ------------------------------------------
 
     /// Tunnel between any regions the carving left disjoint.
@@ -991,8 +638,7 @@ impl Sim {
     /// The passages already join every chamber, so on almost every map this is a
     /// no-op that runs once and finds one region. It stays because "almost
     /// every" is not a guarantee and an unreachable pocket is an unwinnable
-    /// run. It goes before [`Sim::plant_pillars`] so that the pillars get the
-    /// last word: a bridge carved afterwards could reopen a hall.
+    /// run.
     fn connect_pockets(&mut self) {
         let pockets = self.calculate_pockets();
         if pockets.len() < 2 {
@@ -1173,62 +819,6 @@ mod tests {
         sim
     }
 
-    /// A run under way in a warren, for the things only a warren promises.
-    /// Easy is the difficulty that is still played in one.
-    fn warren(seed: u64) -> Sim {
-        played_as(seed, Difficulty::Easy)
-    }
-
-    /// How many cells filling one cell in would cut off from the largest piece
-    /// of cavern left standing.
-    ///
-    /// Worked out from the grid alone rather than through the generator's own
-    /// [`Sim::sides_of`], so that it is a check on the answer and not a
-    /// restatement of it. Zero for a cell that strands nothing.
-    fn stranded_behind(sim: &Sim, cut: Coord) -> usize {
-        let (w, h) = (sim.grid().width(), sim.grid().height());
-        let index = |c: Coord| (c.y * w + c.x).unsigned_abs() as usize;
-        let mut seen = vec![false; (w * h).unsigned_abs() as usize];
-        seen[index(cut)] = true;
-        let mut pieces: Vec<usize> = Vec::new();
-        for start in sim.grid().adjacent(cut) {
-            if !sim.grid().transparent(start) || seen[index(start)] {
-                continue;
-            }
-            seen[index(start)] = true;
-            let mut size = 0;
-            let mut queue = VecDeque::from([start]);
-            while let Some(at) = queue.pop_front() {
-                size += 1;
-                for next in sim.grid().adjacent(at) {
-                    if sim.grid().transparent(next) && !seen[index(next)] {
-                        seen[index(next)] = true;
-                        queue.push_back(next);
-                    }
-                }
-            }
-            pieces.push(size);
-        }
-        pieces.sort_unstable_by_key(|size| std::cmp::Reverse(*size));
-        pieces.get(1).copied().unwrap_or(0)
-    }
-
-    /// The cell that corks off the most cavern, and how much it corks off.
-    fn worst_cork(sim: &Sim) -> (usize, Coord) {
-        carved(sim)
-            .into_iter()
-            .filter(|c| {
-                sim.grid()
-                    .adjacent(*c)
-                    .filter(|n| sim.grid().transparent(*n))
-                    .count()
-                    > 1
-            })
-            .map(|c| (stranded_behind(sim, c), c))
-            .max()
-            .unwrap_or((0, Coord::new(0, 0)))
-    }
-
     /// Every cell that is not solid rock, reachable from the player's blob.
     fn reachable_open_cells(sim: &Sim) -> usize {
         let grid = sim.grid();
@@ -1305,25 +895,6 @@ mod tests {
     }
 
     #[test]
-    fn the_warren_is_tight_and_the_galleries_are_not() {
-        // The whole design in one number. Nothing wide open at all and the
-        // amoeba gets every fight on its own terms; too much of it and the
-        // pillars have stopped meaning anything.
-        for seed in 0..24 {
-            let sim = warren(seed);
-            let share = wide_open(&sim).len() * 100 / carved(&sim).len();
-            assert!(
-                share >= 2,
-                "seed {seed}: {share}% open, the map is all warren"
-            );
-            assert!(
-                share <= 25,
-                "seed {seed}: {share}% open, the pillars gave up"
-            );
-        }
-    }
-
-    #[test]
     fn every_map_has_a_hall_in_it() {
         // Not scattered open cells — one contiguous piece of room big enough
         // that being caught in the middle of it is a real problem.
@@ -1359,8 +930,8 @@ mod tests {
 
     #[test]
     fn the_food_is_in_the_dangerous_rooms() {
-        // Growing has to mean going somewhere the warren is not helping, or the
-        // warren is just a free win with a longer walk.
+        // Growing has to mean going somewhere the walls are not helping, or it
+        // is just a longer walk.
         for seed in 0..12 {
             let sim = playing(seed);
             let open = carved(&sim);
@@ -1380,66 +951,6 @@ mod tests {
                 mean(&open)
             );
         }
-    }
-
-    #[test]
-    fn most_of_the_cavern_is_somewhere_you_could_corner_something() {
-        // Engulfing is the amoeba's answer to armour and it is priced in
-        // organelles: four to seal a cell in the open, three beside a pillar,
-        // two in an alcove. If that price is four almost everywhere then the
-        // mechanic is decorative, so a good map is mostly cheaper than four.
-        for seed in 0..16 {
-            let sim = warren(seed);
-            let open = carved(&sim);
-            let cheap = open.iter().filter(|c| openings(&sim, **c) <= 2).count();
-            let share = cheap * 100 / open.len();
-            assert!(share >= 28, "seed {seed}: only {share}% costs under four");
-            let sum: usize = open.iter().map(|c| openings(&sim, *c)).sum();
-            let mean = sum as f64 / open.len() as f64;
-            assert!(mean < 3.0, "seed {seed}: mean {mean:.2} ways out of a cell");
-        }
-    }
-
-    #[test]
-    fn the_cavern_is_dense_without_being_solid() {
-        // Floor the amoeba never reaches is a walk, and floor it cannot move
-        // through is a wall. The band is what a warren looks like from outside.
-        for seed in 0..16 {
-            let sim = warren(seed);
-            let cells = (sim.grid().width() * sim.grid().height()).unsigned_abs() as usize;
-            let share = carved(&sim).len() * 100 / cells;
-            assert!(share > 25, "seed {seed}: only {share}% of the map is floor");
-            assert!(share < 55, "seed {seed}: {share}% floor is an arena");
-        }
-    }
-
-    #[test]
-    fn rock_actually_stops_a_militias_eyes() {
-        // The other half of the same bargain: geometry only counts if sight
-        // runs into it. A militia's diamond is forty-one cells; in a warren it
-        // should be seeing well under all of them.
-        let sim = warren(9);
-        let radius = Kind::Militia.stats().awareness;
-        let open = carved(&sim);
-        let full: usize = open
-            .iter()
-            .map(|c| sim.grid().cells_in_diamond(*c, radius).count())
-            .sum();
-        let seen: usize = open
-            .iter()
-            .map(|c| {
-                sim.grid()
-                    .cells_in_diamond(*c, radius)
-                    .filter(|t| sim.grid().line_of_sight(*c, *t))
-                    .count()
-            })
-            .sum();
-        let share = seen * 100 / full;
-        assert!(
-            share < 80,
-            "rock hides almost nothing: {share}% still visible"
-        );
-        assert!(share > 30, "rock hides almost everything: {share}% visible");
     }
 
     #[test]
@@ -1524,8 +1035,6 @@ mod tests {
 
     #[test]
     fn every_gate_has_exactly_one_doorway() {
-        // On the warren this is a claim about the bypasses too: a way round a
-        // chokepoint that ran alongside a gate would give it a second door.
         let runs = (0..20)
             .map(|seed| (seed, playing(seed), 12))
             .chain((0..8).map(|seed| (seed, played_as(seed, Difficulty::Gj), 16)));
@@ -1673,58 +1182,14 @@ mod tests {
     }
 
     #[test]
-    fn no_single_cell_corks_the_warren() {
-        // The guarantee the bypasses exist for. A caravan is one cell of
-        // armour that an early amoeba cannot eat and that does not move on,
-        // and before this there were maps where one of them could park in a
-        // throat with half the cavern behind it. Now the most anybody can shut
-        // away by standing in a doorway is a dead end.
-        for difficulty in [Difficulty::Easy] {
-            for seed in 0..12 {
-                let sim = played_as(seed, difficulty);
-                let (behind, at) = worst_cork(&sim);
-                assert!(
-                    behind < CHOKE_POCKET,
-                    "{difficulty:?} seed {seed}: standing at {at:?} shuts {behind} cells away"
-                );
-            }
-        }
-    }
-
-    #[test]
-    fn a_bypass_is_a_way_round_rather_than_a_wider_throat() {
-        // The other half of the same bargain. The warren is made of throats and
-        // the throats are what the amoeba fights with, so the pass is only
-        // allowed to answer a chokepoint with a second way round it — never by
-        // opening the chokepoint itself out. If it were widening them the
-        // cavern would be measurably slacker than the design's band, which is
-        // what `the_warren_is_tight_and_the_galleries_are_not` holds, and the
-        // single-file cells would be disappearing, which is this.
-        for seed in 0..12 {
-            let sim = warren(seed);
-            let single_file = carved(&sim)
-                .into_iter()
-                .filter(|c| openings(&sim, *c) <= 2)
-                .count();
-            let share = single_file * 100 / carved(&sim).len();
-            assert!(
-                share >= 28,
-                "seed {seed}: only {share}% of the floor is still single file"
-            );
-        }
-    }
-
-    #[test]
-    fn normal_and_gj_are_played_in_open_caverns() {
-        // Normal is the original's boulder field and GJ is the districts, and
-        // neither has a pillar pass to put a wall back in the middle of
-        // anything. What that looks like from outside is a map that is mostly
-        // floor and mostly floor you can stand in the middle of — which is
-        // exactly what the warren is not.
+    fn every_difficulty_is_played_in_an_open_cavern() {
+        // Easy and Normal are the original's boulder field and GJ is the
+        // districts. What that looks like from outside is a map that is mostly
+        // floor and mostly floor you can stand in the middle of.
         assert_eq!(Difficulty::Gj.cavern(), CavernStyle::Districts);
         assert_eq!(Difficulty::Normal.cavern(), CavernStyle::Boulders);
-        assert_eq!(Difficulty::Easy.cavern(), CavernStyle::Warren);
-        for difficulty in [Difficulty::Normal, Difficulty::Gj] {
+        assert_eq!(Difficulty::Easy.cavern(), CavernStyle::Boulders);
+        for difficulty in [Difficulty::Easy, Difficulty::Normal, Difficulty::Gj] {
             for seed in 0..8 {
                 let sim = played_as(seed, difficulty);
                 let cells = (sim.grid().width() * sim.grid().height()).unsigned_abs() as usize;
@@ -1767,7 +1232,7 @@ mod tests {
     #[test]
     fn every_chamber_is_somewhere_you_can_stand() {
         for (difficulty, fewest) in [
-            (Difficulty::Easy, warren::SITES_MIN),
+            (Difficulty::Easy, boulders::HUBS_MIN),
             (Difficulty::Normal, boulders::HUBS_MIN),
             (Difficulty::Gj, classic::CHAMBERS_MIN),
         ] {

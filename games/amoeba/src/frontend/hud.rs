@@ -30,8 +30,9 @@ const ENTRY_ROW: i32 = 8;
 
 /// Below this many columns the key hints have to be abbreviated.
 ///
-/// The panel is as wide as the map, and the maps are 38 columns on Easy, 48 on
-/// Normal and 64 on GJ, so only Easy gets the abbreviated hints.
+/// The panel is as wide as the map, and the maps are 48 columns on Easy and
+/// Normal and 64 on GJ, so only a keyboard on a phone-sized window gets the
+/// abbreviated hints.
 const WIDE_HINT_COLS: i32 = 46;
 
 /// The message bar: the log, or a description of whatever has your attention.
@@ -409,9 +410,9 @@ fn fill_cols(fraction: f32) -> i32 {
 
 /// The hints for whatever mode is open, abbreviated on a narrow panel.
 ///
-/// Every one of these has to fit the map it is drawn under, and Easy's map is
-/// 38 columns wide — so the narrow tier has thirty-six characters to say
-/// everything in. `S settings` earns ten of them in every keyboard tier: it is
+/// Every one of these has to fit the map it is drawn under, and a small window
+/// may show 38 columns of it — so the narrow tier has thirty-six characters to
+/// say everything in. `S settings` earns ten of them in every keyboard tier: it is
 /// the only way to find the panel that turns any of this off. What gets cut
 /// first is whatever the player has already found out by pressing it — nobody
 /// needs to be told twice that the arrows move.
@@ -650,8 +651,8 @@ mod tests {
     #[test]
     fn every_hint_fits_the_panel_it_is_drawn_under() {
         // Nothing here can be checked by eye in CI, so check the arithmetic:
-        // the panel is as wide as the map, and the default difficulty's map is
-        // 48 columns, Easy's 38 and GJ's 64.
+        // the panel is as wide as the map, which is 48 columns and on GJ 64, or
+        // as a small window's view of it.
         for (cols, budget) in [(38, 36_usize), (48, 46), (64, 62)] {
             for mode in MODES {
                 for phase in [Phase::Playing, Phase::GameOver { won: true }] {

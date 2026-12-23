@@ -296,7 +296,7 @@ there.
   deterministic, turn-based: one `Command` per `advance`, and `view()`
   resolves a `RenderView` down to a glyph and two colours per cell. `actors`,
   `ai`, `combat`, `organelles`, `player`, `schedule` (who acts when),
-  `mapgen/` (the classic cavern and the warren), `effect` (ordered news for
+  `mapgen/` (the original's boulder field, and the districts GJ is played in), `effect` (ordered news for
   the animations), `log`. The balance check is
   `examples/amoeba_lab/`: eight bots that know only what is on screen, half
   of them careful, plus an idle and a random one. Run it before and after any

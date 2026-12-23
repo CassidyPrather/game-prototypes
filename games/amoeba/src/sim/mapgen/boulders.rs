@@ -17,7 +17,6 @@
 
 use std::collections::VecDeque;
 
-use super::Cavern;
 use crate::sim::Sim;
 use crate::sim::grid::{Coord, rand_inclusive};
 
@@ -69,7 +68,7 @@ impl Sim {
     ///
     /// `None` means the field came out with too few open places to anchor the
     /// humans on, which is the retry loop's cue to throw the map away.
-    pub(super) fn carve_boulders(&mut self) -> Option<Cavern> {
+    pub(super) fn carve_boulders(&mut self) -> Option<Vec<Coord>> {
         let (width, height) = (self.grid.width(), self.grid.height());
         for y in 0..height {
             for x in 0..width {
@@ -102,8 +101,7 @@ impl Sim {
         }
         // Nothing here is tightened afterwards, so nothing here has to be
         // exempted from the tightening.
-        let open_ground = vec![false; self.depth.len()];
-        Some(Cavern { hubs, open_ground })
+        Some(hubs)
     }
 
     /// The middles of the field's open places: the cells furthest from any

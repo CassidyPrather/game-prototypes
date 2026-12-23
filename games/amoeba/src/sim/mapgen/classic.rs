@@ -1,5 +1,4 @@
-//! The districts: the cavern GJ is played in, and the one every difficulty
-//! was played in before the warren.
+//! The districts: the cavern GJ is played in.
 //!
 //! It is the underside of a human city, and it is built the way one would be.
 //! The rock is cut into districts; a chamber is dissolved out of the middle of
@@ -8,19 +7,14 @@
 //! afterwards — there is no erosion pass and no pillars — so what comes out is
 //! big rooms joined by roads.
 //!
-//! That is a different game from the warren. Two
-//! cells of street is a street a caravan cannot cork: whatever is standing in
-//! it, there is a lane past. The warren buys its geometry by taking that lane
-//! away, and pays for it with
-//! [`Sim::open_the_chokepoints`]; the
-//! districts never take it in the first place. What they give up for it is
-//! everything the warren's walls are for — a hall is where engulfing costs
-//! four organelles and a shot crosses the whole room — so the districts are a
-//! cavern to be crossed rather than one to be fought in.
+//! Two cells of street is a street a caravan cannot cork: whatever is standing
+//! in it, there is a lane past. What the districts give up for that is walls to
+//! fight against — a hall is where engulfing costs four organelles and a shot
+//! crosses the whole room — so they are a cavern to be crossed rather than one
+//! to be fought in.
 
 use std::collections::VecDeque;
 
-use super::Cavern;
 use crate::sim::Sim;
 use crate::sim::grid::{Coord, rand_inclusive};
 
@@ -72,7 +66,7 @@ impl Sim {
     ///
     /// `None` means the smoothing left too few chambers to be worth playing,
     /// which is the retry loop's cue to throw the map away.
-    pub(super) fn carve_districts(&mut self) -> Option<Cavern> {
+    pub(super) fn carve_districts(&mut self) -> Option<Vec<Coord>> {
         let districts = self.districts();
         let mut hubs = Vec::new();
         for district in districts {
@@ -86,8 +80,7 @@ impl Sim {
         self.carve_streets(&hubs);
         // Nothing here is tightened afterwards, so nothing here has to be
         // exempted from the tightening.
-        let open_ground = vec![false; self.depth.len()];
-        Some(Cavern { hubs, open_ground })
+        Some(hubs)
     }
 
     /// Cut the map's interior into districts, recursively and along the long
