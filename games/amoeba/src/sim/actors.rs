@@ -306,6 +306,13 @@ pub enum Kind {
     DissolvingCaravan,
 }
 
+/// How far a nucleus sees, in cells.
+///
+/// It was 3, and a militiaman sees 4: whoever was coming had always seen you
+/// first and was already on top of you by the time there was anything to
+/// decide. At 5 a crowd, or a gun, is in sight a step or two before it matters.
+const NUCLEUS_SIGHT: i32 = 5;
+
 /// The fixed stat block for a [`Kind`].
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub struct Stats {
@@ -379,26 +386,28 @@ impl Kind {
         // about, and a scout — whose whole job is to be the one that finds you
         // — would be no better at it than a militiaman.
         match self {
+            // DELIBERATE CHANGE from C# (§5.2), where Awareness was 3: see
+            // [`NUCLEUS_SIGHT`].
             Self::Nucleus => resting(
                 s(
                     "Nucleus",
                     "The seat of your will. Only one nucleus may act each turn; the rest are dragged along behind it.",
                     '@',
                     palette::ROOT_ORGANELLE,
-                    3,
+                    NUCLEUS_SIGHT,
                     16,
                     1,
                 ),
                 palette::PLAYER_INACTIVE,
             ),
-            // DELIBERATE CHANGE from C# (§5.2): Awareness was 6, exactly twice a
-            // plain nucleus. The eye line was the weaker half of the tree, so it
+            // DELIBERATE CHANGE from C# (§5.2): Awareness was 6, twice a plain
+            // nucleus's as it was then. The eye line was the weaker half of the tree, so it
             // gets one more cell of sight, and the two cores grown from it keep
             // it.
             Self::EyeCore => resting(
                 s(
                     "Eye Core",
-                    "A nucleus grown around a lens of bone. It sees more than twice as far into the dark.",
+                    "A nucleus grown around a lens of bone. It sees as far into the dark as a scout does.",
                     '@',
                     palette::CALCIUM,
                     7,
@@ -418,7 +427,7 @@ impl Kind {
                     "A nucleus threaded with stolen circuitry. Slipping through your own body costs it half the usual effort.",
                     '@',
                     palette::ELECTRONICS,
-                    3,
+                    NUCLEUS_SIGHT,
                     16,
                     1,
                 ),
@@ -456,7 +465,7 @@ impl Kind {
                     "A nucleus dense enough to bend the mass around it. Where it goes, nearby organelles follow.",
                     '@',
                     palette::DARK_SLIME,
-                    3,
+                    NUCLEUS_SIGHT,
                     16,
                     1,
                 ),
@@ -472,7 +481,7 @@ impl Kind {
                     "A nucleus that is never quite where it was. It takes two steps in the time anything else takes one.",
                     '@',
                     palette::CURSOR,
-                    3,
+                    NUCLEUS_SIGHT,
                     8,
                     1,
                 ),
