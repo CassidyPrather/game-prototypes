@@ -311,9 +311,8 @@ impl Sim {
                     self.cue(Cue::Eat);
                     success = true;
                 } else {
-                    self.messages.add(&format!(
-                        "The {target_name}'s armor is too strong for the {mover_name}!"
-                    ));
+                    self.messages
+                        .add(&format!("The {target_name}'s armor is too strong!"));
                     self.effect(EffectKind::Refused, mover_pos, dest);
                     self.cue(Cue::Bump);
                 }
@@ -326,7 +325,7 @@ impl Sim {
                     success = true;
                 } else {
                     self.messages.add(&format!(
-                        "There is not enough mass to destroy the {target_name}! (Have {mass}, need {armor})"
+                        "The {target_name} holds. Mass {mass}, needs {armor}."
                     ));
                     self.effect(EffectKind::Refused, mover_pos, dest);
                     self.cue(Cue::Bump);
@@ -499,9 +498,9 @@ impl Sim {
         self.remove_actor(host);
         self.add_actor(product, where_to);
         self.messages.add(&format!(
-            "The {} is absorbed and becomes a {}.",
+            "{} becomes {}.",
             kind.name(),
-            product.name()
+            actors::with_article(product.name())
         ));
         // The spark travels from the catalyst to the cytoplasm that was spent
         // growing it, which is the only way to see which cell that was.
@@ -637,9 +636,9 @@ impl Sim {
         if let Some(product) = self.digest_product(kind) {
             self.add_actor(product, pos);
             self.messages.add(&format!(
-                "The {} finishes dissolving into a {}.",
-                kind.name(),
-                product.name()
+                "{} dissolves into {}.",
+                kind.name().trim_start_matches("Dissolving "),
+                actors::with_article(product.name())
             ));
             self.effect_at(EffectKind::Transform, pos);
         }
@@ -879,7 +878,7 @@ impl Sim {
             return;
         }
         self.messages
-            .add("The humans trigger a cave-in, blocking off this exit to the surface!");
+            .add("The humans trigger a cave-in! No way out here.");
 
         // Then what that leaves them with.
 
@@ -893,28 +892,26 @@ impl Sim {
         let charges = remaining - self.rules.grace_cities - 1;
         if charges > 0 {
             let plural = if charges == 1 { "" } else { "s" };
-            self.messages.add(&format!(
-                "You were able to glimpse their stockpile: The humans have {charges} blast charge{plural} remaining..."
-            ));
+            self.messages
+                .add(&format!("They have {charges} blast charge{plural} left..."));
         } else {
             self.messages
-                .add("The humans are out of blast charges! Now is your chance, find an exit!");
+                .add("They are out of blast charges! Find an exit!");
         }
     }
 
     /// Escape.
     fn win(&mut self) {
-        self.messages.add(
-            "The humans try to trigger a cave-in without a blast charge, but you slip through just in time!",
-        );
+        self.messages
+            .add("No blast charge, no cave-in: you slip through!");
         self.messages
             .add("You escape to the surface and live out the rest of your days in peace.");
         self.messages.add(&format!(
-            "Final score: {}. Time to win (A turn is 16 time units): {}.",
+            "Final score: {}. Escaped on turn {}.",
             self.player_mass.len(),
-            self.schedule.time()
+            self.schedule.time() / super::schedule::TURN
         ));
-        self.messages.add("Thanks for playing!.");
+        self.messages.add("Thanks for playing!");
         self.schedule.clear();
         self.phase = Phase::GameOver { won: true };
         self.player_turn = true;

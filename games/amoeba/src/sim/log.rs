@@ -24,6 +24,14 @@ pub const PAGE_LINES: usize = 55;
 #[derive(Clone, Debug, Default)]
 pub struct MessageLog {
     lines: Vec<String>,
+    /// The newest message as it was given, and how many times running it has
+    /// been, so that saying it again can count instead of repeat.
+    newest: String,
+    times: usize,
+    /// Lines the newest message is taking up at the end of `lines`.
+    height: usize,
+    /// Messages ever added, repeats and all.
+    said: usize,
 }
 
 impl MessageLog {
@@ -34,13 +42,35 @@ impl MessageLog {
     }
 
     /// Add a message, wrapping it to [`WRAP_WIDTH`] first.
+    ///
+    /// Five militiamen dissolving on one turn is one line that says so five
+    /// times over: a repeat of the newest message becomes a count on it.
     pub(crate) fn add(&mut self, message: &str) {
-        for line in wrap(message, WRAP_WIDTH) {
-            self.lines.push(line);
+        self.said += 1;
+        if message == self.newest {
+            self.times += 1;
+            self.lines
+                .truncate(self.lines.len().saturating_sub(self.height));
+        } else {
+            message.clone_into(&mut self.newest);
+            self.times = 1;
         }
+        let text = match self.times {
+            1 => message.to_owned(),
+            n => format!("{message} x{n}"),
+        };
+        let wrapped = wrap(&text, WRAP_WIDTH);
+        self.height = wrapped.len();
+        self.lines.extend(wrapped);
         if self.lines.len() > CAPACITY {
             self.lines.drain(..self.lines.len() - CAPACITY);
         }
+    }
+
+    /// How many messages there have ever been, counting every repeat.
+    #[must_use]
+    pub const fn said(&self) -> usize {
+        self.said
     }
 
     /// Every retained line, oldest first.
@@ -187,6 +217,25 @@ mod tests {
         let mut log = MessageLog::new();
         log.add("The Militia is engulfed!");
         assert_eq!(log.lines(), ["The Militia is engulfed!"]);
+    }
+
+    #[test]
+    fn a_repeat_is_counted_rather_than_repeated() {
+        let mut log = MessageLog::new();
+        log.add("Militia dissolves into Cytoplasm.");
+        log.add("Militia dissolves into Cytoplasm.");
+        log.add("Militia dissolves into Cytoplasm.");
+        log.add("A Hunter hit 2 mass.");
+        log.add("Militia dissolves into Cytoplasm.");
+        assert_eq!(
+            log.lines(),
+            [
+                "Militia dissolves into Cytoplasm. x3",
+                "A Hunter hit 2 mass.",
+                "Militia dissolves into Cytoplasm.",
+            ]
+        );
+        assert_eq!(log.said(), 5, "though all five were said");
     }
 
     #[test]

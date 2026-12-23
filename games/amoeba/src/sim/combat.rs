@@ -47,29 +47,28 @@ impl Sim {
                     return;
                 }
                 let Some(sacrifice) = self.retreat(victim) else {
-                    self.messages.add(&format!(
-                        "{victim_name} could not retreat and was destroyed"
-                    ));
+                    self.messages
+                        .add(&format!("The {victim_name} had nowhere to retreat!"));
                     self.destroy_organelle(victim);
                     return;
                 };
                 let sacrifice_name = self.actors[sacrifice].name;
                 self.messages.add(&format!(
-                    "The {victim_name} retreated into the nearby {sacrifice_name}, thereby avoiding death"
+                    "The {victim_name} ducks behind {}.",
+                    actors::with_article(sacrifice_name)
                 ));
                 victim = sacrifice;
             } else if actors::is_membrane_family(victim_kind) && monster_is_npc {
                 // KEPT from C# (§11.10): membranes never reach `check_and_save`,
                 // so a membrane beside a phase membrane is on its own.
                 if monster_armor > 0 && !actors::kills_armored_attackers(victim_kind) {
-                    self.messages.add(&format!(
-                        "The {monster_name} shrugs off the {victim_name}'s proteins"
-                    ));
+                    self.messages
+                        .add(&format!("The {monster_name} shrugs off the {victim_name}."));
                     self.destroy_organelle(victim);
                     self.cue(Cue::OrganelleLost);
                 } else {
                     self.messages.add(&format!(
-                        "The {monster_name} is impaled by sharp {victim_name} proteins!"
+                        "The {monster_name} is impaled on the {victim_name}!"
                     ));
                     self.kill_npc(monster);
                 }
@@ -77,7 +76,7 @@ impl Sim {
             } else if actors::is_organelle(victim_kind) {
                 if !self.check_and_save(monster, victim) {
                     self.messages
-                        .add(&format!("The {monster_name} destroys the {victim_name}"));
+                        .add(&format!("The {monster_name} destroys the {victim_name}."));
                     self.destroy_organelle(victim);
                     self.cue(Cue::OrganelleLost);
                 }
@@ -130,9 +129,8 @@ impl Sim {
             .adjacent(victim_pos)
             .find(|c| is_force_field(self, c));
         if let Some(field) = beside.or(long_reach) {
-            self.messages.add(&format!(
-                "An energy mantle force protects the {victim_name} from the {monster_name}"
-            ));
+            self.messages
+                .add(&format!("A force field saves the {victim_name}."));
             self.effect(EffectKind::Shielded, field, victim_pos);
             return true;
         }
@@ -154,13 +152,11 @@ impl Sim {
         let savior_pos = self.actors[savior].pos;
         self.swap_actors(savior, victim);
         self.messages.add(&format!(
-            "The {savior_name} rematerializes and protects the {victim_name} from the {monster_name}!"
+            "The {savior_name} takes the blow for the {victim_name}!"
         ));
         self.effect(EffectKind::Shielded, savior_pos, victim_pos);
         if actors::is_npc(monster_kind) {
-            self.messages.add(&format!(
-                "{monster_name} is killed by the rematerializing phase membrane!!"
-            ));
+            self.messages.add(&format!("It kills the {monster_name}!"));
             self.kill_npc(monster);
         }
         true

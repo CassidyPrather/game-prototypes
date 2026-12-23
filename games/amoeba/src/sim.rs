@@ -712,10 +712,7 @@ impl Sim {
                 self.move_cursor(dir);
                 false
             }
-            Command::Wait => {
-                self.messages.add("You wait.");
-                true
-            }
+            Command::Wait => true,
             Command::CycleNucleus { forward } => {
                 self.next_nucleus(if forward { 1 } else { -1 });
                 false
@@ -2004,14 +2001,11 @@ mod tests {
             let mut script = Rng::with_seed(seed ^ 0x5EED);
             for step in 0..400 {
                 let command = scripted_command(&mut script);
-                let before = sim.messages().lines().len();
+                let before = sim.messages().said();
                 sim.advance(Some(command));
-                let said = sim.messages().lines().len() - before;
-                // Waiting narrates the interface rather than the world, and its
-                // one line is the only one with nothing on the map behind it.
-                let narration = usize::from(command == Command::Wait);
+                let said = sim.messages().said() - before;
                 assert!(
-                    said <= narration || !sim.effects().is_empty(),
+                    said == 0 || !sim.effects().is_empty(),
                     "seed {seed} step {step}: {said} lines and nothing to see"
                 );
                 if sim.phase() != Phase::Playing {
