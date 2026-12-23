@@ -1,0 +1,19 @@
+[package]
+name = "bots"
+description = "Three players and a switch for every rule: does a game's play matter?"
+readme = "../../docs/NEW_GAME.md"
+keywords = ["game", "balance", "playtest"]
+categories = ["games"]
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+authors.workspace = true
+license.workspace = true
+repository.workspace = true
+publish.workspace = true
+
+[dependencies]
+fastrand.workspace = true
+
+[lints]
+workspace = true

@@ -18,5 +18,8 @@ game-shell.workspace = true
 pcm.workspace = true
 fastrand.workspace = true
 
+[dev-dependencies]
+bots.workspace = true
+
 [lints]
 workspace = true

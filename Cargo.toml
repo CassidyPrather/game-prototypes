@@ -74,6 +74,7 @@ quad-storage = "0.1"
 criterion = "0.7"
 game-shell = { path = "crates/game-shell" }
 git-version = { path = "crates/git-version" }
+bots = { path = "crates/bots" }
 pcm = { path = "crates/pcm" }
 wnrpg-core = { path = "crates/wnrpg-core" }
 wnrpg-lantern = { path = "crates/wnrpg-lantern" }
@@ -114,3 +115,9 @@ opt-level = "z"
 # Sand Nomad is turn-based too, and measured no slower to start this way.
 [profile.release.package.sand-nomad]
 opt-level = "s"
+
+# For ./scripts/bots.sh: fast code that links quickly.
+[profile.bots]
+inherits = "release"
+lto = false
+codegen-units = 16
