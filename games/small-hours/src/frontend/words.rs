@@ -18,7 +18,7 @@ const NIGHT_WORDS: [(&str, &str); NIGHTS.len()] = [
     ("Again", ""),
     (
         "Side to side",
-        "There is nowhere to run. A shade lines up with you before it closes in.",
+        "There is nowhere to run, but a shade at your corner steps sideways before it closes in.",
     ),
     (
         "One lantern, many",
@@ -34,7 +34,7 @@ const NIGHT_WORDS: [(&str, &str); NIGHTS.len()] = [
     ),
     (
         "Let it sleep",
-        "A shade never walks around a tree. In line with its light, it stays put.",
+        "A shade never walks around a tree. With its light straight past one, it stays put.",
     ),
     ("Three", "Two of you will not be enough tonight."),
     ("Small hours", ""),

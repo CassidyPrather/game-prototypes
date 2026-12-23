@@ -97,7 +97,7 @@ mod layout {
         /// The middle of the board, and the most room it can take.
         fn board(self) -> (Vec2, Vec2) {
             if self.upright {
-                let (above, below) = (self.top + 520.0, self.bottom - 330.0);
+                let (above, below) = (self.top + 545.0, self.bottom - 320.0);
                 let centre = vec2(400.0, f32::midpoint(above, below));
                 (centre, vec2(772.0, below - above))
             } else {
@@ -169,7 +169,7 @@ mod layout {
         pub fn words(self) -> Words {
             if self.upright {
                 Words {
-                    at: vec2(400.0, self.top + 320.0),
+                    at: vec2(400.0, self.top + 338.0),
                     centred: true,
                     width: 740.0,
                     title: 46.0,

@@ -1012,6 +1012,7 @@ fn caps(pen: &Pen, game: &Game, dawn: f32, kept: bool) {
             (Cap::Restart, _) => "restart",
             (Cap::Wait, _) => "wait",
             (Cap::Enter, Mode::Cold { .. }) => "again",
+            (Cap::Enter, Mode::Kept { .. }) if game.night + 1 == NIGHTS.len() => "night 1",
             (Cap::Enter, Mode::Kept { .. }) => "next",
             (Cap::Enter, _) => "to dawn",
         };
