@@ -54,6 +54,16 @@ const bytes = Uint8Array.from(text, (c) => c.charCodeAt(0));
 WebAssembly.compileStreaming = undefined;
 window.fetch = () => Promise.resolve({{ arrayBuffer: () => Promise.resolve(bytes.buffer) }});
 load("{slug}.wasm");
+// See-through drawing lets the page show through the canvas, so take the
+// status line away and put black behind it once the game is drawing.
+const canvas_ = document.getElementById("glcanvas");
+const waiting = setInterval(() => {{
+    if (typeof wasm_exports !== "undefined" && wasm_exports) {{
+        clearInterval(waiting);
+        status_.remove();
+        canvas_.style.background = "#000";
+    }}
+}}, 100);
 </script>
 </body>
 </html>
