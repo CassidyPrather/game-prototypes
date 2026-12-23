@@ -84,14 +84,20 @@ const START_MASS: usize = 6;
 const START_SPREAD: i32 = 4;
 /// Chambers tried, deepest first, before the map is given up on.
 const START_CHAMBERS: usize = 4;
-/// Nutrients scattered.
-const FOOD_AMT: i32 = 32;
+/// Nutrients scattered, which is four or five caches.
+///
+/// DELIBERATE CHANGE from C# (§2.1), which put 53 things on the floor: 32
+/// nutrients, 5 DNA, 8 wire and 8 plants. An amoeba could hoover up seven
+/// chloroplasts and five nuclei before it met anybody, and never be short of
+/// anything again. What is left is little enough that each one is worth a
+/// detour, and the rest of the amoeba has to be made out of humans.
+const FOOD_AMT: i32 = 18;
 /// DNA scattered.
-const DNA_AMT: i32 = 5;
+const DNA_AMT: i32 = 2;
 /// Barbed wire scattered.
-const WIRE_AMT: i32 = 8;
+const WIRE_AMT: i32 = 4;
 /// Plants scattered.
-const PLANT_AMT: i32 = 8;
+const PLANT_AMT: i32 = 2;
 /// Nearest and furthest a coil of wire is dropped from a gate, in steps of open
 /// floor rather than as the crow flies. The two can be nothing like
 /// each other — a cell three cells off can be a dozen steps round a wall — and
