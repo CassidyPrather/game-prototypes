@@ -3,7 +3,7 @@
 
 use std::process::ExitCode;
 
-use bots::{Known, Puzzle, Rng, puzzle};
+use bots::{Puzzle, Rng, puzzle};
 use small_hours::night::{Ground, MAX_KEEPERS, Step, World};
 use small_hours::nights::NIGHTS;
 
@@ -79,29 +79,19 @@ impl Nights {
 
 impl Puzzle for Nights {
     type Plan = Vec<Vec<Step>>;
-    const RULES: &'static [&'static str] = &["again", "lure", "touch", "trees", "embers"];
-    const LESSONS: usize = 2;
-    const KNOWN: &'static [Known] = &[
-        (
-            "again: what the game is about",
-            "Nights 3 to 6 need one keeper. Not fixed.",
-        ),
-        ("level 3 wins itself", "Enter, four times. Not fixed."),
-        ("level 3 is easy", "Not fixed."),
-        ("level 4 is easy", "Not fixed."),
-        ("level 5 is easy", "Not fixed."),
-        ("level 6 is easy", "Not fixed."),
-    ];
+    // Embers are still in the rules, but no night has more than one, so
+    // there is nothing to teach.
+    const RULES: &'static [&'static str] = &["again", "lure", "touch", "trees"];
+    /// Living it again, holding a shade still, and leading a crowd.
+    const LESSONS: usize = 3;
 
     fn without(&self, rule: &str) -> Self {
         let mut off = Self::new(rule != "trees");
         off.lure = rule != "lure";
         off.touch = rule != "touch";
         for night in &mut off.all {
-            match rule {
-                "embers" => night.embers = 1,
-                "again" => night.keepers = 1,
-                _ => {}
+            if rule == "again" {
+                night.keepers = 1;
             }
         }
         off

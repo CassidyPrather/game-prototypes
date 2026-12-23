@@ -1,83 +1,86 @@
-//! The nights, in order. Hand-made; nothing is rolled.
+//! The nights, in order. Nothing is rolled.
 //!
-//! Each is one thing to notice, then the things noticed so far in a tighter
-//! space. `par` is not a guess: the tests below search every night
-//! exhaustively and fail if a night can be kept with fewer keepers than it
-//! says, or cannot be kept with that many.
+//! The last night came first: it is the one worth playing the others for.
+//! Counting every way of keeping it ([`super::ideas`]) says what it takes.
+//! Nobody keeps it with one crowd to each keeper left out, nor with a first
+//! telling that ends well; hardly anybody without stepping back and forth on
+//! the spot, or without walking on after a lantern goes out; and one shade
+//! has to be left asleep. The nights before it teach those one at a time, and
+//! each of them is lost at least once before it can be kept.
 //!
-//! The maps were found with `examples/small_hours_lab.rs`, which prints a
-//! night's par and a way of keeping it; use it before changing one.
+//! `par` is not a guess: the tests below search every night exhaustively and
+//! fail if a night can be kept with fewer keepers than it says, or cannot be
+//! kept with that many. They fail too if a night can be kept without the idea
+//! it is there for.
+//!
+//! The maps were found with `examples/small_hours_forge.rs`, which rolls
+//! thousands and keeps those that need an idea, and chosen by eye.
 
 use super::night::Level;
 
 /// Every night of the game.
 pub const NIGHTS: [Level; 8] = [
-    // One shade, and room to walk. It comes for whoever is nearest; be
-    // nearest, and be somewhere else by the time it arrives.
+    // One from each side. A shade follows you, and the other puts the fire
+    // out: you cannot be in two places, until you are.
     Level {
-        rows: &["....s..", ".......", "..1....", ".3F2...", "..4...."],
-        hours: 6,
-        embers: 1,
-        par: 1,
-    },
-    // Two, from opposite corners. One keeper cannot be in both places, so
-    // the hearth goes out, and the night is lived again with two.
-    Level {
-        rows: &[
-            ".......", ".s.....", "...3...", "..2F1..", "...4...", ".....s.", ".......",
-        ],
+        rows: &[".......", "s.....s", "...3...", "..1F2..", "...4..."],
         hours: 6,
         embers: 1,
         par: 2,
     },
-    // Three, but from one side: a crowd follows one lantern as readily as
-    // one shade does.
+    // No room to run. A shade a step behind and a step aside lines up before
+    // it closes in, so stepping back and forth holds it where it is.
     Level {
-        rows: &[
-            ".......", ".....1.", "...2F..", "....34.", ".......", "s......", "s.s....",
-        ],
-        hours: 7,
+        rows: &["s...s", ".....", "..3..", ".1F2.", "..4.s"],
+        hours: 6,
         embers: 1,
-        par: 1,
-    },
-    // A second ember. The hearth can take one shade and stay lit, which
-    // makes the question which one to let it have.
-    Level {
-        rows: &[
-            ".......", "......s", "...2...", "s.4F1..", "...3...", "......s", ".......",
-        ],
-        hours: 7,
-        embers: 2,
-        par: 1,
-    },
-    // Trees. A shade walks straight at its light and does not go round;
-    // the one behind the tree is no trouble until somebody wakes it.
-    Level {
-        rows: &[
-            "s......", ".......", "...2...", "s#3F1..", "...4...", ".......", ".......",
-        ],
-        hours: 7,
-        embers: 1,
-        par: 1,
-    },
-    // The same, with three more coming from below and less room to lead
-    // them in without passing the sleeper.
-    Level {
-        rows: &[
-            ".......", "..#.#..", "....3..", "s#2F4..", "..1....", "s......", "...s...",
-        ],
-        hours: 8,
-        embers: 1,
-        par: 1,
-    },
-    // Five and two embers. Nobody can hold the whole south edge alone.
-    Level {
-        rows: &[
-            ".......", "#.2.3..", "...F...", "s..41..", "....#..", ".......", "s.s.s.s",
-        ],
-        hours: 8,
-        embers: 2,
         par: 2,
+    },
+    // Three from one side and one from the other. Splitting them evenly
+    // fails; one of you has to take the crowd.
+    Level {
+        rows: &[
+            "s......", "..1....", ".4F3...", "..2....", "s......", ".....s.", "s......",
+        ],
+        hours: 8,
+        embers: 1,
+        par: 2,
+    },
+    // Two on the first keeper's side. It will be caught between them. Walk
+    // it on as if somebody had taken one away, then be that somebody.
+    Level {
+        rows: &[".......", "s.3....", ".1F4...", "..2....", "s......"],
+        hours: 8,
+        embers: 1,
+        par: 2,
+    },
+    // Three from three sides. No sharing-out holds all night: one shade has
+    // to change hands.
+    Level {
+        rows: &[
+            "...s...", ".......", ".....s.", "..1....", ".3F2...", "..4....", ".s.....",
+        ],
+        hours: 8,
+        embers: 1,
+        par: 2,
+    },
+    // A shade asleep behind a tree, in the second keeper's row. Leaving
+    // toward the south wakes it, and a third is one too many.
+    Level {
+        rows: &[".......", "...4..#", "..3F2#s", "s..1..s", "......."],
+        hours: 7,
+        embers: 1,
+        par: 2,
+    },
+    // Four corners and three of you: two tellings in a row are lost on
+    // purpose.
+    Level {
+        rows: &[
+            "..s.s..", ".......", "...3...", "..1F2..", "...4...", ".......", ".s...s.",
+        ],
+        hours: 8,
+        embers: 1,
+        par: 3,
     },
     // Six, from everywhere, and a long night.
     Level {
@@ -92,6 +95,7 @@ pub const NIGHTS: [Level; 8] = [
 
 #[cfg(test)]
 mod tests {
+    use super::super::ideas::{self, Board, Idea, possible};
     use super::super::night::{Ground, MAX_KEEPERS, Step, kept};
     use super::super::solve;
     use super::*;
@@ -100,13 +104,13 @@ mod tests {
     /// lantern lit: all three marks.
     /// A slash separates the keepers; see [`Step::letter`].
     const WAYS: [&str; NIGHTS.len()] = [
-        "...EEE",
-        "..ENNN/..WEWE",
-        ".SSSENN",
-        "...EEWE",
-        "...N.EE",
-        "SEENEENN",
-        "WSWWWNNE/..EESSWE",
+        "...WES/...EES",
+        "...WES/.EWEWE",
+        "..EEEWEE/ESENEENN",
+        ".WEWEWES/..ENENNE",
+        "...EEEEW/S.EEEWEW",
+        "SWWEWEE/NE.....",
+        ".SEWEENN/...ENNNE/NWWSWSSS",
         ".NEEWEWEW/.WSWEWENE/E.EWEWEWE",
     ];
 
@@ -196,11 +200,10 @@ mod tests {
 
     #[test]
     fn no_night_keeps_itself() {
-        // Standing still loses, with as many keepers as the night needs:
-        // every night has to be played. (Enough bodies in the way can buy
-        // a night by themselves, and that costs every mark but one.)
+        // Standing still loses, with every keeper there is: a player who
+        // only sleeps through to dawn never keeps a night.
         for (i, level) in NIGHTS.iter().enumerate() {
-            for keepers in 1..=usize::from(level.par) {
+            for keepers in 1..=MAX_KEEPERS {
                 assert!(
                     !kept(level, &vec![Vec::new(); keepers]),
                     "night {} is kept by {keepers} doing nothing",
@@ -211,9 +214,63 @@ mod tests {
     }
 
     #[test]
+    fn every_night_is_lost_at_least_once() {
+        // Living it again beside yourself is what the game is about.
+        for (i, level) in NIGHTS.iter().enumerate() {
+            assert!(level.par >= 2, "night {} never rewinds", i + 1);
+        }
+    }
+
+    #[test]
+    fn the_first_telling_matters() {
+        // Sleeping through the first and playing only the last is no way out.
+        for (i, level) in NIGHTS.iter().enumerate() {
+            let board = Board::of(level);
+            let par = usize::from(level.par);
+            assert!(!possible(&board, par, Idea::FirstIdle), "night {}", i + 1);
+        }
+    }
+
+    #[test]
+    fn no_night_is_kept_without_its_idea() {
+        let ideas: [&[Idea]; NIGHTS.len()] = [
+            &[],
+            &[Idea::NoDance],
+            &[Idea::NoCrowd],
+            &[Idea::NoRescue, Idea::NoGhostWalk],
+            &[Idea::NoHandover],
+            &[Idea::Wake],
+            // Its idea is a third keeper, which its par already proves.
+            &[],
+            // And what the last night turns out to need of all that.
+            &[Idea::NoRescue, Idea::NoCrowd],
+        ];
+        for (i, (level, ideas)) in NIGHTS.iter().zip(ideas).enumerate() {
+            let board = Board::of(level);
+            for &idea in ideas {
+                let ways = possible(&board, usize::from(level.par), idea);
+                assert!(!ways, "night {} can be kept with {idea:?}", i + 1);
+            }
+        }
+    }
+
+    #[test]
+    fn the_sixth_nights_tree_is_what_makes_it_possible() {
+        let rows: Vec<String> = NIGHTS[5].rows.iter().map(|r| r.replace('#', ".")).collect();
+        let rows: Vec<&str> = rows.iter().map(String::as_str).collect();
+        let bare = Board::new(&rows, NIGHTS[5].hours, NIGHTS[5].embers);
+        assert!(!possible(&bare, 2, Idea::Free));
+    }
+
+    #[test]
     fn the_first_night_forgives_and_the_last_does_not() {
-        let first = solve::luck(&NIGHTS[0], 1, 2000, 1);
-        assert!(first > 0.25, "stumbling keeps the first night {first}");
+        // Whatever the first telling was, a second can nearly always save it.
+        let forgiven = ideas::open(
+            &Board::of(&NIGHTS[0]),
+            400,
+            &mut fastrand::Rng::with_seed(1),
+        );
+        assert!(forgiven >= 90, "{forgiven}% of first tellings leave a way");
         let last = &NIGHTS[NIGHTS.len() - 1];
         let stumbling = solve::luck(last, usize::from(last.par), 2000, 1);
         assert!(
