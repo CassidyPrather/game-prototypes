@@ -51,6 +51,7 @@ impl Letter {
     }
 }
 
+#[allow(clippy::option_if_let_else)] // Neither half fits on a line.
 fn alphabet() -> &'static BTreeMap<char, Letter> {
     static ALL: OnceLock<BTreeMap<char, Letter>> = OnceLock::new();
     ALL.get_or_init(|| {

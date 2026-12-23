@@ -7,7 +7,8 @@ use crate::bot;
 use crate::deck::{COMMAND, COMMS, ENGINE_LOW, ROOMS, bottom, top};
 use crate::game::{End, Game, Hatch, Health, Lamp, MACHINES, PEOPLE, ROLES, Side, Wear};
 use crate::odds::{self, Why};
-use crate::round::{Choice, Kind, Round, Trouble};
+use crate::round::{Choice, Kind, Moment, Roll, Round, Trouble};
+use crate::stakes::{Luck, Size, luck, stakes};
 use crate::words;
 
 const BREAKER: usize = 0;
@@ -372,7 +373,17 @@ fn nothing_gives_the_death_away() {
                     }
                 }
             }
-            g = bot::play(&g).game;
+            let round = bot::play(&g);
+            for m in &round.moments {
+                let said = words::quote(m).map(|q| q.means).unwrap_or_default();
+                let all = format!("{} {said}", words::callout(m).unwrap_or_default());
+                let silent = matches!(m.kind, Kind::Died(_) | Kind::Mourned(_) | Kind::Defected(_));
+                assert!(!silent || all.trim().is_empty(), "{all:?} is out loud");
+                for word in banned {
+                    assert!(!all.to_lowercase().contains(word), "{all:?} hints at it");
+                }
+            }
+            g = round.game;
         }
     }
 }
@@ -394,4 +405,88 @@ fn survey() {
         "{ends:?}, rounds at 10/50/90%: {} {} {}",
         rounds[30], rounds[150], rounds[270]
     );
+}
+
+#[test]
+fn a_light_switch_is_not_the_last_step_home() {
+    let moment = |g: &Game, who: usize, job: Job| -> Moment {
+        let mut after = g.clone();
+        let act = Act::Use(job);
+        let outcome = act::perform(&mut after, who, &act, true);
+        let odds = act::plan(g, who, act).odds.expect("it is a roll");
+        Moment {
+            beat: 0,
+            who: Some(who),
+            room: COMMAND,
+            kind: Kind::Did { act, outcome },
+            roll: Some(Roll {
+                rolled: 30,
+                won: true,
+                odds,
+            }),
+            before: g.clone(),
+            after,
+        }
+    };
+    let mut g = Game::new(3);
+    let lamp = stakes(&moment(&g, SPLICER, Job::Lamp(COMMAND)));
+    let first = stakes(&moment(&g, SPLICER, Job::Course));
+    g.course = 6;
+    let last = stakes(&moment(&g, SPLICER, Job::Course));
+    assert_eq!(lamp.size, Size::Aside);
+    assert_eq!(first.size, Size::Plain);
+    assert_eq!(last.size, Size::Splash);
+    assert!(last.good);
+}
+
+#[test]
+fn luck_is_only_called_luck_when_it_is() {
+    let roll = |total: i32, rolled: i32| {
+        luck(&Roll {
+            odds: odds::Odds::new(total),
+            rolled,
+            won: rolled <= total,
+        })
+    };
+    assert_eq!(roll(25, 10), Some(Luck::LongShot));
+    assert_eq!(roll(90, 95), Some(Luck::Fluke));
+    assert_eq!(roll(60, 58), Some(Luck::Hair));
+    assert_eq!(roll(60, 63), Some(Luck::SoClose));
+    assert_eq!(roll(60, 20), None);
+    assert_eq!(roll(60, 99), None);
+}
+
+/// What gets how much room, for tuning. Run it like [`survey`].
+#[test]
+#[ignore = "a survey, for reading"]
+fn weigh() {
+    let mut sizes = BTreeMap::new();
+    let mut kinds: BTreeMap<String, [u32; 4]> = BTreeMap::new();
+    let mut rounds = 0;
+    for seed in 0..60 {
+        let mut g = Game::new(seed);
+        while g.end.is_none() && g.round < 60 {
+            let r = bot::play(&g);
+            rounds += 1;
+            for m in &r.moments {
+                let size = stakes(m).size;
+                let loud = words::callout(m).filter(|_| size > Size::Plain);
+                if let Some(text) = loud.filter(|_| seed < 12) {
+                    println!("{seed}:{} {size:?} {text}", g.round);
+                }
+                *sizes.entry(size).or_insert(0) += 1;
+                let name = match &m.kind {
+                    Kind::Did { outcome, .. } => format!("{outcome:?}"),
+                    k => format!("{k:?}"),
+                };
+                let name = name.split([' ', '(']).next().unwrap_or("").to_owned();
+                kinds.entry(name).or_default()[size as usize] += 1;
+            }
+            g = r.game;
+        }
+    }
+    println!("{rounds} rounds, {sizes:?}");
+    for (k, n) in kinds {
+        println!("{k:14} {n:?}");
+    }
 }

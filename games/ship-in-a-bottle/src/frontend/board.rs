@@ -10,6 +10,7 @@ use wnrpg_heist::{Hatch, Health, Id, Machine, Odds, Side, words};
 
 use super::camera::ground;
 use super::desk::{Desk, show};
+use super::dial;
 use super::kit::{self, Align, Face, Kit, blend, corners, fade, icons, inset};
 use super::layout::{Layout, Shape};
 use super::palette::{PAPER, Palette};
@@ -59,7 +60,7 @@ const fn card_type(l: &Layout) -> Type {
             pad: 14.0,
             cols: 1,
             row: 38.0,
-            bar: 34.0,
+            bar: 58.0,
             text: 15.0,
             why: 20.0,
             go: 44.0,
@@ -69,7 +70,7 @@ const fn card_type(l: &Layout) -> Type {
             pad: 12.0,
             cols: 2,
             row: 38.0,
-            bar: 32.0,
+            bar: 48.0,
             text: 15.0,
             why: 19.0,
             go: 46.0,
@@ -79,7 +80,7 @@ const fn card_type(l: &Layout) -> Type {
             pad: 10.0,
             cols: 2,
             row: 34.0,
-            bar: 26.0,
+            bar: 36.0,
             text: 13.0,
             why: 16.0,
             go: 38.0,
@@ -737,7 +738,7 @@ impl Planning {
             }
         }
         if let Some((r, total)) = c.odds {
-            k.odds(r, total, if small { 14.0 } else { 18.0 });
+            dial::odds(k, r, total);
         }
         for (r, t, good) in &c.ends {
             let s = 11.0 * u;

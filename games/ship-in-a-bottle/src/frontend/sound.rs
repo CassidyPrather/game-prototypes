@@ -36,6 +36,15 @@ const REST: [&str; 17] = [
 ];
 const BEDS: [&str; 2] = ["hull", "note"];
 
+/// A sound to make, and how loud.
+pub type Cue = (&'static str, f32);
+
+/// One that is as loud as anything else on the page.
+#[must_use]
+pub const fn cue(name: &'static str) -> Cue {
+    (name, 0.75)
+}
+
 fn all() -> impl Iterator<Item = &'static str> {
     PIPS.into_iter()
         .flatten()
@@ -111,7 +120,7 @@ impl Sounds {
     }
 
     /// One frame of it. `hush` is the moment before something lands.
-    pub fn update(&mut self, g: &Game, cues: &[&'static str], quiet: bool, hush: bool, dt: f32) {
+    pub fn update(&mut self, g: &Game, cues: &[Cue], quiet: bool, hush: bool, dt: f32) {
         self.look();
         if !self.awake {
             return;
@@ -149,9 +158,8 @@ impl Sounds {
             self.play(CREAKS[low], false, wet.min(3.0).mul_add(0.12, 0.2));
         }
         if !quiet {
-            for c in cues {
-                let volume = if c.starts_with("pip") { 0.5 } else { 0.75 };
-                self.play(c, false, volume);
+            for (name, volume) in cues {
+                self.play(name, false, *volume);
             }
         }
     }

@@ -12,8 +12,10 @@ mod assets;
 mod board;
 mod camera;
 mod cast;
+mod cry;
 mod deep;
 mod desk;
+mod dial;
 mod emblem;
 mod eye;
 mod front;
@@ -61,7 +63,7 @@ enum Screen {
 /// What came of a frame.
 #[derive(Default)]
 struct Step {
-    cues: Vec<&'static str>,
+    cues: Vec<sound::Cue>,
     /// A panel is about to hit something.
     hush: bool,
     /// A setting to change.
@@ -221,7 +223,7 @@ impl Game {
         if let Some(f) = &mut t.front {
             let pick = f.update(&desk, input, window, l.room);
             if let Some(pick) = pick {
-                out.cues.push("tick");
+                out.cues.push(sound::cue("tick"));
                 match pick {
                     Pick::Play => t.front = None,
                     Pick::Again => {
@@ -238,11 +240,11 @@ impl Game {
                 let corner = p.corner_at();
                 if input.tapped(corner) || (input.key(KeyCode::Escape) && !p.open()) {
                     t.front = Some(Front::new(&t.ship, true, &desk));
-                    out.cues.push("panel");
+                    out.cues.push(sound::cue("panel"));
                     return out;
                 }
                 let done = p.update(&desk, input, &l, dt);
-                out.cues.extend(p.noise);
+                out.cues.extend(p.noise.map(sound::cue));
                 let plans = match done {
                     Done::Play(plans) => Some(plans),
                     Done::Not if self.auto => Some(bot::everybody(&t.ship, bot::plan(&t.ship))),
@@ -286,12 +288,16 @@ impl Game {
             }
             Screen::Talk(talk) => {
                 let done = talk.update(&desk, input, window, dt);
-                out.cues.extend(&talk.cues);
+                out.cues.extend(talk.cues.iter().map(|c| (*c, 0.5)));
                 done.then(|| Screen::Plan(Box::new(Planning::new(t.ship.clone()))))
             }
         };
         if let Some(s) = next {
             t.screen = s;
+            // Its pictures are taken before it is looked at.
+            if let Screen::Plan(p) = &mut t.screen {
+                p.update(&desk, &input::Input::default(), &l, 0.0);
+            }
         }
         out
     }

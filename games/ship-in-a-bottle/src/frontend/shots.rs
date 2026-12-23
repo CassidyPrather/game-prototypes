@@ -13,6 +13,7 @@ use wnrpg_heist::act::{Act, Demand, Mark, Mend, Outcome};
 use wnrpg_heist::deck::{self, DOORS, Ground, ROOMS, RoomId, Tile};
 use wnrpg_heist::game::{End, Lamp, PEOPLE, ROLES, room_near};
 use wnrpg_heist::round::{Choice, Kind, Moment, Stop, Trouble};
+use wnrpg_heist::stakes::{Size, stakes};
 use wnrpg_heist::{Game, Health, Id};
 
 use super::camera::{Camera, LAMPS, floor, ground};
@@ -187,6 +188,26 @@ struct Style {
     front: f32,
 }
 
+impl Style {
+    /// Level and well back for what does not matter. For what does, close,
+    /// low, and leaning.
+    fn worth(self, size: Size) -> Self {
+        let (tall, height, roll, wide) = match size {
+            Size::Aside => (1.12, 1.0, 0.2, 0.0),
+            Size::Plain => (1.0, 1.0, 0.7, 0.0),
+            Size::Big => (0.94, 0.85, 1.3, 3.0),
+            Size::Splash => (0.88, 0.6, 1.7, 8.0),
+        };
+        Self {
+            tall: self.tall * tall,
+            height: self.height * height,
+            roll: self.roll * roll,
+            fov: self.fov + wide,
+            ..self
+        }
+    }
+}
+
 const CLOSE: Style = Style {
     tall: 1.25,
     height: 1.4,
@@ -248,8 +269,15 @@ fn place(
     aspect: f32,
     lean: f32,
 ) -> Camera {
-    // Somebody a long way off is a voice from out of the picture.
-    let b = b.map(|b| a + (b - a).clamp_length_max(reach(aspect)));
+    // Somebody a long way off is a voice from out of the picture, which only
+    // leaves room on that side for them.
+    let b = b.map(|b| {
+        if b.distance(a) > reach(aspect) {
+            a + (b - a).clamp_length_max(0.9)
+        } else {
+            b
+        }
+    });
     let middle = b.map_or(a, |b| a.lerp(b, 0.5));
     let apart = b.map_or(Vec3::ZERO, |b| (b - a) * vec3(1.0, 1.0, 0.0));
     let span = apart.length();
@@ -479,12 +507,19 @@ pub fn shot(m: &Moment, tall: &Heights, aspect: f32, n: usize) -> Shot {
         Kind::Flooded { .. } | Kind::Loomed(_) | Kind::Struck { .. } | Kind::Ended(_) => room(m),
     };
     let lean = if n % 2 == 0 { 1.0 } else { -1.0 };
+    let style = match m.kind {
+        // These have a way of looking that is theirs.
+        Kind::Interrupted { .. } | Kind::Died(_) | Kind::Mourned(_) | Kind::Defected(_) => {
+            draft.style
+        }
+        _ => draft.style.worth(stakes(m).size),
+    };
     let mut camera = place(
         g,
         draft.subject,
         draft.face,
         draft.other,
-        draft.style,
+        style,
         aspect,
         lean,
     );
@@ -1357,6 +1392,12 @@ impl Shot {
         for t in &mut self.tracks {
             t.cells = vec![(0.0, Clip::Bust(look), 0)];
         }
+    }
+
+    /// Who has a part in it, in the order [`Shot::people`] has them.
+    #[must_use]
+    pub fn cast(&self) -> Vec<Id> {
+        self.poses(self.key).iter().map(|p| p.who).collect()
     }
 
     /// Where in the picture everybody is at its key pose, 0 to 1: the box

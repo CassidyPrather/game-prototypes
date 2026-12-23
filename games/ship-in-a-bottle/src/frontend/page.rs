@@ -1,8 +1,10 @@
 //! A round, drawn as a page: one panel at a time, left to right and down.
 //!
-//! The rules hand over a list of moments. The dull ones are merged or left
-//! out, the rest are laid out in rows, and each lands, plays and holds still
-//! before the next one starts. When something goes wrong for a hijacker the
+//! The rules hand over a list of moments, and say what each is worth. The
+//! dull ones are merged or left out, the rest are laid out in rows, and each
+//! lands, plays and holds still before the next one starts. How much room it
+//! gets, how hard it lands, how loud it is and whether anybody shouts about
+//! it all follow from what it is worth. When something goes wrong for a hijacker the
 //! page stops on that panel and asks how it goes.
 
 use macroquad::color::{Color, WHITE};
@@ -12,24 +14,37 @@ use macroquad::shapes::draw_rectangle;
 use wnrpg_heist::act::{Act, Mend, Outcome};
 use wnrpg_heist::game::PEOPLE;
 use wnrpg_heist::round::{Ask, Choice, Kind, Moment, Roll, Stop, Trouble, Way};
-use wnrpg_heist::{Game, Id, Round, Side, bot, words};
+use wnrpg_heist::stakes::{Size, Stakes, stakes};
+use wnrpg_heist::words::{self, Quote};
+use wnrpg_heist::{Game, Id, Round, Side, bot};
+
+use super::cry::{self, Tone};
 
 use super::desk::Desk;
+use super::dial;
 use super::input::Input;
-use super::kit::{self, Align, Face, Kit, corners, fade, inset};
+use super::kit::{self, Align, Face, Kit, fade, inset};
 use super::layout::{Shape, shape, unit};
 use super::letters;
 use super::palette::{PAPER, Palette};
 use super::printer::View;
 use super::scene;
 use super::shots::{self, Bang, Heights, Shot};
-use super::sound;
+use super::sound::{self, Cue};
 
 /// A page never has more than this many.
 const PANELS: usize = 8;
 
 /// How long after a panel starts in before what is in it starts to move.
-const WAIT: f32 = 0.3;
+/// The more there is riding on it, the longer everybody holds their breath.
+const fn wait(m: &Moment, size: Size) -> f32 {
+    match (size, m.roll.is_some()) {
+        (Size::Aside, _) => 0.12,
+        (Size::Plain, _) | (_, false) => 0.3,
+        (Size::Big, true) => 0.55,
+        (Size::Splash, true) => 0.95,
+    }
+}
 
 /// How a panel comes in.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -38,6 +53,8 @@ enum Entrance {
     Slide,
     Drop,
     Tilt,
+    /// It is just there, like the panel before it.
+    Appear,
 }
 
 /// Where something is put: turned about a middle, grown, and moved.
@@ -71,19 +88,35 @@ struct Panel {
     lean: f32,
     /// Seconds since it started in.
     age: f32,
+    /// How long everybody in it waits before doing anything.
+    wait: f32,
+    stakes: Stakes,
     roll: Option<Roll>,
     side: Side,
-    stamp: Option<String>,
-    /// Which bottom corner the stamp goes in: 0 left, 1 right.
-    stamp_at: f32,
-    /// Runes in a balloon.
-    speech: Option<&'static str>,
-    /// Which side the balloon is on.
-    left: bool,
+    /// Something lettered over it.
+    words: Option<Words>,
+    said: Option<Said>,
     sound: Option<&'static str>,
     sounded: bool,
     /// The page stops here.
     asks: bool,
+}
+
+/// Words over a panel, and where there is room for them: 0 to 1 across the
+/// panel, and down.
+struct Words {
+    text: String,
+    room: Rect,
+    tone: Tone,
+}
+
+/// Somebody saying something.
+struct Said {
+    quote: Quote,
+    /// Whether the balloon is on the left.
+    left: bool,
+    /// Whose mouth it is coming out of, in the panel.
+    mouth: Option<Vec2>,
 }
 
 impl Panel {
@@ -96,12 +129,45 @@ impl Panel {
 
     /// Seconds into its shot.
     fn time(&self) -> f32 {
-        (self.age - WAIT).clamp(0.0, self.shot.key + 0.8)
+        (self.age - self.wait).clamp(0.0, self.shot.key + 0.8)
     }
 
     /// When the next one can start.
     fn landed(&self) -> f32 {
-        (WAIT + self.shot.key + 0.3).clamp(1.1, 2.9)
+        let end = self.wait + self.shot.key;
+        match self.stakes.size {
+            Size::Aside => (end + 0.1).clamp(0.6, 1.4),
+            Size::Plain => (end + 0.3).clamp(1.1, 2.6),
+            Size::Big => (end + 0.65).clamp(1.6, 3.2),
+            Size::Splash => (end + 1.1).clamp(2.3, 4.2),
+        }
+    }
+
+    /// How hard it hits, if it hits anything.
+    const fn force(&self) -> f32 {
+        if !self.shot.kick {
+            return 0.0;
+        }
+        match self.stakes.size {
+            Size::Aside => 0.0,
+            Size::Plain => 0.45,
+            Size::Big => 1.0,
+            Size::Splash => 1.8,
+        }
+    }
+
+    const fn loud(&self) -> f32 {
+        match self.stakes.size {
+            Size::Aside => 0.3,
+            Size::Plain => 0.55,
+            Size::Big => 0.8,
+            Size::Splash => 1.0,
+        }
+    }
+
+    /// Whether its words are part of the drawing, instead of a caption.
+    fn cries(&self) -> bool {
+        self.stakes.size >= Size::Big
     }
 }
 
@@ -148,7 +214,7 @@ pub struct Page {
     hovers: bool,
     turn: usize,
     /// Sounds this frame.
-    pub cues: Vec<&'static str>,
+    pub cues: Vec<Cue>,
 }
 
 /// What a moment is worth showing, against the others.
@@ -214,39 +280,58 @@ fn worth(m: &Moment, later: &[Moment]) -> i32 {
 }
 
 /// How wide a panel wants to be, against the others in its row.
-const fn weight(m: &Moment) -> f32 {
-    match &m.kind {
-        Kind::Walked { stopped, .. } if !matches!(stopped, Some(Stop::Ambushed(_))) => 1.0,
-        Kind::Turned { .. } | Kind::Flooded { .. } | Kind::Staggered(_) => 1.0,
-        Kind::Did {
-            act: Act::Focus | Act::Busy,
-            ..
-        } => 0.9,
-        Kind::Interrupted { .. } | Kind::Chose { .. } | Kind::Struck { .. } => 1.7,
-        Kind::Loomed(_) | Kind::BeaconSent | Kind::Died(_) | Kind::Mourned(_) => 2.1,
-        Kind::Defected(_) => 9.0,
-        _ if m.roll.is_some() => 1.5,
-        _ => 1.2,
+const fn weight(size: Size) -> f32 {
+    match size {
+        Size::Aside => 0.8,
+        Size::Plain => 1.25,
+        Size::Big => 1.9,
+        Size::Splash => 3.0,
     }
 }
 
-const fn entrance(k: &Kind) -> Entrance {
-    match k {
-        Kind::Walked { stopped: None, .. } | Kind::Defected(_) => Entrance::Slide,
-        Kind::Interrupted { .. }
-        | Kind::Staggered(_)
-        | Kind::Did {
-            outcome: Outcome::Refused(_) | Outcome::Slipped(_) | Outcome::Caught(_),
-            ..
-        } => Entrance::Tilt,
-        Kind::Did {
-            act: Act::Engage(_) | Act::Shoot(_) | Act::Breach(_) | Act::Order(..),
-            ..
-        }
-        | Kind::Walked { .. }
-        | Kind::Chose { .. }
-        | Kind::Struck { .. } => Entrance::Slam,
-        _ => Entrance::Drop,
+/// How tall a row with one of these in it wants to be, against the others.
+const fn height(size: Size) -> f32 {
+    match size {
+        Size::Aside => 0.7,
+        Size::Plain => 1.0,
+        Size::Big => 1.2,
+        Size::Splash => 1.65,
+    }
+}
+
+const fn entrance(k: &Kind, s: Stakes) -> Entrance {
+    if matches!(k, Kind::Interrupted { .. }) {
+        return Entrance::Tilt;
+    }
+    match s.size {
+        Size::Aside => Entrance::Appear,
+        _ if matches!(k, Kind::Defected(_)) => Entrance::Slide,
+        _ if matches!(k, Kind::Died(_) | Kind::Mourned(_)) => Entrance::Appear,
+        Size::Plain if s.good => Entrance::Slide,
+        Size::Plain => Entrance::Tilt,
+        Size::Big | Size::Splash => match k {
+            Kind::Loomed(_) | Kind::Flooded { .. } | Kind::BeaconSent => Entrance::Drop,
+            _ => Entrance::Slam,
+        },
+    }
+}
+
+/// Whose moment it was.
+fn tone(m: &Moment, s: Stakes) -> Tone {
+    let ours = m
+        .who
+        .is_some_and(|w| m.before.people[w].side == Side::Hijackers);
+    if s.good {
+        return Tone::Ours;
+    }
+    match &m.kind {
+        Kind::Did { outcome, .. } => match outcome {
+            Outcome::Caught(_) | Outcome::Slipped(_) => Tone::Theirs,
+            _ if ours => Tone::Trouble,
+            _ => Tone::Theirs,
+        },
+        Kind::Walked { .. } | Kind::BeaconSent => Tone::Theirs,
+        _ => Tone::Trouble,
     }
 }
 
@@ -310,25 +395,6 @@ const fn bang(k: &Kind) -> Option<&'static str> {
     })
 }
 
-const fn speech(k: &Kind) -> Option<&'static str> {
-    match k {
-        Kind::Did {
-            act: Act::Order(..),
-            outcome: Outcome::Refused(_),
-        } => Some("mi na denpa"),
-        Kind::Did {
-            act: Act::Order(..),
-            ..
-        } => Some("ko sisti"),
-        Kind::Chose {
-            choice: Choice::CallFriend(_),
-            ..
-        } => Some("ko sidju mi"),
-        Kind::Flooded { level: 2.., .. } => Some("lo djacu"),
-        _ => None,
-    }
-}
-
 impl Page {
     #[must_use]
     pub fn new(mut round: Round, auto: bool) -> Self {
@@ -379,12 +445,18 @@ impl Page {
     pub fn hush(&self) -> bool {
         let p = self.shown.checked_sub(1).and_then(|i| self.panels.get(i));
         p.is_some_and(|p| {
-            let left = WAIT + p.shot.turn - p.age;
-            p.shot.kick && (0.0..0.12).contains(&left)
+            let left = p.wait + p.shot.turn - p.age;
+            let long = if p.stakes.size == Size::Splash {
+                0.3
+            } else {
+                0.12
+            };
+            p.cries() && p.shot.kick && (0.0..long).contains(&left)
         })
     }
 
     /// Lay out everything that has happened since the last time.
+    #[allow(clippy::too_many_lines)] // Choosing, then rows, then heights.
     fn lay(&mut self) {
         let all = &self.round.moments;
         let new: Vec<usize> = (self.used..all.len()).collect();
@@ -430,8 +502,9 @@ impl Page {
         } else {
             (18.0 * u, 10.0 * u)
         };
-        let most = if tall { 2.1 } else { 4.6 };
-        let weights: Vec<f32> = chosen.iter().map(weight).collect();
+        let most = if tall { 2.2 } else { 4.6 };
+        let sizes: Vec<Size> = chosen.iter().map(|m| stakes(m).size).collect();
+        let weights: Vec<f32> = sizes.iter().map(|&s| weight(s).min(most)).collect();
         let edges = (edge, w - edge);
         // The last row may have been left with room on the end of it.
         let mut from = 0;
@@ -445,34 +518,40 @@ impl Page {
             let end = (edges.1, edges.1);
             self.row(&chosen[..from], (o.left, end), (o.y, o.high));
         }
-        let rows = rows(&weights[from..], most);
+        let rows = rows(&sizes[from..], most);
         let top = if self.panels.is_empty() {
             edge
         } else {
             self.foot + gap
         };
+        let tallest = |row: &std::ops::Range<usize>| {
+            let all = sizes[from..][row.clone()].iter();
+            all.map(|&s| height(s)).fold(0.7, f32::max)
+        };
         let n = rows.len() as f32;
-        let even = gap.mul_add(-(n - 1.0), h - top - edge) / n;
+        let all: f32 = rows.iter().map(tallest).sum();
+        let even = gap.mul_add(-(n - 1.0), h - top - edge) / all;
         let usual = if tall {
-            if asks { 0.0 } else { even }.clamp(165.0 * u, 260.0 * u)
+            if asks { 0.0 } else { even }.clamp(168.0 * u, 230.0 * u)
         } else if asks {
-            h * 0.43
+            h * 0.4
         } else {
-            even.clamp(h * 0.3, h * 0.62)
+            even.clamp(h * 0.3, h * 0.46)
         };
         let mut y = top;
         let count = rows.len();
         for (n, row) in rows.into_iter().enumerate() {
-            let row = row.start + from..row.end + from;
             if row.is_empty() {
                 continue;
             }
+            let grow = tallest(&row);
+            let row = row.start + from..row.end + from;
             let high = match chosen[row.start].kind {
                 Kind::Defected(_) if tall => h * 0.6,
                 Kind::Defected(_) => edge.mul_add(-2.0, h),
-                _ => usual,
+                _ => (usual * grow).min(edge.mul_add(-2.0, h)),
             };
-            let total: f32 = weights[row.clone()].iter().sum();
+            let total: f32 = cells(&sizes[row.clone()]).iter().map(|c| c.1).sum();
             // A row that stops to ask only takes what it needs, and what
             // comes of it goes on the end.
             let part = (total / (most * 0.63)).min(1.0);
@@ -505,34 +584,45 @@ impl Page {
         let u = unit(self.window.x, self.window.y);
         let tall = shape(self.window.x, self.window.y) == Shape::Tall;
         let gap = if tall { 7.0 } else { 10.0 } * u;
-        let total: f32 = all.iter().map(weight).sum();
+        let sizes: Vec<Size> = all.iter().map(|m| stakes(m).size).collect();
+        let cells = cells(&sizes);
+        let total: f32 = cells.iter().map(|c| c.1).sum();
         let before = self.panels.len();
         let (from, to) = (f32::midpoint(start.0, start.1), f32::midpoint(end.0, end.1));
         let mut left = start;
         let mut sum = 0.0;
-        for (i, m) in all.iter().enumerate() {
-            sum += weight(m);
+        let last = cells.len() - 1;
+        for (i, (cell, wide)) in cells.into_iter().enumerate() {
+            sum += wide;
             // The gutters slant, one way and then the other.
             let way = if (i + before) % 2 == 0 { -1.0 } else { 1.0 };
             let s = way * (high * 0.09).min(26.0 * u);
             let x = (to - from).mul_add(sum / total, from);
-            let right = if i + 1 == all.len() {
+            let right = if i == last {
                 end
             } else {
                 (x + s - gap * 0.5, x - s - gap * 0.5)
             };
-            let quad = vec![
-                vec2(left.0, y),
-                vec2(right.0, y),
-                vec2(right.1, y + high),
-                vec2(left.1, y + high),
-            ];
-            let panel = self.panel(m, quad, before + i);
-            self.panels.push(panel);
+            // Small things one above another, beside something that matters.
+            let n = cell.len() as f32;
+            let each = gap.mul_add(-(n - 1.0), high) / n;
+            for (j, at) in cell.enumerate() {
+                let top = (each + gap) * j as f32;
+                let along = |e: (f32, f32), t: f32| (e.1 - e.0).mul_add(t / high, e.0);
+                let quad = vec![
+                    vec2(along(left, top), y + top),
+                    vec2(along(right, top), y + top),
+                    vec2(along(right, top + each), y + top + each),
+                    vec2(along(left, top + each), y + top + each),
+                ];
+                let panel = self.panel(&all[at], quad, before + at);
+                self.panels.push(panel);
+            }
             left = (right.0 + gap, right.1 + gap);
         }
     }
 
+    #[allow(clippy::too_many_lines)] // Everything that goes in it, one at a time.
     fn panel(&mut self, m: &Moment, quad: Vec<Vec2>, n: usize) -> Panel {
         let low = quad.iter().copied().fold(quad[0], Vec2::min);
         let high = quad.iter().copied().fold(quad[0], Vec2::max);
@@ -544,8 +634,15 @@ impl Page {
             Kind::Staggered(_) => 0.02,
             _ => 0.0,
         };
+        let u = unit(self.window.x, self.window.y);
+        let worth = stakes(m);
         // One or two to a page, or they stop being loud.
-        let noisy = bang(&m.kind).filter(|_| self.bangs < 2);
+        let room = match worth.size {
+            Size::Aside => 0,
+            Size::Plain => 1,
+            Size::Big | Size::Splash => 2,
+        };
+        let noisy = bang(&m.kind).filter(|_| self.bangs < room);
         self.bangs += usize::from(noisy.is_some());
         let side = m.who.map_or(Side::Crew, |w| m.before.people[w].side);
         // Words and noises go where nobody's face is.
@@ -570,18 +667,51 @@ impl Page {
         };
         // As wide as they are for the shape of the panel.
         let across = |w: f32| (w / aspect).min(0.9);
+        let px = high - low;
         if m.roll.is_some() {
-            free(vec2(across(0.6), 0.16), &[vec2(0.0, 0.0)]);
+            free(
+                dial::room(worth.size) * u * small(px.y, u) / px,
+                &[vec2(0.0, 0.0)],
+            );
         }
-        let stamp = words::stamp(&m.kind);
-        let long = stamp.as_ref().map_or(0.0, |s| s.len() as f32);
-        let stamp_at = free(
-            vec2(across(long.mul_add(0.045, 0.1)), 0.17),
-            &[vec2(1.0, 1.0), vec2(0.0, 1.0)],
-        );
-        let speech = speech(&m.kind).filter(|_| !people.is_empty());
-        let left = speech.is_none()
-            || free(vec2(across(0.75), 0.3), &[vec2(0.0, 0.0), vec2(1.0, 0.0)]).x < 0.5;
+        let quote = words::quote(m).filter(|_| !people.is_empty());
+        let said = quote.map(|quote| {
+            let em = balloon_size(px.y, u);
+            let long = letters::wide(quote.runes) * em * 0.075;
+            let long = long.max(quote.means.chars().count() as f32 * em * 0.62) + em * 1.8;
+            let room = (vec2(long, em * 4.3) * u / px).min(vec2(0.9, 0.6));
+            let at = free(room, &[vec2(0.06, 0.1), vec2(0.94, 0.1)]);
+            let mouth = shot.cast().iter().position(|&w| w == quote.who);
+            let mouth = mouth.and_then(|i| people.get(i)).map(|p| p.0.center());
+            Said {
+                quote,
+                left: at.x < 0.5,
+                mouth,
+            }
+        });
+        let words = words::callout(m).map(|text| {
+            let long = text.chars().count() as f32;
+            let (big, spots): (Vec2, &[Vec2]) = match worth.size {
+                Size::Aside | Size::Plain => (
+                    vec2(across(long.mul_add(0.04, 0.06)), 0.16),
+                    &[vec2(0.0, 1.0), vec2(1.0, 1.0)],
+                ),
+                Size::Big => (
+                    vec2(across(1.15).min(0.72), 0.33),
+                    &[vec2(0.98, 0.98), vec2(0.02, 0.98), vec2(0.98, 0.02)],
+                ),
+                Size::Splash => (
+                    vec2(across(1.5).min(0.6), 0.44),
+                    &[vec2(1.0, 1.0), vec2(0.0, 1.0), vec2(1.0, 0.0)],
+                ),
+            };
+            let at = free(big, spots);
+            Words {
+                text,
+                room: boxed(at, big),
+                tone: tone(m, worth),
+            }
+        });
         if let Some(text) = noisy {
             // Behind everybody, so it can be as big as it is loud.
             let long = letters::wide(text) / letters::DEEP * 1.25;
@@ -606,15 +736,15 @@ impl Page {
             });
         }
         Panel {
-            stamp_at: stamp_at.x,
-            left,
-            entrance: entrance(&m.kind),
+            wait: wait(m, worth.size),
+            entrance: entrance(&m.kind, worth),
+            stakes: worth,
             lean,
             age: 0.0,
             roll: m.roll.clone(),
             side,
-            stamp,
-            speech,
+            words,
+            said,
             sound: heard(&m.kind),
             sounded: false,
             asks: interrupted && self.round.ask().is_some(),
@@ -655,10 +785,10 @@ impl Page {
         }
         for p in &mut self.panels[..self.shown] {
             p.age += dt;
-            let key = WAIT + p.shot.turn.min(p.shot.key);
+            let key = p.wait + p.shot.turn.min(p.shot.key);
             if !p.sounded && p.age >= key {
                 p.sounded = true;
-                self.cues.extend(p.sound);
+                self.cues.extend(p.sound.map(|s| (s, p.loud())));
             }
         }
         if let Some((_, t)) = &mut self.settling {
@@ -687,7 +817,8 @@ impl Page {
 
     /// Bring the next panel in.
     fn start(&mut self) {
-        self.cues.push(sound::LAND[self.shown.min(7)]);
+        let loud = self.panels[self.shown].loud();
+        self.cues.push((sound::LAND[self.shown.min(7)], loud));
         self.shown += 1;
     }
 
@@ -701,7 +832,7 @@ impl Page {
         let skipped = skip && p.age < wait;
         if skipped {
             // To its key pose, at once.
-            p.age = p.age.max(WAIT + p.shot.key + 0.3);
+            p.age = p.age.max(p.wait + p.shot.key + 0.3);
         }
         if p.age < wait && !skipped {
             return false;
@@ -715,7 +846,7 @@ impl Page {
                     choice: 0,
                     out: 0.0,
                 });
-                self.cues.push("stop");
+                self.cues.push(sound::cue("stop"));
                 return false;
             }
         }
@@ -771,7 +902,7 @@ impl Page {
         if let Some(i) = pick {
             self.settling = Some((a.panel, 1.0));
             self.asking = None;
-            self.cues.push("tick");
+            self.cues.push(sound::cue("tick"));
             self.round.choose(i);
             self.round.run();
             self.lay();
@@ -857,17 +988,29 @@ impl Page {
                 Entrance::Drop => {
                     pose.by.y -= (1.0 - over) * (r.y - self.scroll + r.h).max(h * 0.3);
                 }
+                Entrance::Appear => pose.grow = 0.04f32.mul_add(out - 1.0, 1.0),
                 Entrance::Tilt => {
                     pose.by.x -= (1.0 - over) * (r.x + r.w);
                     pose.turn -= (1.0 - out) * 0.3;
                 }
             }
-            // Something hits something, and the page feels it.
-            let since = p.age - WAIT - p.shot.turn;
-            if p.shot.kick && (0.0..0.28).contains(&since) {
-                let k = (1.0 - since / 0.28) * h * 0.012;
-                let n = (since * 45.0).floor();
-                pose.by += vec2((n * 2.4).sin(), (n * 3.7).cos()) * k;
+            // Something hits something, and its panel feels it. If it was
+            // big enough, so does the page.
+            let hit = |p: &Panel| {
+                let since = p.age - p.wait - p.shot.turn;
+                let long = 0.28;
+                if p.force() > 0.0 && (0.0..long).contains(&since) {
+                    let k = (1.0 - since / long) * h * 0.012 * p.force();
+                    let n = (since * 45.0).floor();
+                    vec2((n * 2.4).sin(), (n * 3.7).cos()) * k
+                } else {
+                    Vec2::ZERO
+                }
+            };
+            pose.by += hit(p);
+            let last = self.shown.saturating_sub(1);
+            if i != last && self.panels[last].stakes.size == Size::Splash {
+                pose.by += hit(&self.panels[last]) * 0.5;
             }
         }
         // Being asked about, it comes forward.
@@ -914,7 +1057,7 @@ impl Page {
                     Shape::Wide => {
                         let why = a.ask.ways.iter().filter_map(|w| w.odds.as_ref());
                         let why = why.map(|o| o.why.len()).max().unwrap_or(0) as f32;
-                        let ch = why.min(6.0).mul_add(19.0, 206.0) * u;
+                        let ch = why.min(6.0).mul_add(19.0, 230.0) * u;
                         let cw = 262.0 * u;
                         let x = (cw + 16.0 * u).mul_add(f - n as f32, w - 34.0 * u);
                         Rect::new(x, h - ch - 34.0 * u, cw, ch)
@@ -951,21 +1094,37 @@ impl Page {
         for i in (0..self.shown).filter(|&i| Some(i) != front) {
             self.draw_panel(desk, &k, i);
         }
+        // Whatever is shouted is over the panels, and may be over their
+        // edges.
+        for i in (0..self.shown).filter(|&i| Some(i) != front) {
+            self.draw_words(desk, &k, i);
+        }
         if let Some(i) = front.filter(|&i| i < self.shown) {
             if let Some(a) = &self.asking {
                 draw_rectangle(0.0, 0.0, w, h, fade(desk.ink.ink, 0.55 * a.out));
             }
             self.draw_panel(desk, &k, i);
+            self.draw_words(desk, &k, i);
         }
         if let Some(a) = &self.asking {
             self.draw_ask(desk, &k, a);
         } else if self.done() && !self.auto {
             let u = k.u;
-            // Over the last stamp, if that has the corner.
+            // Over the last words, if they have the corner.
+            let r = Rect::new(w - 118.0 * u, h - 62.0 * u, 100.0 * u, 46.0 * u);
             let last = self.panels.last();
-            let last = last.filter(|p| p.stamp.is_some() && p.stamp_at > 0.5);
-            let lift = last.map_or(0.0, |p| p.frame().h.mul_add(0.22, 10.0 * u).min(64.0 * u));
-            let r = Rect::new(w - 118.0 * u, h - 62.0 * u - lift, 100.0 * u, 46.0 * u);
+            let under = last.and_then(|p| Some((p.frame(), p.words.as_ref()?.room)));
+            let lift = under.map_or(0.0, |(f, at)| {
+                let top = at.y.mul_add(f.h, f.y) - self.scroll;
+                let end = (at.x + at.w).mul_add(f.w, f.x);
+                let foot = f.y + f.h - self.scroll;
+                if end > r.x && foot > r.y {
+                    (r.y + r.h + 4.0 * u - top).max(0.0)
+                } else {
+                    0.0
+                }
+            });
+            let r = Rect::new(r.x, r.y - lift, r.w, r.h);
             let hot = self.hovers && r.contains(self.at);
             k.boxed(
                 r,
@@ -991,7 +1150,11 @@ impl Page {
         kit::fill(&put(&p.quad), ink.ink);
         let hole = put(&inset(&p.quad, 4.0 * u));
         if let Some(v) = &p.view {
-            let close = if desk.still { 1.0 } else { push(&p.shot, t) };
+            let close = if desk.still {
+                1.0
+            } else {
+                push(&p.shot, p.force(), t)
+            };
             kit::picture(&hole, &v.picture, WHITE, |q| {
                 let at = (pose.back(q) - r.point()) / r.size();
                 let at = (at - 0.5) / close + 0.5;
@@ -999,69 +1162,142 @@ impl Page {
                 vec2(at.x, 1.0 - at.y)
             });
         }
-        let happened = t >= p.shot.turn || desk.still;
-        let since = t - p.shot.turn;
-        if let Some(s) = p.speech.filter(|_| t > 0.2 || desk.still) {
-            let size = (r.h * 0.055 / u).clamp(8.0, 15.0);
-            let wide = k.runes_wide(s, size) + size * 1.6 * u;
-            let x = if p.left {
-                r.x + r.w * 0.06
+        if let Some(s) = p.said.as_ref().filter(|_| t > 0.25 || desk.still) {
+            let come = if desk.still { 1.0 } else { pop(t - 0.25) };
+            let size = balloon_size(r.h, u);
+            let print = size * 0.92;
+            let long =
+                k.runes_wide(s.quote.runes, size)
+                    .max(k.wide(&s.quote.means, Face::Black, print));
+            let half = vec2(long + size * 1.8 * u, size * 4.1 * u) * 0.5;
+            // Clear of the slant.
+            let x = if s.left {
+                let edge = p.quad[0].x.max(p.quad[3].x);
+                r.w.mul_add(0.05, edge) + half.x
             } else {
-                r.x + r.w * 0.94 - wide
+                let edge = p.quad[1].x.min(p.quad[2].x);
+                r.w.mul_add(-0.05, edge) - half.x
             };
-            let b = Rect::new(x, r.y + r.h * 0.1, wide, size * 3.0 * u);
-            let at = pose.put(b.center());
-            let half = b.size() * 0.5 * pose.grow;
-            let way = if p.left { 0.62 } else { -0.62 };
-            kit::balloon(k, at, half, at + vec2(half.x * way, half.y * 1.9));
+            // Beside the odds, if they have the corner.
+            let clear = if s.left && p.roll.is_some() {
+                dial::room(p.stakes.size).x * u * small(r.h, u)
+            } else {
+                0.0
+            };
+            let middle = vec2(x + clear, r.h.mul_add(0.07, r.y) + half.y);
+            let at = pose.put(middle);
+            let grow = pose.grow * come.min(1.15);
+            // At a mouth, or off to whoever is out of the picture.
+            let tip = s.mouth.map_or_else(
+                || middle + vec2(if s.left { 0.7 } else { -0.7 } * half.x, half.y * 1.9),
+                |m| {
+                    let m = r.point() + m * r.size();
+                    let from = middle + vec2(0.0, half.y);
+                    let to = m - (m - from).normalize_or_zero() * r.h * 0.13;
+                    vec2(to.x, to.y.max(half.y.mul_add(1.25, middle.y)))
+                },
+            );
+            kit::balloon(k, at, half * grow, pose.put(tip));
+            let line = |y: f32| pose.put(middle + vec2(0.0, y * size * u));
+            let runes = line(-0.72);
             k.runes(
-                s,
-                pose.put(b.center()),
-                size * pose.grow,
+                s.quote.runes,
+                runes,
+                size * grow,
                 ink.ink,
-                2.4 * pose.grow,
+                2.3 * grow,
+                pose.turn,
+            );
+            let means = line(1.42);
+            k.turned(
+                &s.quote.means,
+                means,
+                Face::Black,
+                print * grow,
+                ink.ink,
+                Align::Middle,
                 pose.turn,
             );
         }
         if let Some(roll) = &p.roll {
             let at = pose.put(vec2(r.x, r.y) + corner(p));
-            // Smaller in a small panel, or it is all there is to see.
-            let small = Kit {
-                u: u * (r.h / u / 225.0).clamp(0.64, 1.1),
+            let less = Kit {
+                u: u * small(r.h, u),
                 ..*k
             };
-            roll_bar(&small, at, roll, t - p.shot.turn, p.side, desk.still);
-        }
-        if let Some(s) = p.stamp.as_ref().filter(|_| happened) {
-            let mut size = (r.h * 0.085 / u).clamp(13.0, 24.0);
-            while k.wide(s, Face::Shout, size) > r.w * 0.8 && size > 8.0 {
-                size -= 0.5;
-            }
-            let pop = if desk.still { 1.0 } else { pop(since - 0.06) };
-            let size = size * pop;
-            let (w, h) = (
-                k.wide(s, Face::Shout, size) + size * 1.1 * u,
-                size * 1.75 * u,
+            let luck = p.stakes.luck.filter(|_| p.stakes.size > Size::Aside);
+            dial::rolled(
+                &less,
+                at,
+                roll,
+                (p.stakes.size, luck),
+                scene::side_of(ink, p.side),
+                t - p.shot.turn - (p.wait - p.age).max(0.0),
+                p.wait + p.shot.turn,
+                desk.still,
             );
-            let at = vec2(
-                // Inside the slant.
-                if p.stamp_at < 0.5 {
-                    r.w.mul_add(0.04, p.quad[3].x.max(r.x)) + w * 0.5
-                } else {
-                    r.w.mul_add(-0.04, p.quad[2].x) - w * 0.5
-                },
-                r.y + r.h - h * 0.5 - r.h * 0.06,
-            );
-            let turn = pose.turn - 0.045;
-            let at = pose.put(at);
-            let about = |q: Vec2| at + Vec2::from_angle(turn).rotate(q);
-            let shape = corners(Rect::new(-w * 0.5, -h * 0.5, w, h));
-            let shape: Vec<Vec2> = shape.iter().map(|&q| about(q)).collect();
-            kit::fill(&shape, ink.ink);
-            kit::fill(&inset(&shape, 3.5 * u), PAPER);
-            let at = about(vec2(0.0, size * 0.36 * u));
-            k.turned(s, at, Face::Shout, size, ink.ink, Align::Middle, turn);
         }
+    }
+
+    /// What is written over a panel.
+    fn draw_words(&self, desk: &Desk, k: &Kit, i: usize) {
+        let p = &self.panels[i];
+        let Some(w) = &p.words else { return };
+        let since = p.time() - p.shot.turn;
+        if since < 0.0 && !desk.still {
+            return;
+        }
+        let (u, r) = (k.u, p.frame());
+        let pose = self.pose(i, desk.still);
+        if !p.cries() {
+            let size = (r.h * 0.062 / u).clamp(11.5, 15.0);
+            let right = w.room.x > 0.01;
+            let x = if right {
+                r.h.mul_add(-0.04, p.quad[2].x)
+            } else {
+                r.h.mul_add(0.04, p.quad[3].x)
+            };
+            let at = pose.put(vec2(x, r.h.mul_add(-0.045, r.y + r.h)));
+            cry::caption(k, &w.text, at, right, r.w * 0.86, size);
+            return;
+        }
+        let burst = p.stakes.size == Size::Splash;
+        let mut room = Rect::new(
+            w.room.x.mul_add(r.w, r.x),
+            w.room.y.mul_add(r.h, r.y),
+            w.room.w * r.w,
+            w.room.h * r.h,
+        );
+        if burst {
+            // Out over the edge it is nearest, as far as the page goes.
+            let out = room.center() - r.center();
+            let by = r.h * 0.06;
+            let edge = 4.0 * u;
+            room.x = by
+                .mul_add(out.x.signum(), room.x)
+                .clamp(edge, self.window.x - room.w - edge);
+            room.y += by * out.y.signum();
+        }
+        let middle = pose.put(room.center());
+        let size = room.size() * pose.grow;
+        let room = Rect::new(
+            middle.x - size.x * 0.5,
+            middle.y - size.y * 0.5,
+            size.x,
+            size.y,
+        );
+        let since = if desk.still { 9.0 } else { since - 0.04 };
+        let most = if burst { 76.0 } else { 46.0 };
+        cry::cry(
+            k,
+            &w.text,
+            room,
+            most,
+            w.tone,
+            burst,
+            pose.turn - 0.05,
+            since,
+        );
     }
 
     fn draw_ask(&self, desk: &Desk, k: &Kit, a: &Asking) {
@@ -1095,37 +1331,79 @@ impl Page {
     }
 }
 
-/// Split panels of these weights into rows no heavier than `most`, keeping
-/// their order, and as even as they will go.
-fn rows(weights: &[f32], most: f32) -> Vec<std::ops::Range<usize>> {
-    let total: f32 = weights.iter().sum();
-    let want = (total / most).ceil().max(1.0);
-    let each = total / want;
+/// How a row's panels stand: which of them share a place in it, and how wide
+/// that is. Two asides next to something bigger go one above the other.
+fn cells(sizes: &[Size]) -> Vec<(std::ops::Range<usize>, f32)> {
+    let stack = sizes.iter().any(|&s| s >= Size::Big);
     let mut out = Vec::new();
-    let (mut start, mut sum) = (0, 0.0);
-    for (i, w) in weights.iter().enumerate() {
-        // Over by more than it would be short without it: start another.
-        if i > start && (sum + w > most || sum + w * 0.5 > each) {
-            out.push(start..i);
-            start = i;
-            sum = 0.0;
-        }
-        sum += w;
+    let mut i = 0;
+    while i < sizes.len() {
+        let two = stack && sizes[i] == Size::Aside && sizes.get(i + 1) == Some(&Size::Aside);
+        let n = if two { 2 } else { 1 };
+        out.push((i..i + n, if two { 1.1 } else { weight(sizes[i]) }));
+        i += n;
     }
-    out.push(start..weights.len());
     out
+}
+
+/// Break panels into rows no heavier than `most`, keeping their order: rows
+/// that are about full, with things of a size together.
+fn rows(sizes: &[Size], most: f32) -> Vec<std::ops::Range<usize>> {
+    let cost = |row: &[Size]| {
+        let cells = cells(row);
+        let sum: f32 = cells.iter().map(|c| c.1).sum();
+        if sum > most && cells.len() > 1 {
+            return f32::INFINITY;
+        }
+        let tall = row.iter().map(|&s| height(s)).fold(0.0, f32::max);
+        let wasted: f32 = cells
+            .iter()
+            .filter(|c| c.0.len() == 1)
+            .map(|c| tall - height(row[c.0.start]))
+            .sum();
+        let short = (1.0 - sum / most).max(0.0);
+        (short * short).mul_add(2.5, 0.25) + wasted * 0.35
+    };
+    // The best way to do the first so many of them, and where its last row
+    // starts.
+    let mut best = vec![(0.0, 0)];
+    for end in 1..=sizes.len() {
+        let options = (0..end).map(|start| (best[start].0 + cost(&sizes[start..end]), start));
+        let least = options.min_by(|a, b| a.0.total_cmp(&b.0));
+        best.push(least.unwrap_or((0.0, 0)));
+    }
+    let mut out = Vec::new();
+    let mut end = sizes.len();
+    while end > 0 {
+        let start = best[end].1;
+        out.push(start..end);
+        end = start;
+    }
+    out.reverse();
+    out
+}
+
+/// How much smaller than usual the odds are in a panel this tall, or they
+/// are all there is to see.
+fn small(high: f32, u: f32) -> f32 {
+    (high / u / 270.0).clamp(0.62, 1.15)
+}
+
+/// How big the runes are in a panel this tall.
+fn balloon_size(high: f32, u: f32) -> f32 {
+    (high * 0.055 / u).clamp(11.0, 17.0)
 }
 
 /// How far the camera has pushed in: slowly through the wind-up, all at once
 /// on the impact, and back a little.
-fn push(shot: &Shot, t: f32) -> f32 {
+fn push(shot: &Shot, force: f32, t: f32) -> f32 {
     let lead = (t / shot.turn.clamp(0.2, 3.0)).clamp(0.0, 1.0);
     let slow = 0.05f32.mul_add(lead, 1.0);
-    if !shot.kick || t < shot.turn {
+    if force <= 0.0 || t < shot.turn {
         return slow;
     }
     let since = t - shot.turn;
-    (-since * 7.0).exp().mul_add(0.08, 0.02) + slow
+    (-since * 7.0).exp().mul_add(0.08 * force, 0.02) + slow
 }
 
 /// Bigger than it should be for a moment, and then the right size.
@@ -1146,55 +1424,6 @@ fn corner(p: &Panel) -> Vec2 {
         if top > 1.0 { top } else { x * 0.2 } + r.h * 0.04,
         r.h * 0.05,
     )
-}
-
-/// The odds as a bar, and where the roll landed on it.
-fn roll_bar(k: &Kit, at: Vec2, roll: &Roll, since: f32, side: Side, still: bool) {
-    let (u, p) = (k.u, k.ink);
-    let total = roll.odds.total();
-    let done = since >= 0.0 || still;
-    let r = Rect::new(at.x, at.y, 176.0 * u, 34.0 * u);
-    k.boxed(r, PAPER, 3.5);
-    let mid = r.y + r.h * 0.5;
-    let text = format!("{total}%");
-    let t = vec2(r.x + 10.0 * u, mid + 5.5 * u);
-    k.text(&text, t, Face::Shout, 15.0, p.ink, Align::Left);
-    let bar = Rect::new(r.x + 60.0 * u, mid - 7.0 * u, 82.0 * u, 14.0 * u);
-    k.boxed(bar, p.ground, 2.0);
-    let inner = Rect::new(
-        bar.x + 2.0 * u,
-        bar.y + 2.0 * u,
-        bar.w - 4.0 * u,
-        bar.h - 4.0 * u,
-    );
-    let fill = inner.w * total as f32 / 100.0;
-    draw_rectangle(inner.x, inner.y, fill, inner.h, scene::side_of(p, side));
-    // It runs along the bar and stops where it stops.
-    let end = roll.rolled as f32 / 100.0;
-    let spot = if done {
-        end
-    } else {
-        let lead = (-since / 0.5).clamp(0.0, 1.0);
-        (end + lead * 1.7).rem_euclid(2.0)
-    };
-    let spot = if spot > 1.0 { 2.0 - spot } else { spot };
-    let x = inner.x + inner.w * spot;
-    draw_rectangle(x - 3.5 * u, r.y + 3.0 * u, 7.0 * u, r.h - 6.0 * u, p.ink);
-    if done {
-        let m = vec2(r.x + r.w - 17.0 * u, mid);
-        let s = 5.5 * u;
-        if roll.won {
-            let tick = [
-                m + vec2(-s, 0.0),
-                m + vec2(-s * 0.2, s * 0.9),
-                m + vec2(s * 1.1, -s),
-            ];
-            kit::stroke(&tick, 3.2 * u, p.ink);
-        } else {
-            kit::stroke(&[m - vec2(s, s), m + vec2(s, s)], 3.2 * u, p.alarm);
-            kit::stroke(&[m + vec2(s, -s), m + vec2(-s, s)], 3.2 * u, p.alarm);
-        }
-    }
 }
 
 /// What a way of going on would have them do.
@@ -1218,7 +1447,7 @@ fn way_card(k: &Kit, p: &Palette, g: &Game, ask: &Ask, way: &Way, r: Rect, i: us
         draw_rectangle(glow.x, glow.y, glow.w, glow.h, p.pick);
     }
     k.paper(r);
-    let upright = r.h > r.w;
+    let upright = r.h > r.w * 0.7;
     let pad = if upright { 16.0 } else { 12.0 } * u;
     let n = (i + 1).to_string();
     let inner = r.w - pad * 2.0;
@@ -1241,8 +1470,8 @@ fn way_card(k: &Kit, p: &Palette, g: &Game, ask: &Ask, way: &Way, r: Rect, i: us
             k.text(l, at, Face::Shout, 23.0, p.ink, Align::Left);
         }
         y += 16.0 * u;
-        k.odds(Rect::new(r.x + pad, y, inner, 40.0 * u), total, 19.0);
-        y += 54.0 * u;
+        dial::odds(k, Rect::new(r.x + pad, y, inner, 66.0 * u), total);
+        y += 78.0 * u;
         y += line(vec2(r.x + pad, y), &gain, true, 16.0, inner) + 8.0 * u;
         y += line(vec2(r.x + pad, y), &cost, false, 16.0, inner) + 10.0 * u;
         if let Some(o) = way.odds.as_ref().filter(|o| !o.why.is_empty()) {
@@ -1268,8 +1497,8 @@ fn way_card(k: &Kit, p: &Palette, g: &Game, ask: &Ask, way: &Way, r: Rect, i: us
     }
     let at = vec2(r.x + pad, r.y + pad + 19.0 * u);
     k.text(&name, at, Face::Shout, size, p.ink, Align::Left);
-    let odds = Rect::new(r.x + r.w - pad - bar, r.y + pad - 1.0 * u, bar, 30.0 * u);
-    k.odds(odds, total, if total.is_some() { 15.0 } else { 12.0 });
+    let odds = Rect::new(r.x + r.w - pad - bar, r.y + pad * 0.5, bar, 38.0 * u);
+    dial::odds(k, odds, total);
     let text = if r.h < 112.0 * u { 13.0 } else { 15.0 };
     let mut y = r.y + pad + 34.0 * u;
     y += line(vec2(r.x + pad, y), &gain, true, text, inner) + 3.0 * u;
@@ -1282,17 +1511,21 @@ mod tests {
 
     #[test]
     fn rows_keep_their_order_and_their_limit() {
-        let w = [1.0, 1.5, 1.5, 1.7, 1.0, 1.5, 2.1, 1.5];
-        let out = rows(&w, 4.4);
-        assert_eq!(out.first().map(|r| r.start), Some(0));
-        assert_eq!(out.last().map(|r| r.end), Some(w.len()));
-        for pair in out.windows(2) {
-            assert_eq!(pair[0].end, pair[1].start);
+        use Size::{Aside, Big, Plain, Splash};
+        let sizes = [Aside, Plain, Plain, Big, Aside, Aside, Splash, Plain];
+        for most in [2.2, 4.6] {
+            let out = rows(&sizes, most);
+            assert_eq!(out.first().map(|r| r.start), Some(0));
+            assert_eq!(out.last().map(|r| r.end), Some(sizes.len()));
+            for pair in out.windows(2) {
+                assert_eq!(pair[0].end, pair[1].start);
+            }
+            for r in &out {
+                let cells = cells(&sizes[r.clone()]);
+                let sum: f32 = cells.iter().map(|c| c.1).sum();
+                assert!(sum <= most || cells.len() == 1, "{r:?}");
+            }
         }
-        for r in &out {
-            assert!(w[r.clone()].iter().sum::<f32>() <= 4.4);
-        }
-        assert_eq!(out.len(), 3);
     }
 
     #[test]

@@ -18,6 +18,7 @@
 //! - [`tide`]: the ship's own turn. Water, the beacon, and what is outside.
 //! - [`brain`]: what the crew want, and what they do about it.
 //! - [`bot`]: somebody to play the hijackers when nobody is.
+//! - [`stakes`]: how much any of it matters.
 //! - [`words`]: the few words any of it needs.
 //!
 //! The rules as they were handed over are `docs/submarine/RULES.md`. What
@@ -43,6 +44,7 @@ pub mod deck;
 pub mod game;
 pub mod odds;
 pub mod round;
+pub mod stakes;
 pub mod tide;
 pub mod words;
 
@@ -54,3 +56,4 @@ pub use deck::{DoorId, RoomId, Tile};
 pub use game::{Game, Hatch, Health, Id, Lamp, Machine, Side};
 pub use odds::{Odds, Why};
 pub use round::{Ask, Kind, Moment, Round};
+pub use stakes::{Luck, Size, Stakes};

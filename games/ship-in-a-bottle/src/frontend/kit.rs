@@ -116,6 +116,41 @@ fn textured(points: &[Vec2], colour: Color, texture: Option<Texture2D>, uv: impl
     send(vertices, indices, texture);
 }
 
+/// A shape that everything in it can be seen from the middle of, like a star.
+pub fn fan(middle: Vec2, points: &[Vec2], colour: Color) {
+    let n = points.len();
+    let mut vertices = vec![vertex(middle, Vec2::ZERO, colour)];
+    for &p in points {
+        let away = (p - middle).normalize_or_zero() * 0.5;
+        vertices.push(vertex(p - away, Vec2::ZERO, colour));
+        vertices.push(vertex(p + away, Vec2::ZERO, fade(colour, 0.0)));
+    }
+    let at = |i: usize| (i % n * 2 + 1) as u16;
+    let mut indices = Vec::with_capacity(n * 9);
+    for i in 0..n {
+        let (a, b) = (at(i), at(i + 1));
+        indices.extend([0, a, b, a, a + 1, b, a + 1, b + 1, b]);
+    }
+    send(vertices, indices, None);
+}
+
+/// Part of a ring: its middle, its two radii, and the angles it runs between.
+pub fn band(middle: Vec2, radii: (f32, f32), (from, to): (f32, f32), colour: Color) {
+    let n = ((to - from).abs() * radii.1 / 3.0).clamp(2.0, 60.0) as usize;
+    let mut vertices = Vec::with_capacity(n * 2 + 2);
+    let mut indices = Vec::with_capacity(n * 6);
+    for i in 0..=n {
+        let way = Vec2::from_angle((to - from).mul_add(i as f32 / n as f32, from));
+        vertices.push(vertex(middle + way * radii.0, Vec2::ZERO, colour));
+        vertices.push(vertex(middle + way * radii.1, Vec2::ZERO, colour));
+        if i > 0 {
+            let a = (i * 2 - 2) as u16;
+            indices.extend([a, a + 1, a + 2, a + 1, a + 3, a + 2]);
+        }
+    }
+    send(vertices, indices, None);
+}
+
 /// A line through these points, with round ends and corners.
 pub fn stroke(points: &[Vec2], width: f32, colour: Color) {
     let half = width * 0.5;
@@ -352,49 +387,6 @@ impl Kit<'_> {
     #[must_use]
     pub fn runes_wide(&self, text: &str, size: f32) -> f32 {
         letters::wide(text) * size * self.u * RUNE
-    }
-
-    /// The odds, as a bar split at the chance of success. Without any it
-    /// always works.
-    pub fn odds(&self, r: Rect, total: Option<i32>, size: f32) {
-        let e = 3.0 * self.u;
-        draw_rectangle(r.x, r.y, r.w, r.h, self.ink.ink);
-        let (x, y, w, h) = (r.x + e, r.y + e, e.mul_add(-2.0, r.w), e.mul_add(-2.0, r.h));
-        draw_rectangle(x, y, w, h, PAPER);
-        let chance = total.unwrap_or(100) as f32 / 100.0;
-        draw_rectangle(x, y, w * chance, h, self.ink.hijackers);
-        let base = size.mul_add(self.u * 0.36, r.y + r.h * 0.5);
-        let Some(total) = total else {
-            let at = vec2(x + 8.0 * self.u, base);
-            self.text(
-                "Always works",
-                at,
-                Face::Shout,
-                size,
-                self.ink.ink,
-                Align::Left,
-            );
-            return;
-        };
-        draw_rectangle(w.mul_add(chance, x), y, e, h, self.ink.ink);
-        let win = format!("{total}%");
-        if w * chance > self.wide(&win, Face::Shout, size) + 10.0 * self.u {
-            let at = vec2(8.0f32.mul_add(self.u, x), base);
-            self.text(&win, at, Face::Shout, size, self.ink.ink, Align::Left);
-        }
-        let narrow = w.mul_add(chance, 0.0) <= self.wide(&win, Face::Shout, size) + 10.0 * self.u;
-        if narrow {
-            // No room in its own part: it goes just past it.
-            let at = vec2(w.mul_add(chance, x) + 8.0 * self.u, base);
-            self.text(&win, at, Face::Shout, size, self.ink.rust, Align::Left);
-            return;
-        }
-        let lose = format!("{}%", 100 - total);
-        let small = size * 0.8;
-        if w * (1.0 - chance) > self.wide(&lose, Face::Shout, small) + 12.0 * self.u {
-            let at = vec2(w.mul_add(chance, x) + 9.0 * self.u, base);
-            self.text(&lose, at, Face::Shout, small, self.ink.ink, Align::Left);
-        }
     }
 }
 
