@@ -54,7 +54,7 @@ All of these, every time:
 
 - From stage 2 on, `./scripts/bots.sh <slug>` is clean. Flags it prints as `known` count, unless Cassidy accepted them.
 - **A stranger gets it.** Show a fresh agent only screenshots of the first minute, and nothing about the game. Ask what they want, what they can do, and what just happened. "Nothing" or a wrong answer sends you back. You wrote the rules, so it cannot be you. If you cannot start an agent, say in the ask that this was not done.
-- You played it to the end by touch, at 412x860.
+- You played it to the end by touch, at 412x860. Without a phone, Playwright's Chromium with `has_touch` and `is_mobile` does it: look at each screen before the next tap.
 - It opens from one link or one file (`./scripts/pack-web.py`).
 - You know of nothing wrong that you could fix.
 - Each answer would change what you do next. Otherwise do not ask.
@@ -67,6 +67,8 @@ An ask fits on a phone without scrolling: the link, one sentence, the question, 
 
 - `GOAL` is what the screen tells the player. In an idle game, make it something waiting alone cannot get. `RULES` is everything the game teaches, and leaving one out hides it.
 - The idle bot does the laziest thing that might work: waiting, or hiding in a corner.
+- Hard is not good. For a puzzle, also count its solutions with its idea forbidden: if some are left, the level does not need the idea (Small Hours' `ideas.rs`). For an action, watch a bot that does its best each turn and never plans ahead.
+- Give the bots everything a player may use, not only the least that wins. Spare help hides a shortcut.
 - If a rule is inert, first check that the bot uses it. If a choice goes better at random, it is not a choice.
 - It averages whole games. Where a choice comes up often, also replay one game with a single choice changed. Sand Nomad's payments pass the average, yet about two in three change almost nothing.
 - A new game's `KNOWN` list is empty. Only Cassidy adds to it. The old games' lists are what was wrong on the day the checks arrived.
@@ -116,13 +118,13 @@ cargo clippy --workspace --target wasm32-unknown-unknown -- -D warnings
 cargo test --workspace --all-features
 ```
 
-The web build needs `rustup target add wasm32-unknown-unknown`, and uses `wasm-opt` if it is on PATH. Native Linux builds need `libasound2-dev`. A push to `main` deploys. Each game's own tools are in its doc.
+The web build needs `rustup target add wasm32-unknown-unknown` (where rustup is blocked, Ubuntu's `libstd-rust-<version>-dev-wasm32` with the matching `rustc` and `cargo` works), and uses `wasm-opt` if it is on PATH. Native Linux builds need `libasound2-dev`. A push to `main` deploys. Each game's own tools are in its doc.
 
 ## Code rules
 
 - **The library half is deterministic.** A seed and inputs go in, one fixed tick or one command at a time. State comes out for drawing, and `Cue`s for sound: what happened and how hard, never what it should sound like. It never reads a clock, macroquad or outside randomness. Anything that imports macroquad panics under `cargo test`, so logic worth testing lives here.
 - **The picture comes from the rules.** Previews, forecasts and highlights call the rules' own functions, and drawing and hit-testing share one layout.
-- **Draw through `ui::Frame`.** Amoeba (its phone layout) and Lantern Line (its own `Viewport`) do not. A game with a camera wraps a `Frame`.
+- **Draw through `ui::Frame`,** which is 800x600: on an upright phone a 30-unit button comes out 15 pixels wide. A game meant for phones needs an upright layout of its own, as Amoeba and Small Hours have. Lantern Line has its own `Viewport`. A game with a camera wraps a `Frame`.
 - **An animation never holds up a press.**
 - **Every asset gets a `CREDITS.md` line at intake:** source, author, license, URL. CC0 first.
 - **CI enforces wasm budgets,** `MAX_GAME_WASM_BYTES` for each game and `MAX_WASM_BYTES` for the menu. If a change blows one, shrink it or raise the budget with a comment saying why.
