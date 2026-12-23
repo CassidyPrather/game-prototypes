@@ -1446,7 +1446,9 @@ mod tests {
             assert!((prev.right() - next.x).abs() < f32::EPSILON);
             // And the list stops above them.
             let capacity = hud::sidebar_capacity(layout.sidebar_rows, pager.rows);
-            let last_entry = layout.cell.mul_add(capacity as f32 + 8.0, layout.sidebar.y);
+            let last_entry = layout
+                .cell
+                .mul_add(capacity as f32 + hud::ENTRY_ROW as f32, layout.sidebar.y);
             assert!(
                 last_entry <= prev.y + f32::EPSILON,
                 "{width}x{height}: the list ran under the paging buttons"

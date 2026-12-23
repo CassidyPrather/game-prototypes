@@ -758,7 +758,7 @@ impl Sim {
     }
 
     fn scroll_organelles(&mut self, by: i32) {
-        let count = self.loggable().count();
+        let count = self.organelle_groups().len();
         self.organelles.scroll(by, count);
     }
 
@@ -771,9 +771,9 @@ impl Sim {
         // The cursor starts wherever attention already is: the highlighted
         // organelle if the list is open, otherwise the active nucleus.
         let start = if self.mode == UiMode::Organelles {
-            let count = self.loggable().count();
-            let idx = self.organelles.selected(count);
-            self.loggable().nth(idx).map(|id| self.actors[id].pos)
+            let groups = self.organelle_groups();
+            let idx = self.organelles.selected(groups.len());
+            groups.get(idx).map(|members| self.actors[members[0]].pos)
         } else {
             self.active.map(|id| self.actors[id].pos)
         };
@@ -1048,14 +1048,27 @@ impl Sim {
         self.actor_at(c).is_none() && self.item_at(c).is_none()
     }
 
-    /// The mass entries the sidebar lists: everything but cytoplasm and raw
-    /// crafting materials, in acquisition order.
-    pub(crate) fn loggable(&self) -> impl Iterator<Item = ActorId> + '_ {
-        self.player_mass.iter().copied().filter(|id| {
-            self.actors
-                .get(*id)
-                .is_some_and(|a| a.kind != Kind::Cytoplasm && !actors::is_crafting_material(a.kind))
-        })
+    /// The mass as the sidebar lists it: one row per kind, in the order the
+    /// first of each was acquired, with everything of that kind behind it.
+    /// Cytoplasm and raw crafting materials are left out.
+    ///
+    /// DELIBERATE CHANGE from C# (§5.6), which gave every organelle a row of its
+    /// own: a healthy amoeba was forty rows, most of them saying the same word.
+    pub(crate) fn organelle_groups(&self) -> Vec<Vec<ActorId>> {
+        let mut groups: Vec<(Kind, Vec<ActorId>)> = Vec::new();
+        for &id in &self.player_mass {
+            let Some(actor) = self.actors.get(id) else {
+                continue;
+            };
+            if actor.kind == Kind::Cytoplasm || actors::is_crafting_material(actor.kind) {
+                continue;
+            }
+            match groups.iter_mut().find(|(kind, _)| *kind == actor.kind) {
+                Some((_, members)) => members.push(id),
+                None => groups.push((actor.kind, vec![id])),
+            }
+        }
+        groups.into_iter().map(|(_, members)| members).collect()
     }
 
     // -- world mutation -----------------------------------------------------

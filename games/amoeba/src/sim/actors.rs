@@ -1271,6 +1271,15 @@ pub const fn is_eatable(kind: Kind) -> bool {
     is_npc(kind)
 }
 
+/// A kind's name where there are eighteen columns for it and a count: a human
+/// being digested goes by who it was.
+#[must_use]
+pub fn list_name(kind: Kind) -> String {
+    let name = kind.name();
+    name.strip_prefix("Dissolving ")
+        .map_or_else(|| name.to_owned(), |who| format!("{who} (eaten)"))
+}
+
 /// `x is Upgradable` — has somewhere left to go.
 #[must_use]
 pub const fn is_upgradable(kind: Kind) -> bool {

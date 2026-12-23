@@ -11,7 +11,7 @@
 //! two sims fed the same commands and the same frame produce byte-identical
 //! views. Nothing here reads a clock either.
 
-use super::actors::{self, ActorId, Extra, IntentKind, ItemId, Kind, Resource, Rgb, palette};
+use super::actors::{self, ActorId, Extra, IntentKind, ItemId, Kind, Rgb, palette};
 use super::grid::Coord;
 use super::log::VISIBLE_LINES;
 use super::{Phase, Sim, UiMode};
@@ -50,33 +50,36 @@ pub struct Bar {
     pub fraction: f32,
     /// Colour of the filled part.
     pub fill: Rgb,
-    /// Colour of the empty part.
-    pub empty: Rgb,
     /// A second, banked fraction drawn over the top: a dissolving human that
     /// has already earned a free product.
     pub overfill: Option<f32>,
 }
 
-/// One row of the organelle sidebar.
+/// One row of the organelle sidebar: every organelle of one kind.
 #[derive(Clone, PartialEq, Debug)]
 pub struct OrganelleEntry {
     /// Display name.
     pub name: String,
+    /// The letter it goes by on the map, so the list is also the key to it.
+    pub glyph: char,
+    /// How many of them there are.
+    pub count: usize,
     /// Flavour text, for whichever panel is showing descriptions.
     pub description: String,
     /// The colour this organelle draws in. The gravity core's dark green is
     /// remapped to ordinary slime here so the row stays readable.
     pub fg: Rgb,
-    /// Where it is, so a frontend can point at it.
-    pub pos: Coord,
+    /// Where they are, so a frontend can point at them.
+    pub at: Vec<Coord>,
     /// The organelle browser's cursor is on this row.
     pub selected: bool,
-    /// The examine cursor is over this organelle.
+    /// The examine cursor is over one of these.
     pub examined: bool,
-    /// Nucleus navigation hint: `@` for the active one, `A` and `D` for the
-    /// ones the cycle keys reach. Only set when there is more than one.
+    /// Nucleus navigation hint: `@` where the active one is, `A` and `D` where
+    /// the cycle keys lead. Only set when there is more than one nucleus.
     pub nucleus_hint: Option<char>,
-    /// Production, digestion or crafting progress.
+    /// Production, digestion or crafting progress: whichever of them is
+    /// furthest along.
     pub bar: Option<Bar>,
 }
 
@@ -410,10 +413,11 @@ impl Sim {
         (glyph, palette::ELECTRONICS, palette::RETICLE_BACKGROUND)
     }
 
-    /// The sidebar: everything in the mass except cytoplasm and raw materials.
+    /// The sidebar: everything in the mass except cytoplasm and raw materials,
+    /// a row to a kind.
     fn organelle_entries(&self) -> Vec<OrganelleEntry> {
-        let listed: Vec<ActorId> = self.loggable().collect();
-        let selected = self.organelles.selected(listed.len());
+        let groups = self.organelle_groups();
+        let selected = self.organelles.selected(groups.len());
         let nuclei: Vec<ActorId> = self
             .player_mass
             .iter()
@@ -426,45 +430,43 @@ impl Sim {
             .collect();
         let active_at = self
             .active
-            .and_then(|a| nuclei.iter().position(|&n| n == a));
-        listed
+            .and_then(|a| nuclei.iter().position(|&n| n == a))
+            .filter(|_| nuclei.len() > 1);
+        groups
             .iter()
             .enumerate()
-            .filter_map(|(row, id)| {
-                let actor = self.actors.get(*id)?;
-                let stats = actor.kind.stats();
+            .map(|(row, members)| {
+                let kind = self.actors[members[0]].kind;
+                let stats = kind.stats();
                 let fg = if stats.fg == palette::DARK_SLIME {
                     palette::SLIME
                 } else {
                     stats.fg
                 };
                 let hint = active_at.and_then(|at| {
-                    if nuclei.len() < 2 {
-                        return None;
-                    }
-                    let here = nuclei.iter().position(|n| n == id)?;
                     let prev = (at + nuclei.len() - 1) % nuclei.len();
                     let next = (at + 1) % nuclei.len();
-                    if here == at {
-                        Some('@')
-                    } else if here == prev {
-                        Some('A')
-                    } else if here == next {
-                        Some('D')
-                    } else {
-                        None
-                    }
+                    [(at, '@'), (prev, 'A'), (next, 'D')]
+                        .into_iter()
+                        .find(|(n, _)| members.contains(&nuclei[*n]))
+                        .map(|(_, mark)| mark)
                 });
-                Some(OrganelleEntry {
-                    name: actor.name.to_owned(),
+                let at: Vec<Coord> = members.iter().map(|id| self.actors[*id].pos).collect();
+                OrganelleEntry {
+                    name: actors::list_name(kind),
+                    glyph: stats.glyph,
+                    count: members.len(),
                     description: stats.description.to_owned(),
                     fg,
-                    pos: actor.pos,
                     selected: self.mode == UiMode::Organelles && row == selected,
-                    examined: self.cursor == Some(actor.pos),
+                    examined: self.cursor.is_some_and(|c| at.contains(&c)),
+                    at,
                     nucleus_hint: hint,
-                    bar: self.entry_bar(*id),
-                })
+                    bar: members
+                        .iter()
+                        .filter_map(|id| self.entry_bar(*id))
+                        .max_by(|a, b| a.fraction.total_cmp(&b.fraction)),
+                }
             })
             .collect()
     }
@@ -479,13 +481,11 @@ impl Sim {
             Extra::Chloroplast { next_food, .. } => Some(Bar {
                 fraction: 1.0 - (*next_food as f32 / actor.delay.max(1) as f32).clamp(0.0, 1.0),
                 fill: palette::OVERFILL,
-                empty: palette::ROOT_ORGANELLE,
                 overfill: None,
             }),
             Extra::Dissolving { overfill } => Some(Bar {
                 fraction: 1.0 - (actor.hp as f32 / actor.max_hp.max(1) as f32).clamp(0.0, 1.0),
                 fill: palette::SLIME,
-                empty: palette::ROOT_ORGANELLE,
                 overfill: (*overfill > 0)
                     .then(|| (*overfill as f32 / actor.max_hp.max(1) as f32).clamp(0.0, 1.0)),
             }),
@@ -494,10 +494,6 @@ impl Sim {
                 Some(Bar {
                     fraction: (state.progress as f32 / path.amount.max(1) as f32).clamp(0.0, 1.0),
                     fill: path.resource.color(),
-                    empty: match path.resource {
-                        Resource::Calcium => palette::RESTING_TANK,
-                        Resource::Electronics => palette::RETICLE_BACKGROUND,
-                    },
                     overfill: None,
                 })
             }
@@ -767,7 +763,7 @@ mod tests {
         let sim = playing(9);
         let view = sim.view(0);
         assert_eq!(
-            view.organelles.len(),
+            view.organelles.iter().map(|o| o.count).sum::<usize>(),
             2,
             "two nuclei, four hidden cytoplasm"
         );
@@ -776,13 +772,53 @@ mod tests {
 
     #[test]
     fn the_sidebar_marks_the_nucleus_cycle() {
-        let sim = playing(10);
+        let mut sim = playing(10);
+        // Two of a kind share a row, and the row says where you are.
+        assert_eq!(sim.view(0).organelles[0].nucleus_hint, Some('@'));
+        // With exactly two nuclei the other one is both previous and next; the
+        // previous marker wins.
+        let other = sim
+            .player_mass()
+            .iter()
+            .copied()
+            .find(|id| Some(*id) != sim.active && actors::is_nucleus_family(sim.actors[*id].kind))
+            .expect("a second nucleus");
+        sim.actors[other].kind = Kind::EyeCore;
         let view = sim.view(0);
         let hints: Vec<Option<char>> = view.organelles.iter().map(|o| o.nucleus_hint).collect();
         assert!(hints.contains(&Some('@')));
-        // With exactly two nuclei the other one is both previous and next; the
-        // previous marker wins.
         assert!(hints.contains(&Some('A')));
+    }
+
+    #[test]
+    fn the_sidebar_gives_a_kind_one_row() {
+        let mut sim = crate::sim::tests::sandbox(3);
+        let kinds = [
+            Kind::Nucleus,
+            Kind::Membrane,
+            Kind::Chloroplast,
+            Kind::Membrane,
+            Kind::Chloroplast,
+            Kind::DissolvingMilitia,
+        ];
+        let ids = crate::sim::tests::line(&mut sim, &kinds, Coord::new(3, 3), Coord::new(1, 0));
+        // The second chloroplast is nearer to producing, so its bar is the row's.
+        if let Extra::Chloroplast { next_food, .. } = &mut sim.actors[ids[4]].extra {
+            *next_food = 1;
+        }
+        let rows = sim.view(0).organelles;
+        let listed: Vec<(&str, usize)> = rows.iter().map(|r| (r.name.as_str(), r.count)).collect();
+        assert_eq!(
+            listed,
+            [
+                ("Nucleus", 1),
+                ("Membrane", 2),
+                ("Chloroplast", 2),
+                ("Militia (eaten)", 1)
+            ]
+        );
+        assert!(rows[2].bar.expect("it produces").fraction > 0.9);
+        assert_eq!(rows[1].at.len(), 2, "and it knows where both are");
     }
 
     #[test]

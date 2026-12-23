@@ -8,7 +8,7 @@
 //! the fixed page the sim counts in.
 
 use crate::sim::actors::{Rgb, palette};
-use crate::sim::view::{Described, OrganelleEntry};
+use crate::sim::view::{Described, OrganelleEntry, Status};
 use crate::sim::{Phase, RenderView, UiMode};
 
 use crate::frontend::render::{SIDEBAR_COLS, Term, rgb, rgba};
@@ -16,7 +16,10 @@ use macroquad::math::Rect;
 use macroquad::shapes::{draw_rectangle, draw_rectangle_lines};
 
 /// Column the sidebar's selection marker sits in.
-const MARK_COL: i32 = 1;
+const MARK_COL: i32 = 0;
+
+/// Column an organelle's own map letter sits in.
+const GLYPH_COL: i32 = 1;
 
 /// Column the sidebar's names and progress bars start at.
 const NAME_COL: i32 = 3;
@@ -24,9 +27,12 @@ const NAME_COL: i32 = 3;
 /// Columns a sidebar name, and so a progress bar, is wide.
 const NAME_COLS: i32 = SIDEBAR_COLS - 4;
 
-/// First sidebar row an organelle can appear on. Three more than the original,
-/// which had no room for the win condition or the price of the next gate.
-const ENTRY_ROW: i32 = 8;
+/// First sidebar row an organelle can appear on.
+pub const ENTRY_ROW: i32 = 6;
+
+/// How much of a progress bar's colour is left behind a name. At full strength
+/// the bars were the same red as half the names on top of them.
+const BAR_STRENGTH: f32 = 0.45;
 
 /// Below this many columns the key hints have to be abbreviated.
 ///
@@ -158,25 +164,31 @@ pub struct Pager {
 /// corners, and is `None` wherever there is a keyboard to press them on.
 pub fn sidebar(term: &Term, view: &RenderView, rows: i32, page: usize, pager: Option<Pager>) {
     let status = &view.status;
-    term.text(1, 1, "Organelles", palette::TEXT_HEADING);
-    for (row, line) in [
-        format!("Mass:  {}", status.mass),
-        format!("Turn:  {:.0}", status.turn),
-        format!("Gates left: {}", status.cities_remaining),
-        format!("Must break: {}", status.cities_to_break),
-        // Gates are not all priced the same once one has come down, so this
-        // is the cheapest of the ones still standing rather than a number that
-        // holds for all of them — the mass to reach before any gate at all is
-        // breakable. What a particular gate costs is on the gate.
-        format!("Best gate: {}", status.city_armor),
-    ]
-    .iter()
-    .enumerate()
-    {
-        let Ok(offset) = i32::try_from(row) else {
-            break;
-        };
-        term.text(1, 2 + offset, line, palette::TEXT_BODY);
+    // The gate line is the one that changes what you do next, so it lights up
+    // when the answer is "go".
+    for (row, line, color) in [
+        (
+            1,
+            format!("Mass      {}", status.mass),
+            palette::TEXT_HEADING,
+        ),
+        (
+            2,
+            format!("Next gate {}", status.city_armor),
+            gate_color(status),
+        ),
+        (
+            3,
+            format!("To break  {}", status.cities_to_break),
+            palette::TEXT_BODY,
+        ),
+        (
+            4,
+            format!("Turn      {:.0}", status.turn),
+            palette::TEXT_BODY,
+        ),
+    ] {
+        term.text(1, row, &line, color);
     }
 
     let footer = pager.map_or(1, |p| p.rows);
@@ -253,13 +265,7 @@ fn page_buttons(term: &Term, pager: &Pager) {
 /// through it.
 pub fn status_strip(term: &Term, view: &RenderView, cols: i32) {
     let status = &view.status;
-    // "Break 7 of 11" rather than a bare fraction: the numerator is how many
-    // must fall and the denominator how many are up, and a reader given
-    // "7/11" has no way to tell which way round that is.
-    let line = format!(
-        "Mass {}  Turn {:.0}  Break {} of {}",
-        status.mass, status.turn, status.cities_to_break, status.cities_remaining
-    );
+    let line = strip_line(status, cols - 2);
     let cell = term.cell_size();
     draw_rectangle(
         term.origin().x,
@@ -268,7 +274,50 @@ pub fn status_strip(term: &Term, view: &RenderView, cols: i32) {
         cell,
         rgb(palette::FLOOR_BACKGROUND_FOV),
     );
-    term.text(1, 0, &truncate(&line, cols - 2), palette::TEXT_HEADING);
+    term.text(1, 0, &line, gate_color(status));
+}
+
+/// The strip's numbers, in as many columns as there are.
+///
+/// A narrow phone gets them closer together and then fewer of them, never the
+/// front half of one: "Turn 14" is a lie on turn 140.
+fn strip_line(status: &Status, width: i32) -> String {
+    let mut fields = vec![
+        format!("Mass {}", status.mass),
+        format!("Gate {}", status.city_armor),
+        format!("Break {}", status.cities_to_break),
+        format!("Turn {:.0}", status.turn),
+    ];
+    let width = usize::try_from(width).unwrap_or(0);
+    let wide = fields.join("  ");
+    if wide.len() <= width {
+        return wide;
+    }
+    while fields.join(" ").len() > width {
+        fields.pop();
+    }
+    fields.join(" ")
+}
+
+/// Bright when there is mass enough for the next gate.
+const fn gate_color(status: &Status) -> Rgb {
+    if status.mass >= status.city_armor.unsigned_abs() as usize {
+        palette::PATH_SLIME
+    } else {
+        palette::TEXT_HEADING
+    }
+}
+
+/// A bar's colour as it is drawn behind a name.
+fn behind(color: Rgb) -> Rgb {
+    let back = palette::ORGANELLE_CONSOLE_BG;
+    std::array::from_fn(|i| {
+        let (c, b) = (f32::from(color[i]), f32::from(back[i]));
+        #[allow(clippy::cast_sign_loss)] // Between two bytes.
+        {
+            (c - b).mul_add(BAR_STRENGTH, b) as u8
+        }
+    })
 }
 
 /// One sidebar row's progress bar, and the patch behind its navigation hint.
@@ -276,14 +325,15 @@ fn entry_background(term: &Term, entry: &OrganelleEntry, row: i32) {
     if let Some(bar) = entry.bar {
         let cutoff = fill_cols(bar.fraction);
         for col in 0..NAME_COLS {
-            let color = if col < cutoff { bar.fill } else { bar.empty };
-            term.background(NAME_COL + col, row, color);
+            if col < cutoff {
+                term.background(NAME_COL + col, row, behind(bar.fill));
+            }
         }
         // A dissolving human that has already banked a free product shows it
         // as a second bar over the top of the first.
         if let Some(overfill) = bar.overfill {
             for col in 0..fill_cols(overfill) {
-                term.background(NAME_COL + col, row, palette::OVERFILL);
+                term.background(NAME_COL + col, row, behind(palette::OVERFILL));
             }
         }
     }
@@ -299,7 +349,19 @@ fn entry_text(term: &Term, entry: &OrganelleEntry, row: i32, touch: bool) {
     } else if entry.selected {
         term.glyph(MARK_COL, row, '>', palette::TEXT_HEADING);
     }
-    term.text(NAME_COL, row, &truncate(&entry.name, NAME_COLS), entry.fg);
+    let label = match entry.count {
+        1 => entry.name.clone(),
+        n => format!("{} x{n}", entry.name),
+    };
+    // The letter carries the colour and the name does not, so that the name can
+    // be read over whatever bar is behind it.
+    term.glyph(GLYPH_COL, row, entry.glyph, entry.fg);
+    term.text(
+        NAME_COL,
+        row,
+        &truncate(&label, NAME_COLS),
+        palette::TEXT_HEADING,
+    );
     if let Some(hint) = entry.nucleus_hint {
         term.glyph(
             SIDEBAR_COLS - 1,
@@ -550,14 +612,14 @@ mod tests {
 
     #[test]
     fn the_sidebar_reports_the_rows_it_can_actually_draw() {
-        // The reference sidebar: 59 rows, eight of header, one of paging keys.
-        assert_eq!(sidebar_capacity(59, 1), 50);
+        // The reference sidebar: 59 rows, six of header, one of paging keys.
+        assert_eq!(sidebar_capacity(59, 1), 52);
         assert_eq!(sidebar_capacity(ENTRY_ROW + 1, 1), 0);
         assert_eq!(sidebar_capacity(0, 1), 0);
         assert_eq!(sidebar_capacity(-20, 1), 0);
         // A thumb needs a taller control than a key hint does, and every row
         // of it is a row the list does not get.
-        assert_eq!(sidebar_capacity(59, 5), 46);
+        assert_eq!(sidebar_capacity(59, 5), 48);
         assert_eq!(sidebar_capacity(ENTRY_ROW + 3, 5), 0);
     }
 
@@ -570,6 +632,28 @@ mod tests {
         assert_eq!(fill_cols(-1.0), 0);
         assert_eq!(fill_cols(2.0), NAME_COLS);
         assert_eq!(fill_cols(f32::NAN), 0);
+    }
+
+    #[test]
+    fn the_strip_drops_a_number_sooner_than_cut_one() {
+        let status = Status {
+            turn: 1140.0,
+            mass: 116,
+            cities_remaining: 6,
+            cities_to_break: 2,
+            city_armor: 12,
+            active_nucleus: None,
+        };
+        assert_eq!(
+            strip_line(&status, 46),
+            "Mass 116  Gate 12  Break 2  Turn 1140"
+        );
+        assert_eq!(
+            strip_line(&status, 34),
+            "Mass 116 Gate 12 Break 2 Turn 1140"
+        );
+        assert_eq!(strip_line(&status, 30), "Mass 116 Gate 12 Break 2");
+        assert_eq!(strip_line(&status, -3), "");
     }
 
     #[test]
@@ -744,8 +828,9 @@ mod tests {
 
     #[test]
     fn the_name_column_leaves_room_for_the_nucleus_hint() {
-        // Cols 3..21 for the name, col 21 for the hint, col 1 for the marker.
+        // Cols 3..21 for the name, col 21 for the hint, and the marker and the
+        // map letter before it.
         assert_eq!(NAME_COL + NAME_COLS, SIDEBAR_COLS - 1);
-        const { assert!(MARK_COL < NAME_COL) }
+        const { assert!(MARK_COL < GLYPH_COL && GLYPH_COL < NAME_COL) }
     }
 }
