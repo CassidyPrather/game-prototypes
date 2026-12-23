@@ -818,6 +818,10 @@ impl Sim {
         for line in lines {
             self.messages.add(line);
         }
+        // The whole game in a breath, last but one so that a phone's four rows
+        // have it on screen when the run opens.
+        self.messages
+            .add("Eat to grow. Walk into a gate with enough Mass to break it.");
         // Live rather than the difficulty's total, for the same reason the
         // sidebar's is: the help can be asked for at any point in a run. The
         // wording avoids the word "escape" on purpose — a touchscreen's help
@@ -1539,7 +1543,7 @@ mod tests {
         for key in ["arrow key", "space", "esc", "press "] {
             assert!(!log.contains(key), "the touch help still says {key:?}");
         }
-        for word in ["wait", "look", "list", "prev", "next"] {
+        for word in ["wait", "look", "list", "prev", "next", "enough mass"] {
             assert!(log.contains(word), "the touch help never says {word:?}");
         }
     }

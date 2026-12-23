@@ -61,6 +61,21 @@ rebalanced core, a cavern with streets in it and humans with somewhere to be
 - It no longer deploys itself to `wirenook.net/amoeba_rl/`. That path is
   left to the old repository, which now sends visitors here.
 
+### Tightened
+
+[The reflection](https://wirenook.net/blog/reflections/amoeba/) asked for
+more attention to detail and nothing new, so nothing was added. A run is half
+as long: four gates to break on Normal, at 4, 8, 12 and 16 mass. Waves start
+on turn 10, come less often and grow faster. There is half as much on the
+floor, a nucleus sees 5 cells, and Easy is on the original's map again. The
+sidebar lists kinds, says what each can grow into, and doubles as the key to
+the map.
+
+The numbers were chosen with `examples/amoeba_lab/`, which plays the game
+with careful bots, careless ones, one that only waits and one that presses
+anything. It can say that a plan wins or that a rule does nothing. It cannot
+say that any of it is fun.
+
 ## Rules worth knowing before changing it
 
 - `games/amoeba/src/sim/` is the game, macroquad-free and turn-based: one
