@@ -1,5 +1,5 @@
-//! The cover: what it is, how it goes, and the four things that can be set.
-//! It is also where a pause goes.
+//! The cover, with the four things that can be set along the bottom of it. A
+//! pause goes here too, and has room to say how it goes again.
 
 use macroquad::input::KeyCode;
 use macroquad::math::{Rect, Vec2, vec2};
@@ -7,6 +7,7 @@ use macroquad::shapes::draw_rectangle;
 use wnrpg_heist::{Game, Id};
 
 use super::cast::Look;
+use super::cry;
 use super::desk::{Desk, show};
 use super::input::Input;
 use super::kit::{self, Align, Face, Kit, corners, icons, inset};
@@ -17,7 +18,7 @@ use super::printer::View;
 use super::shots::{self, Shot};
 
 /// What somebody needs to know before their first round, and no more.
-const HOW: [&str; 4] = [
+pub const HOW: [&str; 4] = [
     "Steer the ship where you want it. Four steps at the helm will do it.",
     "Give each of your three two things to do, then watch what comes of it.",
     "You see everything the crew does. Once their beacon is out, they only stall.",
@@ -62,7 +63,7 @@ impl Front {
     #[must_use]
     pub fn new(g: &Game, paused: bool, desk: &Desk) -> Self {
         Self {
-            shot: shots::outward(g, 2.0),
+            shot: Self::shot(g, paused, 2.0),
             ship: g.clone(),
             view: None,
             faces: SAYING.map(|(who, look)| {
@@ -80,10 +81,26 @@ impl Front {
         }
     }
 
+    fn shot(g: &Game, paused: bool, aspect: f32) -> Shot {
+        if paused {
+            shots::outward(g, aspect)
+        } else {
+            shots::cover(g, aspect)
+        }
+    }
+
     fn picture(&self) -> Rect {
         let (w, h) = (self.window.x, self.window.y);
         let u = unit(w, h);
         let e = u * 20.0;
+        if !self.paused {
+            let e = if shape(w, h) == Shape::Wide {
+                e
+            } else {
+                e * 0.4
+            };
+            return Rect::new(e, e, e.mul_add(-2.0, w), e.mul_add(-2.0, h));
+        }
         match shape(w, h) {
             Shape::Wide => Rect::new(e, e, e.mul_add(-2.0, w), h * 0.6),
             Shape::Tall => {
@@ -109,11 +126,31 @@ impl Front {
     }
 
     fn buttons(&self) -> Vec<(Pick, Rect)> {
-        let c = self.column();
         let (w, h) = (self.window.x, self.window.y);
         let u = unit(w, h);
         let gap = 8.0 * u;
+        let c = if self.paused {
+            self.column()
+        } else {
+            // On the picture, in from its edge.
+            let e = if shape(w, h) == Shape::Wide {
+                22.0
+            } else {
+                12.0
+            } * u;
+            let p = self.picture();
+            Rect::new(p.x + e, p.y + e, e.mul_add(-2.0, p.w), e.mul_add(-2.0, p.h))
+        };
+        let foot = |high: f32, wide: f32, x: f32| Rect::new(x, c.y + c.h - high, wide, high);
         let (play, row) = match shape(w, h) {
+            Shape::Wide if !self.paused => (
+                foot(84.0 * u, 350.0 * u, c.x + c.w - 350.0 * u),
+                foot(62.0 * u, 312.0 * u, c.x),
+            ),
+            Shape::Short if !self.paused => (
+                foot(54.0 * u, c.w * 0.42, c.x + c.w * 0.58),
+                foot(50.0 * u, c.w * 0.44, c.x),
+            ),
             Shape::Wide => {
                 // Down the right: the small ones over the big one.
                 let wide = 340.0 * u;
@@ -164,7 +201,7 @@ impl Front {
         let blank = !self.view.as_ref().is_some_and(|v| desk.fits(v, size));
         desk.fit(&mut self.view, size);
         if blank {
-            self.shot = shots::outward(&self.ship, size.x / size.y);
+            self.shot = Self::shot(&self.ship, self.paused, size.x / size.y);
         }
         // The sea only has to be drawn now and then.
         self.skip = (self.skip + 1) % 6;
@@ -173,7 +210,7 @@ impl Front {
         {
             desk.expose(v, &self.shot, desk.now);
         }
-        if shape(window.x, window.y) == Shape::Wide {
+        if self.paused && shape(window.x, window.y) == Shape::Wide {
             for (i, (_, r)) in self.boxes().into_iter().enumerate() {
                 let (shot, view) = &mut self.faces[i];
                 if !view.as_ref().is_some_and(|v| desk.fits(v, r.size())) {
@@ -205,7 +242,9 @@ impl Front {
         let k = desk.kit(unit(w, h));
         draw_rectangle(0.0, 0.0, w, h, desk.ink.ground);
         self.title(&k);
-        self.how(&k);
+        if self.paused {
+            self.how(&k);
+        }
         for (pick, b) in self.buttons() {
             let hot = self.hovers && b.contains(self.at);
             if matches!(pick, Pick::Play | Pick::Again) {
@@ -221,7 +260,8 @@ impl Front {
         let (u, p) = (k.u, k.ink);
         let r = self.picture();
         let mut q = corners(r);
-        if form == Shape::Short {
+        if !self.paused {
+        } else if form == Shape::Short {
             q[1].x -= 14.0 * u;
         } else {
             q[2].y -= 16.0 * u;
@@ -230,21 +270,49 @@ impl Front {
         if let Some(v) = &self.view {
             show(v, &inset(&q, 4.0 * u), r);
         }
-        let (size, left): (f32, f32) = match form {
-            Shape::Wide => (92.0, 34.0),
-            Shape::Tall => (41.0, 14.0),
-            Shape::Short => (36.0, 14.0),
+        let edge = if form == Shape::Wide { 30.0 } else { 14.0 } * u;
+        // Clear of the menu's way out, if there is one.
+        let x = r.x + edge + if form == Shape::Tall { 0.0 } else { self.room };
+        let y = r.y
+            + if form == Shape::Tall {
+                edge.max(self.room)
+            } else {
+                edge
+            };
+        let wide = r.x + r.w - edge - x;
+        let long: &[&[&str]] = &[&["Ship", "in a", "Bottle"]];
+        let (rows, wide, high): (&[&[&str]], f32, f32) = match (form, self.paused) {
+            (Shape::Tall, _) => (&[&["Ship", "in a"], &["Bottle"]], wide, r.h * 0.4),
+            (Shape::Wide, true) => (long, wide * 0.62, r.h * 0.5),
+            _ => (long, wide, r.h * 0.4),
         };
-        // Under the menu's way out, if there is one, or beside it.
-        let (x, y) = if form == Shape::Wide {
-            (left.mul_add(u, r.x) + self.room, r.y)
+        let foot = cry::masthead(k, Rect::new(x, y, wide, high), rows);
+        // What the crew call it.
+        let size = if form == Shape::Wide { 20.0 } else { 11.0 };
+        let name = "lo bloti pe ne'i lo botpi";
+        let half = vec2(
+            k.runes_wide(name, size) * 0.5 + size * 1.4 * u,
+            size * 1.5 * u,
+        );
+        // Under whichever end of the title has nobody's face below it.
+        let over = if form == Shape::Tall || self.paused {
+            x + half.x + 4.0 * u
         } else {
-            (left.mul_add(u, r.x), self.room.mul_add(0.7, r.y))
+            x + wide - half.x - 4.0 * u
         };
-        let y = size.mul_add(1.2 * u, y);
-        k.shout("Ship", vec2(x, y), size, PAPER, Align::Left, -0.04);
-        let at = vec2(size.mul_add(0.5 * u, x), size.mul_add(1.02 * u, y));
-        k.shout("in a Bottle", at, size, p.pick, Align::Left, -0.04);
+        let at = vec2(over, foot + half.y + 2.0 * u);
+        let turn = -0.03;
+        let about = |q: Vec2| at + Vec2::from_angle(turn).rotate(q);
+        let band = corners(Rect::new(-half.x, -half.y, half.x * 2.0, half.y * 2.0)).map(about);
+        kit::fill(&band, p.ink);
+        k.runes(
+            name,
+            about(vec2(0.0, size * -0.12 * u)),
+            size,
+            p.pick,
+            size * 0.17,
+            turn,
+        );
     }
 
     /// Going on, or starting again.

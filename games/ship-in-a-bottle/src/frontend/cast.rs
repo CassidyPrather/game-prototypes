@@ -28,6 +28,8 @@ pub enum Clip {
     Cheer,
     /// Head and shoulders only, from the other sheet.
     Bust(Look),
+    /// The one big drawing of each hijacker.
+    Cover,
 }
 
 /// What a face is doing, close to.
@@ -77,6 +79,7 @@ impl Clip {
             Self::Down => "down",
             Self::Cheer => "cheer",
             Self::Bust(look) => look.key(),
+            Self::Cover => "cover",
         }
     }
 
@@ -130,7 +133,7 @@ impl Drawings {
     pub fn cell(&self, clip: Clip, frame: usize, face: f32, at: Vec3, eye: Vec3) -> (usize, bool) {
         let to_eye = (eye.y - at.y).atan2(eye.x - at.x).to_degrees();
         let turn = (face - to_eye).rem_euclid(360.0);
-        if matches!(clip, Clip::Bust(_)) {
+        if matches!(clip, Clip::Bust(_) | Clip::Cover) {
             // Drawn once, turned a little to our left.
             return (self.find(clip).0, turn < 180.0);
         }

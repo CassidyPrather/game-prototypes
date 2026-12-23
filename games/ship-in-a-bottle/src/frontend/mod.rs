@@ -10,6 +10,7 @@
 
 mod assets;
 mod board;
+mod brief;
 mod camera;
 mod cast;
 mod cry;
@@ -44,6 +45,7 @@ use game_shell::ui::{Frame, MqVec2};
 use macroquad::prelude::*;
 use wnrpg_heist::{Game as Ship, Round, bot};
 
+use brief::Brief;
 use front::{Front, Pick};
 use last::Last;
 use page::Page;
@@ -54,6 +56,7 @@ use talk::Talk;
 
 /// What is on the screen.
 enum Screen {
+    Brief(Box<Brief>),
     Plan(Box<Planning>),
     Page(Box<Page>),
     Talk(Box<Talk>),
@@ -169,6 +172,9 @@ impl Table {
         if let Screen::Plan(p) = &mut self.screen {
             p.stale();
         }
+        if let Screen::Brief(b) = &mut self.screen {
+            b.stale();
+        }
         if let Some(f) = &mut self.front {
             f.stale();
         }
@@ -225,7 +231,14 @@ impl Game {
             if let Some(pick) = pick {
                 out.cues.push(sound::cue("tick"));
                 match pick {
-                    Pick::Play => t.front = None,
+                    Pick::Play => {
+                        t.front = None;
+                        if !self.prefs.met {
+                            self.prefs.met = true;
+                            self.prefs.save();
+                            t.screen = Screen::Brief(Box::new(Brief::new(&t.ship)));
+                        }
+                    }
                     Pick::Again => {
                         t.front = None;
                         t.again();
@@ -236,6 +249,11 @@ impl Game {
             return out;
         }
         let next = match &mut t.screen {
+            Screen::Brief(b) => {
+                let done = b.update(&desk, input, window, dt) || self.auto;
+                out.cues.append(&mut b.cues);
+                done.then(|| Screen::Plan(Box::new(Planning::new(t.ship.clone()))))
+            }
             Screen::Plan(p) => {
                 let corner = p.corner_at();
                 if input.tapped(corner) || (input.key(KeyCode::Escape) && !p.open()) {
@@ -357,6 +375,7 @@ impl game_shell::Game for Game {
         desk.dpi = screen_dpi_scale();
         match (&t.front, &t.screen) {
             (Some(f), _) => f.draw(&desk, &self.prefs),
+            (None, Screen::Brief(b)) => b.draw(&desk),
             (None, Screen::Plan(p)) => p.draw(&desk),
             (None, Screen::Page(p)) => p.draw(&desk),
             (None, Screen::Talk(p)) => p.draw(&desk),

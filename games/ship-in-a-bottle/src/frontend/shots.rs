@@ -39,6 +39,7 @@ pub struct Track {
     cells: Vec<(f32, Clip, usize)>,
     /// A clip that runs on once the last drawing has been reached.
     going: Option<(Clip, f32)>,
+    grow: f32,
 }
 
 impl Track {
@@ -49,6 +50,7 @@ impl Track {
             face: vec![(0.0, face)],
             cells: vec![(0.0, clip, 0)],
             going: None,
+            grow: 1.0,
         }
     }
 
@@ -99,6 +101,7 @@ impl Track {
             clip,
             frame,
             ghost: false,
+            grow: self.grow,
         }
     }
 }
@@ -1227,6 +1230,50 @@ pub fn outward(g: &Game, aspect: f32) -> Shot {
     s.camera.shift = vec2(over, -0.42);
     s.camera.fov = (15.0f32.to_radians().tan() * wide).atan().to_degrees() * 2.0;
     s.tracks.clear();
+    s
+}
+
+/// Somebody on the cover: who, where their feet are in half-pictures from
+/// the middle and up, and how much of its height a metre of them is.
+type Star = (Id, Vec2, f32);
+
+/// The cover: the three of them, in front of what they are after.
+#[must_use]
+pub fn cover(g: &Game, aspect: f32) -> Shot {
+    let mut s = outward(g, aspect);
+    let c = &mut s.camera;
+    let wide = aspect > 1.2;
+    let cast: [Star; 3] = if wide {
+        c.shift = vec2(0.14, -0.46);
+        [
+            (2, vec2(-0.1, -1.62), 0.49),
+            (0, vec2(-0.42, -1.92), 0.6),
+            (1, vec2(-0.74, -1.66), 0.6),
+        ]
+    } else {
+        c.shift = vec2(0.0, 0.0);
+        [
+            (2, vec2(0.52, -1.0), 0.29),
+            (0, vec2(0.04, -1.2), 0.37),
+            (1, vec2(-0.5, -1.13), 0.34),
+        ]
+    };
+    let lens = c.lens(1.0);
+    // In front of the ship, and past where the picture starts.
+    let far = 9.0;
+    let half = (c.fov * 0.5).to_radians().tan();
+    for (n, (who, feet, metre)) in cast.into_iter().enumerate() {
+        let near = 0.4f32.mul_add(-(n as f32), far);
+        let size = half * near;
+        let feet = (feet - c.shift) * vec2(aspect, 1.0) * size;
+        let at = lens.eye - lens.back * near + lens.right * feet.x + lens.up * feet.y;
+        let mut track = Track::still(who, at, 0.0, Clip::Cover);
+        // Not mirrored.
+        let to_eye = (lens.eye.y - at.y).atan2(lens.eye.x - at.x).to_degrees();
+        track = track.turn(0.0, to_eye - 24.0);
+        track.grow = metre * 2.0 * size;
+        s.tracks.push(track);
+    }
     s
 }
 

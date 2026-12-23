@@ -1,4 +1,4 @@
-"""Draws the crew. `python3 atlas.py [who ...]` writes `assets/submarine/cast/*`; `--look` a proof.
+"""Draws the crew. `python3 atlas.py [who ...]` writes `assets/submarine/cast/*`; `--cover` only the cover, `--look` a proof.
 
     pip install numpy scipy scikit-image opencv-python-headless moderngl pyoxipng
     xvfb-run -a python3 atlas.py        # any OpenGL 3.3 will do, a software one included
@@ -541,6 +541,36 @@ def bust(name, only=None, out=None):
     print(name, 'bust', round(time.time() - t0), 's', flush=True)
 
 
+# The cover: one drawing each, from a little below, at the size a cover wants them.
+COVER_UNIT, COVER_TILT = .0032, -7
+COVER = dict(wide=620, tall=800, middle=1.12)
+POSTER = {
+    'breaker': (-16, 'idle', 'grit', dict(pel=(.05, .02, .84), chest=(-.03, -.05, 1.2), sy=-20, head=(16, 6, 4), hL=(.27, .02, .93), hR=(-.27, -.13, 1.18), fL=(.32, -.10, .07), fR=(-.24, .14, .07), eL=(1, .4, .0))),
+    'splicer': (-34, 'idle', 'glad', dict(pel=(-.03, .05, .82), chest=(.03, -.15, 1.13), sy=16, head=(-4, 8, 14), hL=(.17, -.40, 1.10), hR=(-.15, -.36, 1.02), fL=(.18, -.06, .07), fR=(-.14, .06, .07))),
+    'medic': (22, 'idle', 'glad', dict(pel=(-.06, 0, .86), chest=(.04, .04, 1.2), sy=18, head=(-14, 4, -8), hL=(.31, -.24, 1.22), hR=(-.22, .0, .92), fL=(.10, -.12, .07), fR=(-.12, .06, .07), eR=(-1, .5, 0))),
+}
+
+
+def poster(name):
+    """The whole of `name`, as `POSTER` has them: the cell, and how far up its middle is."""
+    yaw, clip, face, p = POSTER[name]
+    W, H, u = COVER['wide'], COVER['tall'], COVER_UNIT
+    ez = Easel(W * SS, H * SS)
+    ez.load(crew.person(name, {**IDLE[name], **p}, clip, face, .005))
+    mid = COVER['middle'] * math.cos(math.radians(COVER_TILT))
+    a, b = ez.look(yaw, COVER_TILT, mid, H * u, W * u, ez.face(name, face))
+    c = draw(a, b, ez.inks, u / SS)
+    ez.free()
+    return c, H / 2 + mid / u
+
+
+def cover(name, out=None):
+    c, foot = poster(name)
+    S, where = pack([trim(c)])
+    meta = dict(size=[COVER['wide'], COVER['tall']], units_per_px=COVER_UNIT, foot=[COVER['wide'] // 2, round(foot, 2)], head=HEADS[name], yaws=[0], clips=dict(cover=dict(first=0, frames=1)), cells=where)
+    save(f'{out or ROOT + "/cast"}/{name}-cover', S, meta)
+
+
 # Where the top of the face is, standing still: what a portrait is hung from. Hats go over it.
 for n_ in crew.WHO:
     b_ = crew.Bones(n_, IDLE[n_])
@@ -570,8 +600,11 @@ def proof(c, which=0, k=1., bg=None):
 
 
 def look(args):
-    """`name:clip,clip` for a turnaround; `name!face,face` for busts."""
+    """`name:clip,clip` for a turnaround; `name!face,face` for busts; `name*` for the cover."""
     spec, path = args
+    if spec.endswith('*'):
+        cv2.imwrite(path, proof(poster(spec[:-1])[0])[..., ::-1].astype('u1'))
+        return
     if '!' in spec:
         name, faces = spec.split('!')
         W, H = HEAD['wide'], HEAD['tall']
@@ -602,7 +635,7 @@ def look(args):
 
 
 def job(a):
-    (body if a[1] == 'body' else bust)(a[0])
+    dict(body=body, bust=bust, cover=cover)[a[1]](a[0])
 
 
 if __name__ == '__main__':
@@ -612,6 +645,7 @@ if __name__ == '__main__':
         with Pool(min(4, len(specs)), maxtasksperchild=1) as p:
             p.map(look, [(s, f'{out}/{i}.png') for i, s in enumerate(specs)], 1)
     else:
-        who = argv or list(crew.WHO)
+        kinds = ['cover'] if argv == ['--cover'] else ['body', 'bust', 'cover']
+        who = [a for a in argv if a != '--cover'] or list(crew.WHO)
         with Pool(4, maxtasksperchild=1) as p:
-            p.map(job, [(w, 'body') for w in who] + [(w, 'bust') for w in who], 1)
+            p.map(job, [(w, k) for k in kinds for w in who if k != 'cover' or w in POSTER], 1)

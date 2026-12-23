@@ -1140,6 +1140,7 @@ impl Planning {
                     clip: Clip::Idle,
                     frame: 0,
                     ghost: true,
+                    grow: 1.0,
                 });
             }
         }

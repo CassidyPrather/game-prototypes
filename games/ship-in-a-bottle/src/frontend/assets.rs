@@ -11,7 +11,7 @@ use json_lite::Json;
 use macroquad::file::load_file;
 use macroquad::text::{Font, load_ttf_font_from_bytes};
 use macroquad::texture::{FilterMode, Image, Texture2D};
-use wnrpg_heist::game::ROLES;
+use wnrpg_heist::game::{ROLES, Side};
 
 use super::cast::Drawings;
 use super::palette::{self, Palette};
@@ -119,6 +119,10 @@ impl Default for Loading {
                 files.push(Fetch::new(&format!("cast/{}{sheet}.png", r.key)));
             }
         }
+        for r in ROLES.iter().filter(|r| r.side == Side::Hijackers) {
+            files.push(Fetch::new(&format!("cast/{}-cover.json", r.key)));
+            files.push(Fetch::new(&format!("cast/{}-cover.png", r.key)));
+        }
         Self { files }
     }
 }
@@ -192,6 +196,13 @@ impl Loading {
                 sheets.push(Some(sheet(&doc, want(file(cast) + 1)?)?));
                 drawings.push(Drawings::read(&doc));
             }
+        }
+        // Whoever is on the cover, or nobody if that has not come.
+        for files in self.files[first + ROLES.len() * 4..].chunks(2) {
+            let doc = files[0].json().unwrap_or(Json::Null);
+            let image = files[1].got.as_deref();
+            sheets.push(image.and_then(|i| sheet(&doc, i).ok()));
+            drawings.push(Drawings::read(&doc));
         }
         Ok(Assets {
             printer: Printer::new(&ship, want(1)?)?,

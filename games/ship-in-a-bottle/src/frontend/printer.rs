@@ -91,6 +91,8 @@ pub struct Figure {
     pub sight: Sight,
     /// How much darker than their sheet, for a dark room.
     pub shade: f32,
+    /// How many times life size.
+    pub grow: f32,
 }
 
 /// A sheet of drawings of somebody.
@@ -661,7 +663,7 @@ impl Printer {
         // Up is mostly the ship's up and partly the picture's, so that
         // nobody is squashed when seen from above.
         let up = (lens.up * 0.35 + vec3(0.0, 0.0, 0.65)).normalize();
-        let unit = sheet.unit;
+        let unit = sheet.unit * f.grow;
         let middle = wide.mul_add(0.5, left) * unit;
         let middle = if f.mirrored { -middle } else { middle };
         // How many of its pixels there are to one on the screen.

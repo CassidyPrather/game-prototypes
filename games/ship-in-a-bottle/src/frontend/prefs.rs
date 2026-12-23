@@ -6,6 +6,8 @@ use super::palette::Palette;
 const PALETTE: &str = "ship-in-a-bottle/palette";
 const PAINT: &str = "ship-in-a-bottle/paint";
 const QUIET: &str = "ship-in-a-bottle/quiet";
+/// Somebody has been told how it goes.
+const MET: &str = "ship-in-a-bottle/met";
 const STILL: &str = "ship-in-a-bottle/still";
 /// The web page keeps this one the same as the system's own setting. It was
 /// Space Trucking's first, and has its name.
@@ -22,6 +24,7 @@ fn set(key: &str, value: &str) {
 }
 
 #[derive(Clone, Copy, Debug, Default)]
+#[expect(clippy::struct_excessive_bools, reason = "each is a switch of its own")]
 pub struct Prefs {
     /// Which palette.
     pub palette: usize,
@@ -30,6 +33,8 @@ pub struct Prefs {
     pub quiet: bool,
     /// Nothing moves that does not have to.
     pub still: bool,
+    /// They have been told how it goes.
+    pub met: bool,
 }
 
 impl Prefs {
@@ -44,6 +49,7 @@ impl Prefs {
             palette: get(PALETTE).and_then(|v| v.parse().ok()).unwrap_or(0),
             paint: on(PAINT).unwrap_or(false),
             quiet: on(QUIET).unwrap_or(false),
+            met: on(MET).unwrap_or(false),
             still: on(STILL).or_else(|| on(SYSTEM)).unwrap_or(false),
         }
     }
@@ -57,6 +63,7 @@ impl Prefs {
         set(PAINT, on(self.paint));
         set(QUIET, on(self.quiet));
         set(STILL, on(self.still));
+        set(MET, on(self.met));
     }
 
     /// The inks as they are set.

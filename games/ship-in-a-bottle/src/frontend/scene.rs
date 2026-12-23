@@ -29,6 +29,8 @@ pub struct Pose {
     pub clip: Clip,
     pub frame: usize,
     pub ghost: bool,
+    /// How many times life size, on a cover.
+    pub grow: f32,
 }
 
 /// The ship as the rules have it. `dread` is how far the thing outside has
@@ -100,6 +102,7 @@ pub fn resting(g: &Game) -> Vec<Pose> {
                 clip,
                 frame: 0,
                 ghost: false,
+                grow: 1.0,
             }
         })
         .collect()
@@ -175,9 +178,10 @@ pub fn figures(
     poses
         .iter()
         .filter_map(|p| {
-            // Faces come after everybody.
+            // Faces come after everybody, and covers after faces.
             let sheet = match p.clip {
                 Clip::Bust(_) => p.who + ROLES.len(),
+                Clip::Cover => p.who + ROLES.len() * 2,
                 _ => p.who,
             };
             let d = drawings.get(sheet)?;
@@ -195,6 +199,7 @@ pub fn figures(
                     Sight::Through
                 },
                 shade: if g.dark(g.room_of(p.who)) { 0.22 } else { 0.0 },
+                grow: p.grow,
             })
         })
         .collect()
