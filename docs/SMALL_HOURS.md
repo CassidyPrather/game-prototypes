@@ -177,6 +177,11 @@ Look at these first:
 
 - **Night 4** may be too big a step from night 3. A first telling walked at
   random leaves a way to win about one time in a hundred.
+- **Spare keepers dodge the idea.** Each night's idea is proven at par. With
+  all four keepers the bots' medians are 27, 365, 1,212, 389, 462, 226, 1,141
+  and 3,389, so somebody who keeps adding keepers can bump through nights 4 to
+  6. The game says when a night needs fewer, and the second mark is lost.
+  Handing out only as many as par would close this, at the price of dead ends.
 - **Changing an early telling** means undoing everything after it. The longer
   the plan, the more that costs, and nights 4 to 8 ask for it more often.
 - **The sidestep** (night 2) was once listed here as possibly too good. The
