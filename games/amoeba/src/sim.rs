@@ -1706,7 +1706,7 @@ mod tests {
     #[test]
     fn waves_actually_arrive_and_the_gates_count_down() {
         let mut sim = playing(31);
-        for _ in 0..60 {
+        for _ in 0..40 {
             sim.advance(Some(Command::Wait));
         }
         let humans = sim
@@ -1714,7 +1714,7 @@ mod tests {
             .iter()
             .filter(|(_, a)| actors::is_npc(a.kind))
             .count();
-        assert!(humans > 0, "the first wave is out by turn sixty");
+        assert!(humans > 0, "the first wave is out by turn forty");
         let queued: usize = sim
             .cities
             .iter()
@@ -1895,17 +1895,25 @@ mod tests {
     #[test]
     #[ignore = "a whole playthrough; run with --ignored"]
     fn a_greedy_bot_survives_a_whole_easy_run() {
+        let mut stillborn = Vec::new();
         for seed in 0..6 {
             let mut sim = Sim::new(seed, Difficulty::Easy);
             sim.advance(Some(Command::Start(Difficulty::Easy)));
             let peak = play_out(&mut sim, 4000, &format!("seed {seed}"));
             check_invariants(&sim, &format!("seed {seed} end"));
-            assert!(peak > 10, "seed {seed}: the bot never got going ({peak})");
+            if peak <= 10 {
+                stillborn.push((seed, peak));
+            }
             assert!(
                 sim.is_player_turn() || sim.phase() != Phase::Playing,
                 "seed {seed}: the run stopped mid-phase"
             );
         }
+        // The first wave leaves on turn 10, so a bot that never looks up can
+        // walk into it before it has eaten anything. That may happen to one of
+        // these six and no more: the rest have to grow, or nothing past the
+        // opening is being exercised.
+        assert!(stillborn.len() <= 1, "never got going: {stillborn:?}");
     }
 
     /// The win, end to end, in a real playout.

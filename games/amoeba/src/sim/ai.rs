@@ -1554,7 +1554,7 @@ mod tests {
     }
 
     #[test]
-    fn a_gate_queues_its_first_wave_on_turn_fifty() {
+    fn a_gate_queues_its_first_wave_early() {
         for (difficulty, rate) in [
             (Difficulty::Normal, 50),
             (Difficulty::Easy, 75),
@@ -1564,7 +1564,7 @@ mod tests {
             sim.rules = difficulty.rules();
             sim.grid.set_props(Coord::new(6, 5), false, false, true);
             let city = sim.add_actor(Kind::City, Coord::new(6, 5));
-            for turn in 1..50 {
+            for turn in 1..actors::FIRST_WAVE {
                 sim.city_act(city);
                 let Extra::City(state) = &sim.actors[city].extra else {
                     panic!("a gate")
@@ -1587,7 +1587,7 @@ mod tests {
         let city = sim.add_actor(Kind::City, Coord::new(6, 5));
         let mut levels = Vec::new();
         for _ in 0..20 {
-            // Force the wave immediately rather than waiting fifty turns.
+            // Force the wave immediately rather than waiting for it.
             if let Extra::City(state) = &mut sim.actors[city].extra {
                 state.turns_to_next_wave = 1;
             }

@@ -33,7 +33,7 @@
 //! * **DNA** hides in the dead ends of the deep, so the one catalyst that grows
 //!   a second nucleus is the one you have to go looking for.
 //! * **The amoeba** wakes up in the chamber the humans have the furthest to
-//!   walk to, which is what makes the first fifty turns yours.
+//!   walk to, which is what makes the opening yours.
 //!
 //! The depth field outlives generation: the humans read it too, so "a scout
 //! patrolling far from the gates" and "a plant growing where nobody goes" mean
@@ -399,9 +399,9 @@ impl Sim {
     /// adjacent cells holding a nucleus at each end and cytoplasm between.
     ///
     /// Waking up at the far end of the depth field is what gives the run its
-    /// opening. The first wave is fifty turns away and every gate is a walk, so
-    /// those turns are yours to grow in — and the direction the humans will
-    /// come from is the direction you have to go.
+    /// opening. Every gate is a walk away, so the first turns are yours to grow
+    /// in — and the direction the humans will come from is the direction you
+    /// have to go.
     fn place_starting_mass(&mut self) -> bool {
         let mut hubs = self.junctions.clone();
         self.shuffle(&mut hubs);
@@ -1019,7 +1019,7 @@ mod tests {
 
     #[test]
     fn the_amoeba_wakes_up_deep() {
-        // The opening fifty turns are only the player's if the humans have a
+        // The opening is only the player's if the humans have a
         // walk ahead of them, so the blob is seeded at the far end of the depth
         // field: almost none of the cavern is further from a gate than it is.
         for seed in 0..24 {

@@ -1319,10 +1319,17 @@ pub struct RangedState {
     pub range: i32,
 }
 
+/// The turn every gate sends its first wave out on, whatever the difficulty.
+///
+/// DELIBERATE CHANGE from C# (§6.7), which hard-coded 50 and so opened with
+/// fifty turns of an empty cavern. The first wave is one militiaman a gate and
+/// perhaps a wagon, and meeting them is how a player learns to eat.
+pub const FIRST_WAVE: i32 = 10;
+
 /// A gate's wave timer and its queue of humans waiting to step outside.
 #[derive(Clone, PartialEq, Eq, Debug)]
 pub struct CityState {
-    /// Turns until the next wave is queued. Starts at fifty for every
+    /// Turns until the next wave is queued. Starts at [`FIRST_WAVE`] for every
     /// difficulty, then follows the difficulty's spawn rate.
     pub turns_to_next_wave: i32,
     /// Waves released so far.
@@ -1515,9 +1522,7 @@ impl Actor {
             })
         } else if is_city(kind) {
             Extra::City(CityState {
-                // Hard-coded in the original, and not the difficulty's spawn
-                // rate: every gate's first wave lands on turn fifty.
-                turns_to_next_wave: 50,
+                turns_to_next_wave: FIRST_WAVE,
                 wave_number: 0,
                 level: 1,
                 queue: VecDeque::new(),
