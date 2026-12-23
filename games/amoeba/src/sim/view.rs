@@ -136,7 +136,7 @@ pub struct Status {
     /// Gates that still have to come down. Never more than
     /// [`Status::cities_remaining`].
     pub cities_to_break: i32,
-    /// Mass needed to break the cheapest gate still standing.
+    /// Mass needed to break the next gate.
     pub city_armor: i32,
     /// The nucleus under your control.
     pub active_nucleus: Option<(String, Coord)>,

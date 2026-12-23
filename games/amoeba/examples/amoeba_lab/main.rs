@@ -148,8 +148,8 @@ fn play(seed: u64, diff: Difficulty, style: Style, limit: u32, loud: bool) -> (R
             lost += losses(&sim);
         }
         run.lost += lost;
-        if sim.wrecks().len() > run.gates {
-            run.gates = sim.wrecks().len();
+        if sim.cities_destroyed() as usize > run.gates {
+            run.gates = sim.cities_destroyed() as usize;
             run.first_gate.get_or_insert(run.turns);
             if loud {
                 println!("turn {:4}: gate {} down", run.turns, run.gates);

@@ -50,13 +50,6 @@ pub use view::RenderView;
 /// which are as likely to be the nucleus dying as another footstep.
 const MAX_EFFECTS: usize = 4096;
 
-/// How far the ground stays unsound around a gate that has come down.
-///
-/// Taxicab, and wide enough to take in a gate or two without reaching the far
-/// side of the map: the relief is meant to reward clearing a neighbourhood, not
-/// to reward clearing anything at all.
-const COLLAPSE_RANGE: i32 = 12;
-
 /// How hard the humans push back, and how big the cavern is.
 ///
 /// The original picked this from the command line. There is no command line on
@@ -166,14 +159,13 @@ pub struct Rules {
     pub evolution_rate: i32,
     /// Ceiling on a wave's budget.
     pub max_budget: i32,
-    /// Mass the first gate costs to break, and what every gate after it adds —
-    /// or gives back, when it comes down beside one.
+    /// Mass the first gate costs to break, and what every gate after it adds.
     ///
     /// DELIBERATE CHANGE from C# (§1), where every gate cost a flat
     /// `CityArmor` — 100 on Normal and Easy, 160 on GJ. That was the whole
     /// early game spent growing to a threshold nothing else needed. The first
     /// gate now costs a small fraction of the old price and each one after it
-    /// costs that much more again; [`Sim::gate_price`] is what stops the climb
+    /// costs that much more again; the climb is kept shallow to stop it
     /// from becoming the same problem at the other end of the run.
     pub city_armor_step: i32,
     /// Gates the map is generated with.
@@ -403,9 +395,6 @@ pub struct Sim {
     reticles: Vec<Reticle>,
     /// Humans a terror core is currently holding off the schedule.
     terrified: Vec<Terrified>,
-    /// Where the gates that have already fallen were standing. The rock around
-    /// each of these is unsound, and prices the gates near it accordingly.
-    wrecks: Vec<Coord>,
     /// Where the humans think you are, newest last.
     rumors: Vec<Rumor>,
     /// The middle of every chamber the generator carved, in the order it
@@ -458,7 +447,6 @@ impl Sim {
             cursor: None,
             reticles: Vec::new(),
             terrified: Vec::new(),
-            wrecks: Vec::new(),
             rumors: Vec::new(),
             junctions: Vec::new(),
             depth: vec![i32::MAX; cells],
@@ -901,52 +889,16 @@ impl Sim {
         (standing - self.rules.grace_cities).max(0)
     }
 
-    /// Mass needed to break the cheapest gate still standing.
-    ///
-    /// Gates are no longer all worth the same, so this is a floor rather than
-    /// a fact about any one of them — the number to grow to before there is
-    /// anything you can break at all. What a *particular* gate costs is on the
-    /// gate, and the examine cursor will tell you.
+    /// Mass needed to break the next gate, whichever gate that is.
     #[must_use]
-    pub fn city_armor(&self) -> i32 {
-        self.cities
-            .iter()
-            .filter_map(|id| self.actors.get(*id))
-            .map(|gate| gate.armor)
-            .min()
-            .unwrap_or_else(|| self.rules.city_armor(self.cities_destroyed))
+    pub const fn city_armor(&self) -> i32 {
+        self.rules.city_armor(self.cities_destroyed)
     }
 
-    /// Mass needed to break the gate standing at `at`.
-    ///
-    /// DELIBERATE CHANGE from C#, and from this remaster's own first pass at
-    /// it. Pricing every gate one step dearer than the last fixed the original
-    /// problem — an early game spent growing to a threshold nothing else needed
-    /// — by moving it to the end, where the last few gates cost a hundred and
-    /// sixty mass apiece and a run turned into a march. So the rock now gives
-    /// some of it back: a gate that comes down leaves the ground around it
-    /// unsound, and every gate within [`COLLAPSE_RANGE`] of a wreck is a step
-    /// cheaper for it, down to a floor of the opening price.
-    ///
-    /// Working a neighbourhood therefore stays affordable while wandering the
-    /// map does not, which turns the endgame into a cascade with a route to
-    /// plan rather than a treadmill with a number on it.
+    /// Gates broken so far.
     #[must_use]
-    pub fn gate_price(&self, at: Coord) -> i32 {
-        let base = self.rules.city_armor(self.cities_destroyed);
-        let unsound = self
-            .wrecks
-            .iter()
-            .filter(|wreck| wreck.taxi(at) <= COLLAPSE_RANGE)
-            .count();
-        let relief = i32::try_from(unsound).unwrap_or(0) * self.rules.city_armor_step;
-        (base - relief).max(self.rules.city_armor_step)
-    }
-
-    /// Where the gates that have already fallen were standing.
-    #[must_use]
-    pub fn wrecks(&self) -> &[Coord] {
-        &self.wrecks
+    pub const fn cities_destroyed(&self) -> i32 {
+        self.cities_destroyed
     }
 
     /// The nucleus under your control.
@@ -1081,7 +1033,7 @@ impl Sim {
     pub(crate) fn add_actor(&mut self, kind: Kind, pos: Coord) -> ActorId {
         let mut actor = Actor::new(kind, pos);
         if actors::is_city(kind) {
-            actor.armor = self.gate_price(pos);
+            actor.armor = self.city_armor();
         }
         let slime = actor.slime;
         let delay = actor.delay;
@@ -1370,8 +1322,7 @@ mod tests {
         assert_eq!(normal.city_armor(0), 4, "the first gate is cheap");
         assert_eq!(normal.city_armor(1), 8);
 
-        // The dearest gate a Normal run can be asked for, before any relief the
-        // rock gives back for the wrecks around it.
+        // The dearest gate a Normal run can be asked for.
         assert_eq!(
             normal.city_armor(normal.cities_required() - 1),
             normal.cities_required() * normal.city_armor_step
@@ -1382,31 +1333,15 @@ mod tests {
     fn breaking_a_gate_reprices_the_ones_left_standing() {
         let mut sim = playing(28);
         let step = sim.rules.city_armor_step;
-        assert!(sim.cities().iter().all(|id| sim.actors[*id].armor == step));
-        let doomed = sim.cities()[0];
-        let wreck = sim.actors[doomed].pos;
-        sim.destroy_city(doomed);
-        for id in sim.cities() {
-            let at = sim.actors[*id].pos;
-            let unsound = at.taxi(wreck) <= COLLAPSE_RANGE;
-            assert_eq!(
-                sim.actors[*id].armor,
-                if unsound { step } else { 2 * step },
-                "the gate at {at:?} is {} from the wreck",
-                at.taxi(wreck)
+        for broken in 0..3 {
+            let price = (broken + 1) * step;
+            assert_eq!(sim.city_armor(), price, "the status line, {broken} in");
+            assert!(
+                sim.cities().iter().all(|id| sim.actors[*id].armor == price),
+                "and every gate standing, {broken} in"
             );
+            sim.destroy_city(sim.cities()[0]);
         }
-        let cheapest = sim
-            .cities()
-            .iter()
-            .map(|id| sim.actors[*id].armor)
-            .min()
-            .expect("gates are still standing");
-        assert_eq!(
-            sim.city_armor(),
-            cheapest,
-            "the status line quotes the best"
-        );
     }
 
     #[test]
@@ -1435,32 +1370,6 @@ mod tests {
             sim.view(0).status.cities_to_break,
             0,
             "and it lands on zero"
-        );
-    }
-
-    #[test]
-    fn clearing_a_neighbourhood_is_what_keeps_the_price_down() {
-        // The late game's whole shape. Gates near a wreck stand in unsound
-        // rock and stay near the opening price; gates across the map pay the
-        // full climb, so the run ends in a cascade with a route to plan.
-        let mut sim = sandbox(70);
-        sim.rules.grace_cities = 0;
-        let step = sim.rules.city_armor_step;
-        let huddle: Vec<ActorId> = [Coord::new(1, 3), Coord::new(1, 6), Coord::new(1, 9)]
-            .into_iter()
-            .map(|at| sim.add_actor(Kind::City, at))
-            .collect();
-        let lonely = sim.add_actor(Kind::City, Coord::new(18, 18));
-        sim.destroy_city(huddle[0]);
-        sim.destroy_city(huddle[1]);
-        assert_eq!(
-            sim.actors[huddle[2]].armor, step,
-            "the rest of the huddle stayed at the opening price"
-        );
-        assert_eq!(
-            sim.actors[lonely].armor,
-            3 * step,
-            "and the one across the arena paid for both of them"
         );
     }
 
@@ -1969,18 +1878,8 @@ mod tests {
             if sim.phase() == (Phase::GameOver { won: true }) {
                 won += 1;
                 // It had to be standing in front of the last gate with what
-                // that gate cost, which is the climb less whatever the rock
-                // gave back for the wrecks already around it.
-                let (last, earlier) = sim.wrecks().split_last().expect("a gate fell");
-                let unsound = earlier
-                    .iter()
-                    .filter(|wreck| wreck.taxi(*last) <= COLLAPSE_RANGE)
-                    .count();
-                let step = sim.rules.city_armor_step;
-                #[allow(clippy::cast_possible_truncation, clippy::cast_possible_wrap)]
-                let price = (sim.rules.city_armor(sim.cities_destroyed - 1)
-                    - unsound as i32 * step)
-                    .max(step);
+                // that gate cost.
+                let price = sim.rules.city_armor(sim.cities_destroyed - 1);
                 assert!(
                     sim.mass() >= price.unsigned_abs() as usize,
                     "seed {seed}: it won with {} mass against a gate worth {price}",

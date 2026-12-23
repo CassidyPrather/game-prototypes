@@ -761,7 +761,7 @@ fn appraise(sim: &Sim) -> f32 {
         _ => {}
     }
     let mut total: f32 = body(sim).map(worth).sum();
-    total += 12.0 * sim.wrecks().len() as f32;
+    total += 12.0 * sim.cities_destroyed() as f32;
     let nuclei = body(sim)
         .filter(|a| actors::is_nucleus_family(a.kind))
         .count();
