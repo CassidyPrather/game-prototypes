@@ -19,5 +19,8 @@ pcm.workspace = true
 fastrand.workspace = true
 quad-storage.workspace = true
 
+[dev-dependencies]
+bots.workspace = true
+
 [lints]
 workspace = true

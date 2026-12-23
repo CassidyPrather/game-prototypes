@@ -208,8 +208,8 @@ The pure half lives under `games/sand-nomad/src/` and the macroquad half under
   the day.
 - `games/sand-nomad/src/journey.rs` — the rules as a deterministic state machine:
   commands in, `Cue`s out, time passing only when you sail, appraise, burn
-  or rebuild. Its tests include a bot that walks the circuit, and checks
-  that a good route beats a careless one and that the marks are earned.
+  or rebuild. `journey/bots.rs` is a bot that walks the circuit, for the
+  tests and for `./scripts/bots.sh sand-nomad`.
 - `games/sand-nomad/src/journey/save.rs` — a voyage as text and back. A save
   is packed again thing by thing and refused whole if it could not have come
   from a real voyage. Change `HEADER`'s number when the format changes.

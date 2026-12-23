@@ -895,6 +895,7 @@ dependencies = [
 name = "sand-nomad"
 version = "0.1.0"
 dependencies = [
+ "bots",
  "fastrand",
  "game-shell",
  "macroquad",

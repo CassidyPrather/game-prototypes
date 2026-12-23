@@ -26,6 +26,7 @@ use crate::item::{Item, ItemId, JAR_SIPS, Kind};
 use crate::motive::Motive;
 use crate::world::{self, Ids, Site};
 
+pub mod bots;
 mod save;
 
 /// Watches in a day.
