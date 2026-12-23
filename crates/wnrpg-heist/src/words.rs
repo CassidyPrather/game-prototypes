@@ -4,11 +4,14 @@
 //! already says. They live beside the rules so that the tests can check that
 //! nothing is left unsaid before a commitment.
 
-use crate::act::{Act, Demand, Job, Mark, Mend, Outcome, Stray, stray};
+use crate::act::{Act, Demand, FEAST, Job, Mark, Mend, Outcome, SNACK, Stray, stray};
 use crate::brain::Intent;
 use crate::deck::{COMMAND, DOORS, DoorId, ROOMS, RoomId};
-use crate::game::{COURSE, End, Game, Hatch, Health, Id, Lamp, Machine, Pronouns, ROLES, Side};
+use crate::game::{
+    COURSE, End, Game, Hatch, Health, Id, Lamp, Machine, Pronouns, ROLES, Side, Wear,
+};
 use crate::odds::Why;
+use crate::opening::Opening;
 use crate::round::{Ask, Choice, Kind, Moment, Stop, Trouble};
 use crate::stakes::Luck;
 
@@ -51,6 +54,7 @@ pub const fn machine(m: Machine) -> &'static str {
         Machine::Engine => "engine",
         Machine::PortPump => "port pump",
         Machine::StarPump => "ballast pump",
+        Machine::Lure => "lure",
     }
 }
 
@@ -94,6 +98,7 @@ pub fn caption(g: &Game, id: Id, act: &Act) -> String {
                 };
                 format!("{} lights {way}", ROOMS[r].name)
             }
+            Job::Lure => "Light the lure".to_owned(),
         },
         Act::Mend(Mend::Leak(_)) => "Patch the leak".to_owned(),
         Act::Mend(Mend::Machine(m)) => format!("Fix the {}", machine(m)),
@@ -178,9 +183,14 @@ pub fn ends(g: &Game, id: Id, act: &Act) -> (String, String) {
                     "It does, and they see who".to_owned(),
                 )
             }
+            Job::Lure => (
+                format!("It eats that, and is gone {FEAST} rounds"),
+                format!("Gone {SNACK} rounds, and they see who"),
+            ),
         },
+        Act::Mend(Mend::Leak(r)) if g.places[r].slowed => pair("It holds", "It holds"),
         Act::Mend(Mend::Leak(_)) => pair("It holds", "It slows for a round"),
-        Act::Mend(Mend::Machine(m)) if g.machines[m.index()] == crate::game::Wear::Damaged => {
+        Act::Mend(Mend::Machine(m)) if g.machines[m.index()] == Wear::Damaged => {
             pair("It runs", "It runs")
         }
         Act::Mend(Mend::Machine(_)) => pair("It runs", "It runs badly"),
@@ -416,7 +426,8 @@ pub fn callout(m: &Moment) -> Option<String> {
             Outcome::Half(Job::Beacon) if m.after.sent() => return None,
             Outcome::Half(Job::Beacon) => "Hello? Hello?".to_owned(),
             Outcome::Done(Job::Jam) => "Nothing but static!".to_owned(),
-            Outcome::Half(Job::Jam | Job::Pump(_) | Job::Lamp(_)) if us => {
+            Outcome::Done(Job::Lure) => "Dinner is served!".to_owned(),
+            Outcome::Half(Job::Jam | Job::Pump(_) | Job::Lamp(_) | Job::Lure) if us => {
                 "They noticed!".to_owned()
             }
             Outcome::Patched(_) => "It holds!".to_owned(),
@@ -453,6 +464,8 @@ pub fn callout(m: &Moment) -> Option<String> {
         Kind::Swept(p) => format!("Swept off {} feet!", say(p).their),
         Kind::BeaconSent => "Mayday!".to_owned(),
         Kind::Struck { lamp: true, .. } => "Lights out!".to_owned(),
+        Kind::Bitten => "It took the bait!".to_owned(),
+        Kind::Loomed(_) if m.before.fed > 0 => "It’s back!".to_owned(),
         Kind::Flooded { room, level } if room == COMMAND => match level {
             0 | 1 => "Water on the bridge!",
             _ => "The helm’s going under!",
@@ -563,6 +576,31 @@ pub fn intent(id: Id, i: Intent) -> String {
         Intent::Hide => "Hiding".to_owned(),
         Intent::Pump => "On the pumps".to_owned(),
         Intent::Wait => format!("Catching {} breath", s.their),
+    }
+}
+
+/// How it starts.
+#[must_use]
+pub const fn opening(o: Opening) -> &'static str {
+    match o {
+        Opening::Aboard => "Three more aboard than anybody counted.",
+        Opening::Cargo => "The cargo let itself in.",
+        Opening::Cells => "They forgot the cells have a ladder.",
+        Opening::Apart => "One aft. One forward. One at lunch.",
+        Opening::Holed => "She was leaking before we got here.",
+    }
+}
+
+/// What somebody is for, in as few words as will do.
+#[must_use]
+pub const fn trade(who: Id) -> &'static str {
+    let r = &ROLES[who];
+    if r.armed {
+        "Breaks it. Fixes it."
+    } else if r.computers {
+        "Any screen. Any hatch."
+    } else {
+        "Knocks them down. Gets us up."
     }
 }
 

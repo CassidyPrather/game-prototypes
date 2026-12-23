@@ -11,6 +11,9 @@ use crate::deck::{self, COMMAND, DOORS, ENGINE_LOW, ROOMS, Tile};
 use crate::game::{COURSE, Game, Hatch, Health, Id, Machine, Side, Wear, room_near};
 use crate::round::{Ask, Choice, Round};
 
+/// How much lighting the lure is worth, before how far it is.
+const LURE: i32 = 75;
+
 /// Plan a round for every hijacker still at it.
 #[must_use]
 pub fn plan(g: &Game) -> Vec<(Id, Plan)> {
@@ -156,6 +159,15 @@ fn ideas(g: &Game, id: Id, plans: &[(Id, Plan)]) -> Vec<Idea> {
                 + i32::from(role.engineer) * 12
                 - i32::from(role.computers) * 45;
             add(base - dist(far), act);
+        }
+    }
+    // Something else for it to bite, for whoever has nothing better to do.
+    let lure = Act::Use(Job::Lure);
+    let ready = g.lure == 0 && g.runs(Machine::Lure) && g.stirs();
+    if !role.computers && ready && !others(&|a| *a == lure) {
+        let base = LURE + i32::from(g.omen == Some(COMMAND)) * 20;
+        if let Some((act, far)) = go_and(g, id, lure, |t| Machine::Lure.in_reach(t)) {
+            add(base + odds(&act) - dist(far), act);
         }
     }
     // Friends on the floor.

@@ -6,7 +6,9 @@
     pip install numpy scipy scikit-image fast-simplification
 
 Everything is a signed distance or a polygon. A vertex carries a room, and glass in a room is lit
-while that room's lamp is, so the portholes, the eyes (weapons) and the lure (engine) tell on them.
+while that room's lamp is, so the portholes and the eyes (weapons) tell on them. The lure has no
+room: it is lit when somebody has lit it, at the lever in weapons, which this makes too, and it is
+a chunk of its own, because it can be bitten off.
 """
 import json, math, os, sys
 import numpy as np
@@ -335,11 +337,12 @@ def build():
     t = np.linspace(0, 1, len(boom)); B = PchipInterpolator(t, np.array(boom)); pts = B(np.linspace(0, 1, 26)); tube(pts, .30, 'fin', n=10, r2=.10)
     for k in (.10, .28, .46, .64, .82):
         i = int(k * 25); ring(pts[i], pts[i + 1] - pts[i], .335 - .19 * k, .07, 'brass', k=14, m=6)
-    L = V(26.5, CY, 6.75); tube([boom[-1], (26.5, CY, 7.75)], .06, 'brass', n=6)
-    dome(L, (0, 0, 1), .56, 'lampcol', 'engineU', high=1., rows=12, k=20, cap=180)
+    L = V(26.5, CY, 6.75); at = len(OUT); tube([boom[-1], (26.5, CY, 7.75)], .06, 'brass', n=6)
+    dome(L, (0, 0, 1), .56, 'lampcol', high=1., rows=12, k=20, cap=180)
     dome(L + V(0, 0, .52), (0, 0, 1), .52, 'brass', high=.9, rows=5, k=16); disc(L + V(0, 0, .53), (0, 0, -1), .52, 'brass', k=16); ring(L + V(0, 0, -.60), (0, 0, 1), .22, .10, 'brass', k=14)
     for a in np.linspace(0, 2 * math.pi, 6, endpoint=False): tube([L + V(math.cos(a) * r, math.sin(a) * r, z) for r, z in ((.50, .50), (.64, .10), (.58, -.30), (.24, -.62))], .045, 'brass', n=5)
     for a, l in ((.3, 1.0), (2.5, 1.35), (4.4, .85)): tube([L + V(math.cos(a) * .15 + .05 * math.sin(k * 5 + a), math.sin(a) * .15, -.62 - l * k) for k in np.linspace(0, 1, 7)], .055, 'fin', n=5, r2=.02)
+    LANTERN.extend(OUT[at:]); del OUT[at:]
 
     # conning tower: a raked blade with a bridge at the front, and two periscopes that do not agree
     def sail(P):
@@ -391,10 +394,27 @@ def build():
             p, n = skin(x, float(top(x)) * .60 + 2.05, s); rivet(p, n, .06)
 
 
+# ---------------------------------------------------------------- and one thing inside it
+def lever():
+    """What lights the lure, and looks like it, on tile (20, 2). Its glass is a screen: on when the lure is."""
+    c, z = V(20.45, 6.55, 0), 3.1; at = lambda x, y, h: c + V(-x, y, z + h); W = 'weapons'
+    tube([at(0, 0, 0), at(0, 0, .16)], .36, 'console', W, n=18); tube([at(0, 0, .16), at(0, 0, .22)], .30, 'brass', W, n=18)
+    tube([at(0, 0, .2), at(0, 0, .78)], .15, 'metal', W, n=12, r2=.12)
+    # the quadrant the lever runs in, square to whoever is looking in from the near side
+    tube([at(0, -.15, .98), at(0, .15, .98)], .33, 'console', W, n=22); ring(at(0, -.15, .98), (0, 1, 0), .33, .035, 'brass', W, k=22, m=6); ring(at(0, .15, .98), (0, 1, 0), .33, .035, 'brass', W, k=22, m=6)
+    disc(at(0, -.155, .98), (0, -1, 0), .27, 'paper', W)
+    tube([at(0, -.20, .98), at(.17, -.22, 1.24), at(.32, -.22, 1.46)], .032, 'metal', W, n=8); dome(at(.34, -.22, 1.49), (-.6, 0, .8), .07, 'accent', W, high=1., rows=6, k=12, cap=180); dome(at(0, -.17, .98), (0, -1, 0), .07, 'brass', W, rows=4, k=12)
+    # the lure again, small
+    arc = [at(-.06, .10, 1.26), at(-.16, .10, 1.62), at(-.10, .06, 1.92), at(.12, 0, 2.04), at(.34, -.04, 1.96), at(.42, -.05, 1.84)]
+    t = np.linspace(0, 1, len(arc)); tube(PchipInterpolator(t, np.array(arc))(np.linspace(0, 1, 16)), .05, 'fin', W, n=8, r2=.022)
+    b = at(.42, -.05, 1.66); dome(b, (0, 0, 1), .13, 'screen', W, high=1., rows=8, k=14, cap=180); dome(b + V(0, 0, .10), (0, 0, 1), .13, 'brass', W, high=.9, rows=4, k=12); ring(b + V(0, 0, -.13), (0, 0, 1), .055, .025, 'brass', W, k=10, m=6)
+
+
 # ---------------------------------------------------------------- putting it on
 VT = np.dtype([('p', '<f4', 3), ('n', 'i1', 3), ('key', 'u1'), ('room', 'u1'), ('part', 'u1'), ('pad', '<u2')])
 TALLY = {}
 NEW = ['brass', 'fin', 'tooth']
+LANTERN = []      # what hangs off the end of the lure, which something can take
 
 
 def fit():
@@ -403,15 +423,19 @@ def fit():
     def add(c, v, i):
         c = dict(c, vertex_offset=len(blob), vertices=len(v) // 20); blob.extend(v); c.update(index_offset=len(blob), indices=len(i) // 2); blob.extend(i); blob.extend(b'\0' * (-len(blob) % 4)); chunks.append(c)
     for c in doc['chunks']:
-        if c['part'] != 'outside': add(c, old[c['vertex_offset']:][:c['vertices'] * 20], old[c['index_offset']:][:c['indices'] * 2])
+        if c['part'] != 'outside' and c['name'] != 'lever': add(c, old[c['vertex_offset']:][:c['vertices'] * 20], old[c['index_offset']:][:c['indices'] * 2])
+    def pack(some, part):
+        A = np.zeros(sum(len(p) for p, *_ in some), VT); at = 0
+        for p, n, key, room in some:
+            TALLY[key] = TALLY.get(key, 0) + len(p) // 3
+            s = A[at:at + len(p)]; s['p'] = p; s['n'] = np.round(n * 127); s['key'] = keys.index(key); s['room'] = doc['rooms'].index(room); s['part'] = doc['parts'].index(part); at += len(p)
+        return A
+    lever(); u, ix = np.unique(pack(OUT, 'prop'), return_inverse=True); add(dict(name='lever', room='weapons', part='prop'), u.tobytes(), ix.astype('<u2').tobytes()); OUT.clear()
     build(); total = 0
     # What only shows from the sea is a chunk of its own: from in a room, where the wall the camera is behind is not drawn, a tail or a strap would show through it. The brass that stays is the rims of the portholes.
     juts = lambda o: o[2] in ('fin', 'tooth') or (o[0][:, 0].max() < -1.9) or (o[0][:, 0].min() > 24) or (o[0][:, 2].min() > 7) or (o[2] in ('brass', 'metal', 'cap') and not .8 < np.ptp(o[0], 0).max() < 1.3)
-    for name in ('hull', 'vessel'):
-        some = [o for o in OUT if juts(o) == (name == 'vessel')]; A = np.zeros(sum(len(p) for p, *_ in some), VT); at = 0; total += len(A) // 3
-        for p, n, key, room in some:
-            TALLY[key] = TALLY.get(key, 0) + len(p) // 3
-            s = A[at:at + len(p)]; s['p'] = p; s['n'] = np.round(n * 127); s['key'] = keys.index(key); s['room'] = doc['rooms'].index(room); s['part'] = 3; at += len(p)
+    for name in ('hull', 'vessel', 'lantern'):
+        A = pack(LANTERN if name == 'lantern' else [o for o in OUT if juts(o) == (name == 'vessel')], 'outside'); total += len(A) // 3
         for s in range(0, len(A), 54000):
             u, ix = np.unique(A[s:s + 54000], return_inverse=True); add(dict(name=name, room='', part='outside'), u.tobytes(), ix.astype('<u2').tobytes())
     doc['chunks'] = chunks; open(os.path.join(ROOT, 'ship.bin'), 'wb').write(blob); json.dump(doc, open(J, 'w'), indent=0); print(TALLY, total, 'triangles outside,', len(blob) // 1024, 'KB')

@@ -48,6 +48,22 @@ pub fn caption(k: &Kit, text: &str, corner: Vec2, right: bool, most: f32, size: 
     k.text(text, at, Face::Black, size, k.ink.ink, Align::Middle);
 }
 
+/// A line of narration with its middle here.
+pub fn narrate(k: &Kit, text: &str, at: Vec2, most: f32, size: f32) {
+    let mut size = size;
+    while k.wide(text, Face::Black, size) > most && size > 9.0 {
+        size -= 0.5;
+    }
+    let half = vec2(
+        size.mul_add(1.4 * k.u, k.wide(text, Face::Black, size)),
+        size * 1.9 * k.u,
+    ) * 0.5;
+    let r = Rect::new(at.x - half.x, at.y - half.y, half.x * 2.0, half.y * 2.0);
+    k.boxed(r, PAPER, 2.5);
+    let at = at + vec2(0.0, size * 0.34 * k.u);
+    k.text(text, at, Face::Black, size, k.ink.ink, Align::Middle);
+}
+
 /// The words over one line, or over as many as makes them biggest.
 fn set(k: &Kit, text: &str, room: Vec2) -> (Vec<String>, f32) {
     let words: Vec<&str> = text.split(' ').collect();

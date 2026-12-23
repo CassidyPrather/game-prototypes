@@ -660,7 +660,7 @@ impl Planning {
         let w = k.wide(name, Face::Bold, size) + (14.0 + more + lead) * u;
         let h = if small { 22.0 } else { 26.0 } * u;
         let b = Rect::new(w.mul_add(-0.5, at.x), h.mul_add(-0.5, at.y), w, h);
-        let (back, fore) = if self.then.omen == Some(r) {
+        let (back, fore) = if self.then.omen == Some(r) && !self.then.lured() {
             (p.alarm, PAPER)
         } else if wet {
             (p.sea[1], PAPER)

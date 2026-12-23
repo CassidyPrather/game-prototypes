@@ -1364,40 +1364,58 @@
 "indices": 4308
 },
 {
+"name": "lever",
+"room": "weapons",
+"part": "prop",
+"vertex_offset": 4964536,
+"vertices": 1045,
+"index_offset": 4985436,
+"indices": 5112
+},
+{
 "name": "hull",
 "room": "",
 "part": "outside",
-"vertex_offset": 4964536,
+"vertex_offset": 4995660,
 "vertices": 9349,
-"index_offset": 5151516,
+"index_offset": 5182640,
 "indices": 54000
 },
 {
 "name": "hull",
 "room": "",
 "part": "outside",
-"vertex_offset": 5259516,
+"vertex_offset": 5290640,
 "vertices": 6916,
-"index_offset": 5397836,
+"index_offset": 5428960,
 "indices": 38166
 },
 {
 "name": "vessel",
 "room": "",
 "part": "outside",
-"vertex_offset": 5474168,
-"vertices": 12461,
-"index_offset": 5723388,
+"vertex_offset": 5505292,
+"vertices": 12643,
+"index_offset": 5758152,
 "indices": 54000
 },
 {
 "name": "vessel",
 "room": "",
 "part": "outside",
-"vertex_offset": 5831388,
-"vertices": 2353,
-"index_offset": 5878448,
-"indices": 9768
+"vertex_offset": 5866152,
+"vertices": 1469,
+"index_offset": 5895532,
+"indices": 6099
+},
+{
+"name": "lantern",
+"room": "",
+"part": "outside",
+"vertex_offset": 5907732,
+"vertices": 701,
+"index_offset": 5921752,
+"indices": 3669
 }
 ]
 }

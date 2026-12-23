@@ -21,7 +21,7 @@ use super::cast::{Clip, Look};
 use super::deep;
 use super::letters;
 use super::palette::{PAPER, Palette};
-use super::printer::Corner;
+use super::printer::{Corner, LURE};
 use super::scene::{self, Pose, facing, resting};
 
 /// Drawings a second. Holding one longer looks better than adding more.
@@ -169,6 +169,8 @@ pub struct Shot {
     pub alone: bool,
     /// The thing outside is watching.
     pub eye: bool,
+    /// It has come for the lure.
+    pub jaws: bool,
     /// What else there is, seen from outside.
     pub sea: Sea,
     /// The room is only a shape in two tones.
@@ -242,6 +244,14 @@ const LOW: Style = Style {
     fov: 58.0,
     roll: 9.0,
     front: 0.6,
+};
+const HERO: Style = Style {
+    tall: 2.15,
+    height: 0.8,
+    look: 0.85,
+    fov: 50.0,
+    roll: 5.0,
+    front: 1.4,
 };
 const ROOM: Style = Style {
     tall: 4.6,
@@ -363,6 +373,7 @@ fn judge(
             let tall = match deck::ground(t) {
                 Ground::Wall => 1.0,
                 Ground::Tall => 0.6,
+                Ground::Low if p.z < floor(deck) + 1.25 => 0.5,
                 _ if deck::door_at(t).is_some() => 0.5,
                 _ => continue,
             };
@@ -507,7 +518,11 @@ pub fn shot(m: &Moment, tall: &Heights, aspect: f32, n: usize) -> Shot {
         }
         Kind::Swept(p) | Kind::Died(p) | Kind::Mourned(p) | Kind::Defected(p) => somebody(m, *p),
         Kind::BeaconSent => sent(g, who),
-        Kind::Flooded { .. } | Kind::Loomed(_) | Kind::Struck { .. } | Kind::Ended(_) => room(m),
+        Kind::Flooded { .. }
+        | Kind::Loomed(_)
+        | Kind::Struck { .. }
+        | Kind::Bitten
+        | Kind::Ended(_) => room(m),
     };
     let lean = if n % 2 == 0 { 1.0 } else { -1.0 };
     let style = match m.kind {
@@ -526,6 +541,9 @@ pub fn shot(m: &Moment, tall: &Heights, aspect: f32, n: usize) -> Shot {
         aspect,
         lean,
     );
+    if m.kind == Kind::Bitten {
+        return bitten(m, aspect);
+    }
     let eye = matches!(m.kind, Kind::Loomed(_));
     let key = if eye {
         camera = outside(m.room);
@@ -575,6 +593,7 @@ pub fn shot(m: &Moment, tall: &Heights, aspect: f32, n: usize) -> Shot {
         fx,
         alone: false,
         eye,
+        jaws: false,
         sea: Sea::Open,
         flat: false,
         bang: None,
@@ -1230,6 +1249,8 @@ pub fn outward(g: &Game, aspect: f32) -> Shot {
     s.camera.shift = vec2(over, -0.42);
     s.camera.fov = (15.0f32.to_radians().tan() * wide).atan().to_degrees() * 2.0;
     s.tracks.clear();
+    s.before.lure = 1;
+    s.after.lure = 1;
     s
 }
 
@@ -1294,6 +1315,29 @@ fn outside(r: RoomId) -> Camera {
         pulled: -0.62,
         shift: macroquad::math::Vec2::ZERO,
     }
+}
+
+/// It goes for the lure, and the lure is all it gets.
+fn bitten(m: &Moment, aspect: f32) -> Shot {
+    let mut s = outward(&m.before, aspect);
+    s.before = m.before.clone();
+    s.after = m.after.clone();
+    s.camera = Camera {
+        eye: LURE + vec3(5.5, -9.5, -1.2),
+        look: LURE + vec3(-1.6, 0.0, 0.3),
+        fov: 44.0,
+        roll: -8.0,
+        inside: false,
+        with: LURE,
+        pulled: -0.62,
+        shift: Vec2::ZERO,
+    };
+    s.eye = false;
+    s.jaws = true;
+    s.turn = deep::BITE;
+    s.key = deep::BITE + 0.5;
+    s.kick = true;
+    s
 }
 
 /// How it ended, from out in the water. Pulls back from the ship until there
@@ -1392,6 +1436,46 @@ pub fn planned(g: &Game, who: Id, act: &Act, tall: &Heights, aspect: f32, n: usi
     shot(&m, tall, aspect, n)
 }
 
+/// Somebody where they are, from head to foot, before anything has happened.
+#[must_use]
+pub fn standing(g: &Game, who: Id, tall: &Heights, aspect: f32, n: usize) -> Shot {
+    let at = ground(g.people[who].at);
+    // Facing into the room, which is where there is room for a camera.
+    let into = ground(ROOMS[g.room_of(who)].middle());
+    let face = if into.distance(at) > 0.8 {
+        facing(at, into)
+    } else {
+        -90.0
+    };
+    let lean = if n % 2 == 0 { 1.0 } else { -1.0 };
+    // Hats and all, and the floor they are standing on.
+    let style = Style {
+        tall: tall[who] + 0.75,
+        look: tall[who] * 0.5,
+        ..HERO
+    };
+    let camera = place(g, at, face, None, style, aspect, lean);
+    let eye = facing(at, vec3(camera.eye.x, camera.eye.y, at.z));
+    // The drawing from the cover, the right way round.
+    let track = Track::still(who, at, eye - 24.0, Clip::Cover);
+    Shot {
+        camera,
+        before: g.clone(),
+        after: g.clone(),
+        turn: 0.0,
+        key: 0.5,
+        kick: false,
+        tracks: vec![track],
+        fx: Vec::new(),
+        alone: true,
+        eye: false,
+        jaws: false,
+        sea: Sea::Open,
+        flat: false,
+        bang: None,
+    }
+}
+
 /// Somebody's face, for a tab or for talking. The camera stands just to one
 /// side of where they are looking, and the top of their head, `head` metres
 /// up, is just inside the picture.
@@ -1427,6 +1511,7 @@ pub fn portrait(g: &Game, who: Id, head: f32, turn: f32, tall: f32) -> Shot {
         fx: Vec::new(),
         alone: true,
         eye: false,
+        jaws: false,
         sea: Sea::Open,
         flat: false,
         bang: None,
@@ -1482,7 +1567,7 @@ impl Shot {
     #[must_use]
     pub fn poses(&self, t: f32) -> Vec<Pose> {
         let mut out: Vec<Pose> = self.tracks.iter().map(|k| k.pose(t)).collect();
-        if self.alone || self.eye {
+        if self.alone || self.eye || self.jaws {
             return out;
         }
         let g = self.ship(t);
@@ -1583,13 +1668,24 @@ impl Shot {
                 }
             }
         }
+        self.surroundings(&mut out, (right, up, back), t, ink);
+        out
+    }
+}
+
+impl Shot {
+    /// Whatever is out there, and the runes over it.
+    fn surroundings(
+        &self,
+        out: &mut Vec<Corner>,
+        (right, up, back): (Vec3, Vec3, Vec3),
+        t: f32,
+        ink: &Palette,
+    ) {
         match self.sea {
             Sea::Open => {}
-            Sea::Floor => deep::beyond(&mut out, ink),
-            Sea::Bottle => deep::bottle(&mut out, t, ink),
-        }
-        if let Some(b) = self.bang.as_ref().filter(|_| t >= self.turn) {
-            self.shout(&mut out, b, t - self.turn, ink);
+            Sea::Floor => deep::beyond(out, ink),
+            Sea::Bottle => deep::bottle(out, t, ink),
         }
         if self.eye {
             let on = deep::Sheet {
@@ -1598,16 +1694,25 @@ impl Shot {
                 up,
                 back,
             };
-            deep::watcher(&mut out, on, t, ink);
+            deep::watcher(out, on, t, ink);
+        }
+        if self.jaws {
+            let on = deep::Sheet {
+                at: LURE,
+                right,
+                up,
+                back,
+            };
+            deep::bite(out, on, t, ink);
+        }
+        if let Some(b) = self.bang.as_ref().filter(|_| t >= self.turn) {
+            self.shout(out, b, t - self.turn, ink);
         }
         if self.sea == Sea::Floor {
-            deep::floor(&mut out, ink);
+            deep::floor(out, ink);
         }
-        out
     }
-}
 
-impl Shot {
     /// Runes on the inside of the lens. Marks go down before people do, so
     /// everybody stands in front of them, and nothing else can.
     fn shout(&self, out: &mut Vec<Corner>, b: &Bang, since: f32, ink: &Palette) {

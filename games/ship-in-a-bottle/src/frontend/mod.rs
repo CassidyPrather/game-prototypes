@@ -43,6 +43,9 @@ use std::cell::Cell;
 
 use game_shell::ui::{Frame, MqVec2};
 use macroquad::prelude::*;
+#[cfg(feature = "script")]
+use wnrpg_heist::opening::OPENINGS;
+use wnrpg_heist::opening::Opening;
 use wnrpg_heist::{Game as Ship, Round, bot};
 
 use brief::Brief;
@@ -80,6 +83,8 @@ struct Table {
     ink: Palette,
     /// The ship as the last round left it.
     ship: Ship,
+    /// How this voyage starts, until somebody has seen it.
+    how: Option<Opening>,
     screen: Screen,
     /// The cover, over whatever else there is.
     front: Option<Front>,
@@ -136,11 +141,20 @@ const fn desk<'a>(
     }
 }
 
+/// Whatever comes before the first plan, or that.
+fn begin(ship: &Ship, how: Option<Opening>) -> Screen {
+    how.map_or_else(
+        || Screen::Plan(Box::new(Planning::new(ship.clone()))),
+        |how| Screen::Brief(Box::new(Brief::new(ship, Some(how)))),
+    )
+}
+
 impl Table {
     fn new(assets: assets::Assets, prefs: &Prefs) -> Self {
         let ink = prefs.inks(&assets);
-        let ship = voyage();
+        let (ship, how) = voyage();
         let mut out = Self {
+            how,
             screen: Screen::Plan(Box::new(Planning::new(ship.clone()))),
             front: None,
             assets,
@@ -182,8 +196,8 @@ impl Table {
 
     /// From the start, with a different crew of numbers.
     fn again(&mut self) {
-        self.ship = voyage();
-        self.screen = Screen::Plan(Box::new(Planning::new(self.ship.clone())));
+        (self.ship, self.how) = voyage();
+        self.screen = begin(&self.ship, self.how.take());
     }
 }
 
@@ -236,7 +250,9 @@ impl Game {
                         if !self.prefs.met {
                             self.prefs.met = true;
                             self.prefs.save();
-                            t.screen = Screen::Brief(Box::new(Brief::new(&t.ship)));
+                            t.screen = Screen::Brief(Box::new(Brief::new(&t.ship, None)));
+                        } else if t.how.is_some() {
+                            t.screen = begin(&t.ship, t.how.take());
                         }
                     }
                     Pick::Again => {
@@ -252,7 +268,7 @@ impl Game {
             Screen::Brief(b) => {
                 let done = b.update(&desk, input, window, dt) || self.auto;
                 out.cues.append(&mut b.cues);
-                done.then(|| Screen::Plan(Box::new(Planning::new(t.ship.clone()))))
+                done.then(|| begin(&t.ship, t.how.take()))
             }
             Screen::Plan(p) => {
                 let corner = p.corner_at();
@@ -268,10 +284,8 @@ impl Game {
                     Done::Not if self.auto => Some(bot::everybody(&t.ship, bot::plan(&t.ship))),
                     Done::Not => None,
                 };
-                plans.map(|plans| {
-                    let round = Round::new(t.ship.clone(), plans);
-                    Screen::Page(Box::new(Page::new(round, self.auto)))
-                })
+                let round = plans.map(|plans| Round::new(t.ship.clone(), plans));
+                round.map(|r| Screen::Page(Box::new(Page::new(r, self.auto))))
             }
             Screen::Page(p) => {
                 p.auto = self.auto;
@@ -295,7 +309,7 @@ impl Game {
             }
             Screen::Last(last) => {
                 if last.update(&desk, input, window, dt, self.auto) {
-                    t.ship = voyage();
+                    (t.ship, t.how) = voyage();
                     if !self.auto {
                         t.front = Some(Front::new(&t.ship, false, &desk));
                     }
@@ -428,16 +442,19 @@ impl Game {
 
 /// A new voyage, unlike the last one.
 #[cfg(not(feature = "script"))]
-fn voyage() -> Ship {
-    Ship::new(miniquad::date::now().to_bits())
+fn voyage() -> (Ship, Option<Opening>) {
+    let (ship, how) = Ship::voyage(miniquad::date::now().to_bits());
+    (ship, Some(how))
 }
 
-/// The voyage numbered `SHIP_SEED`, after the bot has played `SHIP_ROUNDS`
+/// The voyage numbered `SHIP_SEED`, opened as `SHIP_OPENING` says, after the bot has played `SHIP_ROUNDS`
 /// of it.
 #[cfg(feature = "script")]
-fn voyage() -> Ship {
+fn voyage() -> (Ship, Option<Opening>) {
     let read = |key| std::env::var(key).ok()?.parse::<u64>().ok();
-    let mut g = Ship::new(read("SHIP_SEED").unwrap_or(3));
+    let seed = read("SHIP_SEED").unwrap_or(3);
+    let how = read("SHIP_OPENING").and_then(|i| OPENINGS.get(i as usize).copied());
+    let mut g = how.map_or_else(|| Ship::new(seed), |how| Ship::open(seed, how));
     for _ in 0..read("SHIP_ROUNDS").unwrap_or(0) {
         let plans = bot::everybody(&g, bot::plan(&g));
         let mut r = Round::new(g, plans);
@@ -456,7 +473,7 @@ fn voyage() -> Ship {
         Ok("sunk") => Some(wnrpg_heist::game::End::Sunk),
         _ => g.end,
     };
-    g
+    (g, how)
 }
 
 /// The card in the menu.

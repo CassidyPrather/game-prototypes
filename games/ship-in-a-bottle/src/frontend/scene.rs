@@ -2,7 +2,7 @@
 
 use macroquad::color::Color;
 use macroquad::math::{Vec3, vec3};
-use wnrpg_heist::deck::{COMMAND, COMMS, ENGINE_LOW, ENGINE_TOP, ROOMS};
+use wnrpg_heist::deck::{COMMAND, COMMS, ENGINE_LOW, ENGINE_TOP, ROOMS, WEAPONS};
 use wnrpg_heist::game::{Lamp, ROLES, Wear};
 use wnrpg_heist::{Game, Hatch, Health, Id, Machine, Side};
 
@@ -44,6 +44,7 @@ pub fn scene(g: &Game, dread: f32) -> Scene {
             Hatch::Sealed => Leaf::Sealed,
         }),
         lamps: [0.0; PLACES],
+        lantern: g.machines[Machine::Lure.index()] != Wear::Broken,
         glow: [false; PLACES],
         water: [0.0; PLACES],
         spots: [(Vec3::ZERO, 0.0); 4],
@@ -51,7 +52,11 @@ pub fn scene(g: &Game, dread: f32) -> Scene {
     };
     for r in 0..ROOMS.len() {
         let place = &g.places[r];
-        let shadow = if g.omen == Some(r) { 0.75 * dread } else { 0.0 };
+        let shadow = if g.omen == Some(r) && !g.lured() {
+            0.75 * dread
+        } else {
+            0.0
+        };
         s.lamps[r + 1] = match place.lamp {
             Lamp::On => 1.0 - shadow,
             Lamp::Off | Lamp::Broken => 0.0,
@@ -64,6 +69,8 @@ pub fn scene(g: &Game, dread: f32) -> Scene {
     s.lamps[ENGINE_TOP + 1] = engine;
     s.lamps[ENGINE_LOW + 1] = engine;
     let alive = |m: Machine| g.machines[m.index()] != Wear::Broken && g.places[m.room()].water < 4;
+    s.lamps[0] = if g.lured() { 1.0 } else { 0.0 };
+    s.glow[WEAPONS + 1] = g.lured();
     s.glow[COMMAND + 1] = alive(Machine::Helm);
     s.glow[COMMS + 1] = alive(Machine::Radio);
     let light = |on: bool, at: Vec3, k: f32| (at, if on { k } else { 0.0 });

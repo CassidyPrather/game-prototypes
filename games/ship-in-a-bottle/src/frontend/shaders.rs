@@ -120,7 +120,7 @@ void main() {
     peel();
     float l = 0., cool = 0., on = 0., live = 0.;
     vec3 n = normalize(nn);
-    for (int i = 0; i < 13; i++) {
+    for (int i = 1; i < 13; i++) {
         if (abs(float(i) - kk.y) < .5) {
             on = lamp[i].w;
             live = glow[i];
@@ -143,12 +143,13 @@ void main() {
     }
     float amb = .075 + .035 * n.z;
     if (out_) {
+        if (kk.y < .5) on = lamp[0].w;
         // Out here there is what comes down from above, and its own lantern.
         float day = .5 + .5 * dot(n, vec3(.36, 0., .933));
         vec3 d = LURE - w;
         float r = dot(d, d);
         amb = .05 + 1.05 * day * day;
-        l = 9. * lamp[1].w * max(dot(n, d) / sqrt(r), 0.) / (r + 5.);
+        l = 9. * lamp[0].w * max(dot(n, d) / sqrt(r), 0.) / (r + 5.);
     }
     float t = l + amb;
     float b = clamp(log2(t / .03) / 7., 0., 1.);

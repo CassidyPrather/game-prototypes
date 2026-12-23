@@ -43,6 +43,7 @@ pub mod brain;
 pub mod deck;
 pub mod game;
 pub mod odds;
+pub mod opening;
 pub mod round;
 pub mod stakes;
 pub mod tide;

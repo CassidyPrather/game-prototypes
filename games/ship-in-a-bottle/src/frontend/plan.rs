@@ -10,7 +10,7 @@ use macroquad::input::KeyCode;
 use macroquad::math::{Rect, Vec2, Vec3, vec2, vec3};
 use wnrpg_heist::act::{self, Act, Job, Mark, Mend, Plan, Turn};
 use wnrpg_heist::deck::{self, DOORS, ROOMS, RoomId, Tile};
-use wnrpg_heist::game::{PEOPLE, ROLES};
+use wnrpg_heist::game::{PEOPLE, ROLES, Wear};
 use wnrpg_heist::{Game, Hatch, Id, Machine, Side, bot, brain, words};
 
 use super::board::Card;
@@ -139,6 +139,7 @@ const fn line(act: &Act) -> &'static str {
         Act::Use(Job::Beacon) => "Send the beacon",
         Act::Use(Job::Pump(_)) => "Pump a room",
         Act::Use(Job::Lamp(_)) => "Lights",
+        Act::Use(Job::Lure) => "Light the lure",
         _ => "",
     }
 }
@@ -724,14 +725,27 @@ impl Planning {
         out
     }
 
+    /// The machines this voyage is about.
+    fn wanted(&self) -> impl Iterator<Item = Machine> {
+        let beacon = !self.game.sent();
+        // Once there is something out there to light it for.
+        let gone = self.game.machines[Machine::Lure.index()] == Wear::Broken;
+        let lure = self.game.stirs() && !gone;
+        std::iter::once(Machine::Helm)
+            .chain(beacon.then_some(Machine::Radio))
+            .chain(lure.then_some(Machine::Lure))
+    }
+
     /// What this voyage is about, where it is: the icon the header has for
     /// it, its machine, and the colour of whoever wants it.
     pub(super) fn goals(&self, p: &Palette) -> Vec<(&'static str, Machine, Color)> {
-        let mut out = vec![(icons::COURSE, Machine::Helm, p.hijackers)];
-        if !self.game.sent() {
-            out.push((icons::BEACON, Machine::Radio, p.crew));
-        }
-        out
+        self.wanted()
+            .map(|m| match m {
+                Machine::Radio => (icons::BEACON, m, p.crew),
+                Machine::Lure => (icons::LURE, m, p.pick),
+                _ => (icons::COURSE, m, p.hijackers),
+            })
+            .collect()
     }
 
     /// Where a goal's pin goes, and which way it points: down at the machine,
@@ -1039,8 +1053,8 @@ impl Planning {
             self.eye.reset();
             return;
         }
-        let pin = [Machine::Helm, Machine::Radio]
-            .into_iter()
+        let pin = self
+            .wanted()
             .find(|&m| self.pin(lens, m).0.distance(tap) < 22.0 * self.layout.u);
         if let Some(m) = pin {
             self.visit(m.room());

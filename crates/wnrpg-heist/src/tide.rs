@@ -2,12 +2,13 @@
 //! of everybody.
 
 use crate::act::hole;
-use crate::deck::{self, COMMAND, DOORS, ROOMS, RoomId};
-use crate::game::{COURSE, End, FULL, Game, Hatch, Health, Id, Lamp, ROLES, Side};
+use crate::deck::{self, COMMAND, DOORS, ROOMS, RoomId, WEAPONS};
+use crate::game::{COURSE, End, FULL, Game, Hatch, Health, Id, Lamp, Machine, ROLES, Side, Wear};
 use crate::round::Kind;
 
-/// The round the thing outside first takes an interest: its shadow is over
-/// a room while this round is planned, and it strikes as the round ends.
+/// The round the thing outside first takes an interest, unless the
+/// voyage's opening says otherwise: its shadow is over a room while this
+/// round is planned, and it strikes as the round ends.
 pub const WAKES: u32 = 4;
 
 /// Something that happened to the ship, with the ship on either side of it.
@@ -142,7 +143,15 @@ fn drown(g: &mut Game, out: &mut Vec<Event>) {
 
 /// Something very large, taking an interest.
 fn outside(g: &mut Game, out: &mut Vec<Event>) {
-    if let Some(r) = g.omen.take() {
+    if g.round >= g.wakes && g.lured() {
+        // It goes for the light, takes the whole thing, and is busy with it.
+        let before = g.clone();
+        g.omen = None;
+        g.fed = g.lure + 1;
+        g.lure = 0;
+        g.machines[Machine::Lure.index()] = Wear::Broken;
+        out.push((Kind::Bitten, WEAPONS, None, before, g.clone()));
+    } else if let Some(r) = g.omen.take() {
         let before = g.clone();
         g.strikes += 1;
         // It leans harder as it goes on, so that nobody can hold out for
@@ -154,7 +163,9 @@ fn outside(g: &mut Game, out: &mut Vec<Event>) {
         }
         out.push((Kind::Struck { room: r, lamp }, r, None, before, g.clone()));
     }
-    if g.round + 1 >= WAKES {
+    let before = g.clone();
+    g.fed = g.fed.saturating_sub(1);
+    if g.stirs() && g.fed == 0 && !g.lured() {
         let mut dice = g.dice(900);
         // It comes to the light, and to whoever is moving about in it. A
         // room goes in once, and again for each reason it has to look.
@@ -168,7 +179,6 @@ fn outside(g: &mut Game, out: &mut Vec<Event>) {
                 std::iter::repeat_n(r, 1 + usize::from(lit) * (1 + 3 * people))
             })
             .collect();
-        let before = g.clone();
         g.omen = dice.pick(&draw).copied();
         if let Some(r) = g.omen {
             out.push((Kind::Loomed(r), r, None, before, g.clone()));

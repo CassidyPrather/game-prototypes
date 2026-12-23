@@ -4,11 +4,13 @@ use std::collections::BTreeMap;
 
 use crate::act::{self, Act, Demand, Job, Mark, Mend, Outcome, Plan};
 use crate::bot;
-use crate::deck::{COMMAND, COMMS, ENGINE_LOW, ROOMS, bottom, top};
-use crate::game::{End, Game, Hatch, Health, Lamp, MACHINES, PEOPLE, ROLES, Side, Wear};
+use crate::deck::{COMMAND, COMMS, ENGINE_LOW, ROOMS, bottom, can_stop, top};
+use crate::game::{End, Game, Hatch, Health, Lamp, MACHINES, Machine, PEOPLE, ROLES, Side, Wear};
 use crate::odds::{self, Why};
+use crate::opening::{OPENINGS, Opening};
 use crate::round::{Choice, Kind, Moment, Roll, Round, Trouble};
 use crate::stakes::{Luck, Size, luck, stakes};
+use crate::tide;
 use crate::words;
 
 const BREAKER: usize = 0;
@@ -393,18 +395,109 @@ fn nothing_gives_the_death_away() {
 #[test]
 #[ignore = "a survey, for reading"]
 fn survey() {
-    let mut ends = BTreeMap::new();
-    let mut rounds = Vec::new();
-    for seed in 0..300 {
-        let g = game(seed).game;
-        *ends.entry(format!("{:?}", g.end)).or_insert(0) += 1;
-        rounds.push(g.round);
+    for how in OPENINGS {
+        println!("{how:?}");
+        look_at(how);
     }
-    rounds.sort_unstable();
+}
+
+fn look_at(how: Opening) {
+    #[derive(Default)]
+    struct Count {
+        ends: BTreeMap<String, u32>,
+        rounds: Vec<u32>,
+        lit: u32,
+        bitten: u32,
+        struck: u32,
+        stood: [u32; ROOMS.len()],
+    }
+    let play = |seed: u64, n: &mut Count| {
+        let mut g = Game::open(seed, how);
+        while g.end.is_none() && g.round < 60 {
+            let r = bot::play(&g);
+            for m in &r.moments {
+                match m.kind {
+                    Kind::Did {
+                        outcome: Outcome::Done(Job::Lure) | Outcome::Half(Job::Lure),
+                        ..
+                    } => n.lit += 1,
+                    Kind::Bitten => n.bitten += 1,
+                    Kind::Struck { .. } => n.struck += 1,
+                    _ => {}
+                }
+            }
+            g = r.game;
+            for h in g.standing(Side::Hijackers) {
+                n.stood[g.room_of(h)] += 1;
+            }
+        }
+        *n.ends.entry(format!("{:?}", g.end)).or_insert(0) += 1;
+        n.rounds.push(g.round);
+    };
+    let mut all = Count::default();
+    let parts: Vec<Count> = std::thread::scope(|s| {
+        #[allow(clippy::needless_collect)] // All four at once.
+        let work: Vec<_> = (0..4)
+            .map(|core| {
+                s.spawn(move || {
+                    let mut n = Count::default();
+                    (0..300)
+                        .filter(|seed| seed % 4 == core)
+                        .for_each(|seed| play(seed, &mut n));
+                    n
+                })
+            })
+            .collect();
+        work.into_iter()
+            .map(|w| w.join().expect("it plays"))
+            .collect()
+    });
+    for n in parts {
+        for (end, k) in n.ends {
+            *all.ends.entry(end).or_insert(0) += k;
+        }
+        all.rounds.extend(n.rounds);
+        all.lit += n.lit;
+        all.bitten += n.bitten;
+        all.struck += n.struck;
+        for (a, b) in all.stood.iter_mut().zip(n.stood) {
+            *a += b;
+        }
+    }
+    all.rounds.sort_unstable();
     println!(
-        "{ends:?}, rounds at 10/50/90%: {} {} {}",
-        rounds[30], rounds[150], rounds[270]
+        "{:?}, rounds at 10/50/90%: {} {} {}",
+        all.ends, all.rounds[30], all.rounds[150], all.rounds[270]
     );
+    println!(
+        "lure lit {}, bitten {}, rooms struck {}",
+        all.lit, all.bitten, all.struck
+    );
+    for (r, n) in ROOMS.iter().zip(all.stood) {
+        println!("{:14} {n}", r.name);
+    }
+}
+
+#[test]
+fn every_opening_has_room_for_them() {
+    for how in OPENINGS {
+        let g = Game::open(1, how);
+        for (i, p) in g.people.iter().enumerate() {
+            assert!(can_stop(p.at), "{how:?} {i}");
+            assert!(
+                g.people.iter().skip(i + 1).all(|o| o.at != p.at),
+                "{how:?} {i}"
+            );
+        }
+        // Nobody starts where somebody could stop them before they move.
+        for h in g.standing(Side::Hijackers) {
+            assert!(
+                g.standing(Side::Crew)
+                    .all(|c| !g.people[c].at.touches(g.people[h].at)),
+                "{how:?} {h}"
+            );
+        }
+    }
 }
 
 #[test]
@@ -489,4 +582,47 @@ fn weigh() {
     for (k, n) in kinds {
         println!("{k:14} {n:?}");
     }
+}
+
+/// How long it leaves them alone is on the card, so it had better be right.
+#[test]
+fn it_is_gone_as_long_as_the_card_says() {
+    for (won, quiet) in [(true, act::FEAST), (false, act::SNACK)] {
+        let mut g = Game::new(3);
+        g.round = g.wakes;
+        g.omen = Some(COMMAND);
+        g.people[BREAKER].at = top(19, 2);
+        act::perform(&mut g, BREAKER, &Act::Use(Job::Lure), won);
+        assert!(g.lured());
+        let water = g.places[COMMAND].breach;
+        let events = tide::turn(&mut g);
+        assert!(events.iter().any(|e| e.0 == Kind::Bitten), "it took it");
+        assert_eq!(g.places[COMMAND].breach, water, "and not the room");
+        let mut rounds = 0;
+        loop {
+            g.round += 1;
+            let events = tide::turn(&mut g);
+            if events.iter().any(|e| matches!(e.0, Kind::Struck { .. })) {
+                break;
+            }
+            rounds += 1;
+            assert!(rounds < 20, "it does come back");
+        }
+        assert_eq!(rounds, u32::from(quiet));
+    }
+}
+
+/// There was one lantern.
+#[test]
+fn the_lure_goes_once() {
+    let mut g = Game::new(3);
+    g.round = g.wakes;
+    g.people[BREAKER].at = top(19, 2);
+    assert!(act::valid(&g, BREAKER, &Act::Use(Job::Lure)));
+    act::perform(&mut g, BREAKER, &Act::Use(Job::Lure), true);
+    assert!(!act::valid(&g, BREAKER, &Act::Use(Job::Lure)), "lit");
+    let _ = tide::turn(&mut g);
+    assert!(!act::valid(&g, BREAKER, &Act::Use(Job::Lure)), "gone");
+    let mend = Act::Mend(Mend::Machine(Machine::Lure));
+    assert!(!act::valid(&g, BREAKER, &mend), "nothing to mend");
 }

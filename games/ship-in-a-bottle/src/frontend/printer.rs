@@ -47,6 +47,8 @@ struct Piece {
     leaf: Option<(usize, Leaf)>,
     /// Only there to be seen from out in the water.
     outer: bool,
+    /// The end of the lure.
+    lantern: bool,
 }
 
 /// Everything about the ship that changes what it looks like.
@@ -54,7 +56,10 @@ struct Piece {
 pub struct Scene {
     pub hatches: [Leaf; 14],
     /// How bright each room's lamp is, by the mesh's numbering.
+    /// How bright each room's lamp is, and before them the lure.
     pub lamps: [f32; PLACES],
+    /// The lure still has something on the end of it.
+    pub lantern: bool,
     /// Whether each room's screens are alive.
     pub glow: [bool; PLACES],
     /// How deep the water is in each room, in metres.
@@ -324,6 +329,8 @@ fn leaf(name: &str) -> Option<(usize, Leaf)> {
 /// pictures from inside, where they would show through a wall that is not
 /// drawn.
 const OUTER: &str = "vessel";
+/// And the lantern on the end of the lure, which can be taken.
+const LANTERN: &str = "lantern";
 
 /// Put the ship on the graphics card, a room at a time, so that rooms out of
 /// sight are not drawn.
@@ -333,7 +340,7 @@ fn pieces(gl: &mut dyn RenderingBackend, doc: &Json, bin: &[u8]) -> Option<Vec<P
     let mut batches: Vec<Batch> = Vec::new();
     for c in doc.get("chunks").list() {
         let name = c.get("name").text();
-        let key = if name.starts_with("door") || name == OUTER {
+        let key = if name.starts_with("door") || name == OUTER || name == LANTERN {
             name.to_owned()
         } else {
             c.get("room").text().to_owned()
@@ -367,7 +374,8 @@ fn pieces(gl: &mut dyn RenderingBackend, doc: &Json, bin: &[u8]) -> Option<Vec<P
             low,
             high,
             leaf: leaf(name),
-            outer: name == OUTER,
+            outer: name == OUTER || name == LANTERN,
+            lantern: name == LANTERN,
         }
     });
     Some(made.collect())
@@ -395,6 +403,7 @@ fn surfaces(gl: &mut dyn RenderingBackend, key: u8) -> Vec<Option<Piece>> {
             high: vec3(x1, y1, z + 2.3),
             leaf: None,
             outer: false,
+            lantern: false,
         }));
     }
     out
@@ -721,6 +730,7 @@ impl Printer {
             .iter()
             .filter(|p| p.leaf.is_none_or(|(d, s)| scene.hatches[d] == s))
             .filter(|p| !(p.outer && camera.inside))
+            .filter(|p| !p.lantern || scene.lantern)
             .filter(|p| lens.sees(p.low, p.high))
             .collect();
         for (pass, pipe, lit) in [
@@ -797,7 +807,7 @@ fn halo(camera: &Camera, lens: &Lens, scene: &Scene) -> [f32; 4] {
     let at = lens.project(LURE).filter(|_| !camera.inside);
     at.map_or([0.0, 0.0, 1.0, 0.0], |p| {
         let near = lens.eye.distance(LURE) * (camera.fov * 0.5).to_radians().tan();
-        [p.x, 1.0 - p.y, 5.5 / near.max(1.0), scene.lamps[1]]
+        [p.x, 1.0 - p.y, 5.5 / near.max(1.0), scene.lamps[0]]
     })
 }
 

@@ -102,18 +102,32 @@ fn arm(out: &mut Vec<Corner>, on: &Sheet, a: &Arm, t: f32, ink: &Palette) {
         at += Vec2::from_angle(way) * step;
         points.push((at, a.thick * (1.0 - s).powf(0.75) + 0.05));
     }
+    limb(out, on, &points, -(a.bend + a.curl).signum(), a.near, ink);
+}
+
+/// Some length of it, through these points and as thick at each as it says,
+/// with its suckers on the side that `inside` says.
+fn limb(
+    out: &mut Vec<Corner>,
+    on: &Sheet,
+    points: &[(Vec2, f32)],
+    inside: f32,
+    near: f32,
+    ink: &Palette,
+) {
+    let steps = points.len() - 1;
     let grown = |by: f32| -> Vec<(Vec2, f32)> { points.iter().map(|p| (p.0, p.1 + by)).collect() };
-    ribbon(out, on, &grown(0.28), a.near, shy(ink.ink));
-    ribbon(out, on, &points, a.near + 0.05, shy(ink.water[1]));
+    let thick = points[0].1;
+    ribbon(out, on, &grown(0.15 * thick), near, shy(ink.ink));
+    ribbon(out, on, points, near + 0.05, shy(ink.water[1]));
     // Lit along the back of it, and suckers down the inside.
-    let inside = -(a.bend + a.curl).signum();
     let normal = |i: usize| {
         (points[i + 1].0 - points[i - 1].0)
             .normalize_or_zero()
             .perp()
             * inside
     };
-    let lit: Vec<_> = (1..STEPS)
+    let lit: Vec<_> = (1..steps)
         .map(|i| {
             (
                 points[i].0 + normal(i) * points[i].1 * 0.62,
@@ -121,17 +135,17 @@ fn arm(out: &mut Vec<Corner>, on: &Sheet, a: &Arm, t: f32, ink: &Palette) {
             )
         })
         .collect();
-    ribbon(out, on, &lit, a.near + 0.1, shy(ink.water[2]));
-    for i in (2..STEPS - 1).step_by(2) {
+    ribbon(out, on, &lit, near + 0.1, shy(ink.water[2]));
+    for i in (2..steps.max(2) - 1).step_by(2) {
         let (p, w) = points[i];
         let at = p - normal(i) * w * 0.55;
-        round(out, on, at, vec2(w, w) * 0.42, a.near + 0.12, shy(ink.ink));
+        round(out, on, at, vec2(w, w) * 0.42, near + 0.12, shy(ink.ink));
         round(
             out,
             on,
             at,
             vec2(w, w) * 0.28,
-            a.near + 0.15,
+            near + 0.15,
             shy(ink.water[3]),
         );
     }
@@ -230,6 +244,41 @@ pub fn watcher(out: &mut Vec<Corner>, on: Sheet, t: f32, ink: &Palette) {
         };
         arm(out, &on, &a, t, ink);
     }
+}
+
+/// How many pieces a limb is drawn in.
+const STEPS: usize = 46;
+/// When it has hold of the lure, in seconds.
+pub const BITE: f32 = 0.7;
+
+/// It wants the light, and here it comes for it. `on` is square to the
+/// camera, with the lure in the middle of it.
+pub fn bite(out: &mut Vec<Corner>, on: Sheet, t: f32, ink: &Palette) {
+    let far = on.moved(on.at - on.back * 15.0 + on.up * 1.2 - on.right * 2.0);
+    let open = 0.55 + 0.45 * ease(t / BITE);
+    eye(out, &far, 12.5, open, vec2(1.2, -0.8), ink);
+    // Up from below, and then round and round it.
+    let grown = ease(t / BITE);
+    let squeeze = 0.22f32.mul_add(-ease((t - BITE) / 0.2), 1.0);
+    let path = |s: f32| {
+        let turn = 0.44;
+        let (r, a) = if s < turn {
+            let k = 1.0 - s / turn;
+            (5.8f32.mul_add(k * k, 1.12), -1.3 * k - 0.9)
+        } else {
+            let k = (s - turn) / (1.0 - turn);
+            (0.3f32.mul_add(-k, 1.12), 7.4f32.mul_add(k, -0.9))
+        };
+        Vec2::from_angle(a) * r * if s < turn { 1.0 } else { squeeze }
+    };
+    let points: Vec<(Vec2, f32)> = (0..=STEPS)
+        .map(|i| i as f32 / STEPS as f32 * grown.max(0.06))
+        .map(|s| {
+            let tip = (s / grown.max(0.06)).powi(2);
+            (path(s), 0.52 * (1.0 - s * 0.55) * (1.0 - tip * 0.85))
+        })
+        .collect();
+    limb(out, &on, &points, 1.0, 1.0, ink);
 }
 
 /// Half the outline of the bottle, from the bottom of it to the lip: how far

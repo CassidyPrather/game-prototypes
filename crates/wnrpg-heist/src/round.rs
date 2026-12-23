@@ -135,6 +135,8 @@ pub enum Kind {
         room: RoomId,
         lamp: bool,
     },
+    /// It went for the lure instead.
+    Bitten,
     /// Drowning hurt them.
     Swept(Id),
     BeaconSent,

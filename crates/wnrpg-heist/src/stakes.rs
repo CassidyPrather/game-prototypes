@@ -138,6 +138,8 @@ fn gravity(m: &Moment) -> i32 {
         Kind::Loomed(_) if m.before.strikes == 0 => 9,
         Kind::Loomed(_) => 4,
         Kind::Struck { room, .. } => 6 + vital(*room),
+        // Nobody will see that twice.
+        Kind::Bitten => 9,
         Kind::Swept(_) => 5,
         Kind::BeaconSent => 7,
         Kind::Died(_) | Kind::Mourned(_) => 11,
@@ -191,10 +193,11 @@ fn did(m: &Moment, act: &Act, outcome: Outcome) -> i32 {
             Job::Undo => 4 + last(g.course, COURSE),
             Job::Jam => 3 + 2 * last(g.beacon, BEACON),
             Job::Pump(_) | Job::Lamp(_) => 1,
+            Job::Lure => 5,
         },
         Outcome::Half(job) => match job {
             Job::Course if after.course >= COURSE => 10,
-            Job::Course | Job::Jam | Job::Beacon | Job::Undo => 2,
+            Job::Course | Job::Jam | Job::Beacon | Job::Undo | Job::Lure => 2,
             Job::Pump(_) | Job::Lamp(_) => 1,
         },
         Outcome::Patched(r) | Outcome::Slowed(r) => {
@@ -244,6 +247,7 @@ fn good(m: &Moment) -> bool {
         Kind::Chose { won, .. } => *won == ours,
         Kind::Staggered(_) | Kind::Swept(_) => !ours,
         Kind::Turned { .. } => ours,
+        Kind::Bitten => true,
         _ => false,
     }
 }

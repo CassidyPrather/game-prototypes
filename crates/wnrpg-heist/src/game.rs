@@ -7,7 +7,7 @@ use wnrpg_core::rng::Rng;
 
 use crate::deck::{
     self, BALLAST_PORT, BALLAST_STAR, COMMAND, COMMS, DOORS, DoorId, ENGINE_LOW, ENGINE_TOP,
-    Ground, ROOMS, Reach, RoomId, Tile, bottom, top,
+    Ground, ROOMS, Reach, RoomId, Tile, WEAPONS, bottom, top,
 };
 
 /// Index into [`Game::people`].
@@ -241,14 +241,18 @@ pub enum Machine {
     Engine,
     PortPump,
     StarPump,
+    /// The lever in weapons that lights the lure outside. One bite and it is
+    /// gone, and nobody can mend that.
+    Lure,
 }
 
-pub const MACHINES: [Machine; 5] = [
+pub const MACHINES: [Machine; 6] = [
     Machine::Helm,
     Machine::Radio,
     Machine::Engine,
     Machine::PortPump,
     Machine::StarPump,
+    Machine::Lure,
 ];
 
 impl Machine {
@@ -266,6 +270,7 @@ impl Machine {
             Self::Engine => const { &[top(1, 4), top(2, 4), bottom(1, 4), bottom(2, 4)] },
             Self::PortPump => const { &[bottom(13, 0)] },
             Self::StarPump => const { &[bottom(13, 5)] },
+            Self::Lure => const { &[top(20, 2)] },
         }
     }
 
@@ -277,6 +282,7 @@ impl Machine {
             Self::Engine => ENGINE_LOW,
             Self::PortPump => BALLAST_PORT,
             Self::StarPump => BALLAST_STAR,
+            Self::Lure => WEAPONS,
         }
     }
 
@@ -334,8 +340,15 @@ pub struct Game {
     pub called: bool,
     /// The room the pumps are on, and halves a round they take out of it.
     pub pump: Option<(RoomId, u8)>,
+    /// The round it first strikes in.
+    pub wakes: u32,
     /// The room it will strike next.
     pub omen: Option<RoomId>,
+    /// The lure is lit, and it would rather have that than a room. This is
+    /// how many rounds it will be busy with it afterwards; 0 is not lit.
+    pub lure: u8,
+    /// Rounds until it is hungry again.
+    pub fed: u8,
     /// How many times it has struck.
     pub strikes: u32,
     /// Where the crew last knew each hijacker to be.
@@ -400,7 +413,10 @@ impl Game {
             steered: false,
             called: false,
             pump: None,
+            wakes: crate::tide::WAKES,
             omen: None,
+            lure: 0,
+            fed: 0,
             strikes: 0,
             known: [None; PEOPLE],
             trusted: false,
@@ -625,6 +641,18 @@ impl Game {
     #[must_use]
     pub fn runs(&self, m: Machine) -> bool {
         self.machines[m.index()] != Wear::Broken && self.places[m.room()].water < 4
+    }
+
+    /// Whether there is anything out there, or about to be.
+    #[must_use]
+    pub const fn stirs(&self) -> bool {
+        self.round + 1 >= self.wakes
+    }
+
+    /// Whether the thing outside has the lure to go for.
+    #[must_use]
+    pub fn lured(&self) -> bool {
+        self.lure > 0 && self.runs(Machine::Lure)
     }
 
     /// Somebody who is down or gone has hold of nobody.

@@ -6,7 +6,7 @@
 //! changed by the time the panel is drawn, that is an interruption, with
 //! odds of its own.
 
-use crate::act::{Act, Demand, Mark, Mend};
+use crate::act::{Act, Demand, Job, Mark, Mend};
 use crate::deck::{self, DOORS, Ground, ROOMS, RoomId, Tile};
 use crate::game::{Game, Hatch, Health, Id, Side, Wear};
 
@@ -194,6 +194,11 @@ pub fn odds(g: &Game, id: Id, act: &Act) -> Option<Odds> {
                 .and(role.engineer, 25, Why::Engineer)
                 .and(against, -15, Why::Water)
         }
+        Act::Use(Job::Lure) => Odds::new(50).and(role.engineer, 20, Why::Engineer).and(
+            me.held.is_some(),
+            -30,
+            Why::Grabbed,
+        ),
         Act::Use(job) => {
             let worn = job
                 .machine(g, id)

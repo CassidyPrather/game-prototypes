@@ -70,7 +70,7 @@ impl Desk<'_> {
             };
         }
         let mut marks = shot.marks(t, self.ink);
-        if !shot.eye && !shot.flat {
+        if !shot.eye && !shot.jaws && !shot.flat {
             shots::lamps(&mut marks, g, &shot.camera, self.ink);
         }
         let now = if self.still { 0.0 } else { self.now };

@@ -255,7 +255,11 @@ fn worth(m: &Moment, later: &[Moment]) -> i32 {
             (Act::Use(_), _) => 5,
             _ => 3,
         },
-        Kind::Interrupted { .. } | Kind::Chose { .. } | Kind::Struck { .. } | Kind::BeaconSent => 9,
+        Kind::Interrupted { .. }
+        | Kind::Chose { .. }
+        | Kind::Struck { .. }
+        | Kind::Bitten
+        | Kind::BeaconSent => 9,
         Kind::Staggered(_) => {
             if ours {
                 6
@@ -355,7 +359,7 @@ const fn heard(k: &Kind) -> Option<&'static str> {
         Kind::Interrupted { .. } | Kind::Staggered(_) | Kind::Swept(_) => "stumble",
         Kind::Flooded { .. } => "water",
         Kind::Loomed(_) => "groan",
-        Kind::Struck { .. } => "strike",
+        Kind::Struck { .. } | Kind::Bitten => "strike",
         Kind::BeaconSent => "beacon",
         Kind::Did { act, outcome } => match (act, outcome) {
             (_, Outcome::Dark(_)) => "glass",
@@ -384,6 +388,7 @@ fn boxed(at: Vec2, size: Vec2) -> Rect {
 const fn bang(k: &Kind) -> Option<&'static str> {
     Some(match k {
         Kind::Struck { .. } => "brum",
+        Kind::Bitten => "kram",
         Kind::Did { act, outcome } => match (act, outcome) {
             (_, Outcome::Dark(_) | Outcome::Wrecked(_) | Outcome::StrayWreck(_)) => "krac",
             (Act::Engage(_), Outcome::Pinned(_) | Outcome::Beaten(_) | Outcome::Caught(_)) => "dap",

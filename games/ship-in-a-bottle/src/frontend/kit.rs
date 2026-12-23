@@ -591,6 +591,7 @@ pub mod icons {
     pub const FOCUS: &str = "M12 8.5a3.5 3.5 0 1 0 .01 0M12 3v2.5M12 18.5V21M3 12h2.5M18.5 12H21";
     pub const COURSE: &str = "M12 3a9 9 0 1 0 .01 0M15.5 8.5l-2 5-5 2 2-5z";
     pub const BEACON: &str = "M12 13v8M9 21h6M12 9.5a1.8 1.8 0 1 0 .01 0M7.5 15a6 6 0 0 1 0-8.5M16.5 15a6 6 0 0 0 0-8.5M4.5 18a10.2 10.2 0 0 1 0-14.5M19.5 18a10.2 10.2 0 0 0 0-14.5";
+    pub const LURE: &str = "M3.5 20.500C3.500 9 9 4 14 4s4.500 3 4.500 5.500M18.500 9.500a3.800 3.800 0 1 0 .01 0M17 19.500l-.7 2M20 19.500l.7 2";
     pub const UNDO: &str = "M9 7 4.5 11.5 9 16M4.5 11.5H15a4.5 4.5 0 0 1 0 9h-3";
     pub const LOCK: &str = "M6 11h12v9H6zM8.5 11V8a3.5 3.5 0 0 1 7 0v3M12 14.5v2.5";
     pub const OPEN: &str = "M6 11h12v9H6zM8.5 11V8a3.5 3.5 0 0 1 6.8-1.2M12 14.5v2.5";
@@ -621,6 +622,7 @@ mod tests {
             icons::FOCUS,
             icons::COURSE,
             icons::BEACON,
+            icons::LURE,
             icons::UNDO,
             icons::LOCK,
             icons::OPEN,

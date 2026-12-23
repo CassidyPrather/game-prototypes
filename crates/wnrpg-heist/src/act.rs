@@ -35,6 +35,10 @@ pub const fn lamp_tile(room: RoomId) -> Tile {
     ROOMS[room].middle()
 }
 
+/// How many rounds the lure keeps it busy, lit well and lit badly.
+pub const FEAST: u8 = 4;
+pub const SNACK: u8 = 2;
+
 /// Work for a computer or a machine.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Job {
@@ -50,6 +54,8 @@ pub enum Job {
     Pump(RoomId),
     /// A room's lamp, on or off.
     Lamp(RoomId),
+    /// Light the lure.
+    Lure,
 }
 
 impl Job {
@@ -63,6 +69,7 @@ impl Job {
                 // Any screen will lay a course in. Taking one back means
                 // having the helm, or the engine.
                 Self::Undo => matches!(m, Machine::Helm | Machine::Engine),
+                Self::Lure => m == Machine::Lure,
                 Self::Pump(r) => {
                     let own = matches!(m, Machine::PortPump | Machine::StarPump);
                     m.is_computer() || (own && r == m.room())
@@ -231,6 +238,8 @@ pub fn valid(g: &Game, id: Id, act: &Act) -> bool {
             t != id
                 && g.up(t)
                 && g.people[t].side != me.side
+                // Not somebody they already have.
+                && g.people[t].held != Some(id)
                 && beside(g, id, g.people[t].at).is_some()
         }
         Act::Engage(Mark::Tile(t)) => deck::can_stop(t) && t != me.at && beside(g, id, t).is_some(),
@@ -241,7 +250,10 @@ pub fn valid(g: &Game, id: Id, act: &Act) -> bool {
         Act::Mend(Mend::Leak(r)) => {
             g.places[r].breach > 0 && me.at.touches(ROOMS[r].leak) && g.room_of(id) == r
         }
-        Act::Mend(Mend::Machine(m)) => g.machines[m.index()] != Wear::Working && m.in_reach(me.at),
+        // There is nothing to be done for the lure once it has been bitten.
+        Act::Mend(Mend::Machine(m)) => {
+            m != Machine::Lure && g.machines[m.index()] != Wear::Working && m.in_reach(me.at)
+        }
         Act::Mend(Mend::Person(t)) => {
             let p = &g.people[t];
             !p.dead
@@ -271,6 +283,7 @@ fn job_open(g: &Game, job: Job) -> bool {
         Job::Jam => g.beacon > 0 && !g.sent(),
         Job::Pump(r) => g.places[r].water > 0 && g.pump != Some((r, 2)) && pumps(g) > 0,
         Job::Lamp(r) => g.places[r].lamp != Lamp::Broken,
+        Job::Lure => g.lure == 0 && g.machines[Machine::Lure.index()] != Wear::Broken,
     }
 }
 
@@ -449,11 +462,11 @@ pub fn offers(g: &Game, id: Id) -> Vec<Act> {
         all.push(Act::Mend(Mend::Machine(m)));
     }
     all.extend((0..DOORS.len()).map(Act::Breach));
-    let jobs = match g.people[id].side {
-        Side::Hijackers => [Job::Course, Job::Jam],
-        Side::Crew => [Job::Beacon, Job::Undo],
+    let jobs: &[Job] = match g.people[id].side {
+        Side::Hijackers => &[Job::Course, Job::Jam, Job::Lure],
+        Side::Crew => &[Job::Beacon, Job::Undo],
     };
-    all.extend(jobs.map(Act::Use));
+    all.extend(jobs.iter().map(|&j| Act::Use(j)));
     all.push(Act::Focus);
     all.retain(|a| valid(g, id, a));
     all
@@ -559,7 +572,12 @@ pub fn hole(g: &mut Game, room: RoomId, halves: u8) {
 }
 
 fn shoot(g: &mut Game, id: Id, mark: Mark, won: bool) -> Outcome {
-    let wreck = |g: &mut Game, m: Machine| g.machines[m.index()] = Wear::Broken;
+    let wreck = |g: &mut Game, m: Machine| {
+        g.machines[m.index()] = Wear::Broken;
+        if m == Machine::Lure {
+            g.lure = 0;
+        }
+    };
     if won {
         let person = match mark {
             Mark::Person(p) => Some(p),
@@ -631,6 +649,8 @@ fn work(g: &mut Game, job: Job, won: bool) {
                 Lamp::On
             };
         }
+        // It lights whatever happens. Fumbled, there is less of it to eat.
+        Job::Lure => g.lure = if won { FEAST } else { SNACK },
     }
 }
 
@@ -638,7 +658,8 @@ fn put_right(g: &mut Game, id: Id, mend: Mend, won: bool) -> Outcome {
     let hijacker = g.people[id].side == Side::Hijackers;
     match mend {
         Mend::Leak(r) => {
-            if won {
+            // Half and half again is the whole of it.
+            if won || g.places[r].slowed {
                 g.places[r].breach = 0;
                 g.places[r].slowed = false;
                 let watched = g.standing(Side::Crew).any(|c| g.room_of(c) == r);
