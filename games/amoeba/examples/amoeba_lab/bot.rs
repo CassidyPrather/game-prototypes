@@ -484,8 +484,10 @@ impl Bot {
             i32::MAX
         };
         for (c, kind) in &self.loot {
-            // Loot underneath the mass cannot be eaten until it is uncovered.
-            if self.shunned.contains_key(c) || actor(sim, *c).is_some_and(|a| a.slime > 0) {
+            // Loot under a nucleus cannot be eaten until it steps off.
+            if self.shunned.contains_key(c)
+                || actor(sim, *c).is_some_and(|a| actors::is_nucleus_family(a.kind))
+            {
                 continue;
             }
             let value = match kind {

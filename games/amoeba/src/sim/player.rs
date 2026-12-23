@@ -269,6 +269,14 @@ impl Sim {
             if self.actors[target].slime > 0 {
                 self.swap_actors(mover, target);
                 self.effect(EffectKind::Swap, mover_pos, dest);
+                if let Some(item) = self.item_at(dest)
+                    && self
+                        .actors
+                        .get(mover)
+                        .is_some_and(|a| actors::is_nucleus_family(a.kind))
+                {
+                    self.dig_up(mover, item);
+                }
                 // Spending a material can replace the mover with the thing it
                 // upgraded into, so nothing below may assume it still exists.
                 if actors::is_crafting_material(target_kind) {
@@ -511,6 +519,43 @@ impl Sim {
             self.attack_move(eating, pos);
         }
         true
+    }
+
+    /// Take in a catalyst the mass has flowed over, now that a nucleus is
+    /// standing on it.
+    ///
+    /// DELIBERATE CHANGE from C# (§4.7), where only walking onto an empty cell
+    /// picked anything up. The drag pulls organelles over loot all the time, and
+    /// what it covered could be neither seen nor eaten until the whole body had
+    /// moved off it again.
+    fn dig_up(&mut self, eating: ActorId, item: ItemId) {
+        let Some(&super::Item { kind, pos }) = self.items.get(item) else {
+            return;
+        };
+        let product = kind.new_organelle();
+        // Food grows the mass by a cell, which has to go somewhere; everything
+        // else is grown inside a cytoplasm there already is.
+        let at = if kind == ItemKind::Nutrient {
+            let free = self.nearest_no_actor(pos);
+            self.pick(&free)
+        } else {
+            let ring = self.nearest_cytoplasm(eating);
+            let host = self.pick(&ring);
+            host.and_then(|id| self.remove_actor(id)).map(|a| a.pos)
+        };
+        let Some(at) = at else {
+            return;
+        };
+        self.remove_item(item);
+        self.add_actor(product, at);
+        self.messages.add(&format!(
+            "{} becomes {}.",
+            kind.name(),
+            actors::with_article(product.name())
+        ));
+        self.effect(EffectKind::Absorb, pos, at);
+        self.effect_at(EffectKind::Transform, at);
+        self.cue(Cue::Ingest);
     }
 
     /// Every cytoplasm on the nearest ring of the mass that has any.
@@ -925,6 +970,24 @@ mod tests {
     use super::*;
     use crate::sim::tests::{line, sandbox};
     use crate::sim::{Command, Phase, UiMode};
+
+    #[test]
+    fn loot_the_mass_has_covered_can_still_be_eaten() {
+        for (item, grown, mass) in [
+            (ItemKind::Nutrient, Kind::Cytoplasm, 4),
+            (ItemKind::Plant, Kind::Chloroplast, 3),
+        ] {
+            let mut sim = sandbox(40);
+            let kinds = [Kind::Nucleus, Kind::Cytoplasm, Kind::Cytoplasm];
+            let ids = line(&mut sim, &kinds, Coord::new(5, 5), Coord::new(1, 0));
+            sim.add_item(item, Coord::new(6, 5));
+            sim.set_active_nucleus(ids[0]);
+            assert!(sim.attack_move(ids[0], Coord::new(6, 5)), "it swaps over");
+            assert_eq!(sim.item_at(Coord::new(6, 5)), None, "{item:?} is eaten");
+            assert_eq!(sim.mass(), mass, "{item:?}");
+            assert!(sim.actors.iter().any(|(_, a)| a.kind == grown));
+        }
+    }
 
     #[test]
     fn a_straight_chain_shuffles_forward() {

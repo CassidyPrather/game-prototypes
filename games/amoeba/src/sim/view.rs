@@ -341,6 +341,18 @@ impl Sim {
                 }
                 return base;
             }
+            // Loot the mass has flowed over shows through cytoplasm, which has
+            // no letter of its own to put there.
+            if cell.in_fov
+                && actor.kind == Kind::Cytoplasm
+                && let Some(item) = self.item_at(c).and_then(|i| self.items.get(i))
+            {
+                return CellView {
+                    glyph: item.kind.glyph(),
+                    fg: palette::FLOOR_BACKGROUND_FOV,
+                    bg: slime_background(actor.slime),
+                };
+            }
             if cell.in_fov {
                 return CellView {
                     glyph: self.actor_glyph(id, blink_on),
