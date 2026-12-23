@@ -48,9 +48,6 @@ Windfall and Lantern Line use CC0 recordings (`assets/windfall/SOURCES.md`, `cra
 
 ## Design Reference
 
-- [wirenook.net](https://wirenook.net/llms.txt) — Cassidy's own reviews and
-  essays, and the first stop for what *these* games should be like; see
-  [the README's Taste section](../README.md#taste)
 - [Juice it or lose it](https://www.youtube.com/watch?v=Fy0aCDmgnxg) — why fidgets feel good
 - [The Art of Screenshake](https://www.youtube.com/watch?v=AJdEqssNZ-U) — ditto, angrier
 - [Grid Sage Games blog](https://www.gridsagegames.com/blog/) — Josh Ge; the open-devlog ethos
@@ -59,8 +56,7 @@ Windfall and Lantern Line use CC0 recordings (`assets/windfall/SOURCES.md`, `cra
 
 ## Ecosystem Hooks
 
-Not in the shared shell. Add per game; Space Trucking already pulls in
-quad-storage.
+Not in the shared shell. Add per game.
 
 - [quad-storage](https://github.com/optozorax/quad-storage) — localStorage persistence; background-tick toys compute elapsed time on load, no server needed
 - [quad-url](https://github.com/optozorax/quad-url) — URL params, so seeds become shareable links

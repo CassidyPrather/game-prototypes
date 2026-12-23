@@ -62,29 +62,6 @@ With `?game=<slug>` there is no menu behind the game, so there is no back arrow 
   **[wnrpg](docs/WNRPG.md)**, a framework for simultaneous-turn hex tactics
   that is meant to grow into a networked TTRPG table.
 
-## Taste
-
-Cassidy writes their opinions down at **[wirenook.net](https://wirenook.net/)**,
-and that is the reference for what these games should be like. It covers
-hundreds of reviews of games, board games, books and visual novels, essays
-on design, and a style guide. When a question comes down to taste (what
-would be fun, what would feel cheap, what it should look like), read there
-before guessing, and say which post you leaned on.
-
-- [wirenook.net/llms.txt](https://wirenook.net/llms.txt): the map, written
-  for agents.
-- [Reviews](https://wirenook.net/blog/tags/review/), mirrored from Steam,
-  Goodreads and VNDB, plus board games.
-- [The blog](https://wirenook.net/blog/), and every post's full text as JSON
-  at [/blog/index.json](https://wirenook.net/blog/index.json). For game
-  design, start with "Agency vs. Replayability" and "Rapid prototyping is
-  cool".
-- [The style guide](https://wirenook.net/style/), which the menu here is
-  dressed in.
-- The site's source,
-  [CassidyPrather/cassidyprather.github.io](https://github.com/CassidyPrather/cassidyprather.github.io):
-  every post is Markdown under `content/blog/`.
-
 ## Reflections
 
 Each game gets a **reflection**: a post on wirenook.net about what it was trying to do and what came of it. The website owns them and this repository only links to them. When a new one is published, link it here and at the top of the game's doc.

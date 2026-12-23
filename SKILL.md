@@ -17,28 +17,11 @@ Teach each rule at the moment it is first needed, one at a time, and let the pla
 
 ## Taste
 
-Cassidy's opinions are written down at https://wirenook.net, and that is
-the source of truth for what these games should be like — not guesses from
-this code, and not generic genre wisdom. Hundreds of reviews (games, board
-games, books, visual novels), essays, and a style guide. Before settling a
-question of taste — what would be fun, what would feel cheap, what it should
-look like — read there, and cite the post you are leaning on.
-
-- https://wirenook.net/llms.txt — the map, written for agents.
-- https://wirenook.net/blog/index.json — every post's full text in one
-  request. Reviews are gathered at https://wirenook.net/blog/tags/review/.
-- For game design specifically: "Agency vs. Replayability" and "Rapid
-  prototyping is cool" on the blog.
-- https://wirenook.net/style/ — the visual style the menu wears.
-- Or the site's source: CassidyPrather/cassidyprather.github.io,
-  `content/blog/` (Markdown).
-
-Each game also gets a **reflection** — a wirenook.net blog post on what it
-was trying to do and what came of it, at
-`https://wirenook.net/blog/reflections/<slug>/`. The website owns them; this
-repo only links (the README's Reflections table). Once a game's reflection
-exists, it is the best statement of that game's intent: read it before
-changing the game's direction.
+- Do not take taste from wirenook.net. It was tried and it was not enough: Small Hours came of it. Read a game's own reflection (linked in the README) before repairing that game.
+- The shelf of good and bad examples: not made yet. Link it here.
+- You cannot hear, and you judge your own pictures too kindly. Measure clipping, but never report that something sounds or looks good.
+- Prefer recordings and image files to synthesis and shapes in code. Fetch them at runtime, as Lantern Line does its sounds (`build-web.sh` copies them beside the page), so the wasm budget is no reason to squeeze them.
+- Do not reach for a pentatonic scale. The menu and four of the games use one, and they blur together.
 
 ## Where things are
 
