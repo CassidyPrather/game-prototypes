@@ -23,6 +23,7 @@ cd art/submarine
 | `vessel.py` | the outside of the ship, and its paints in all seven palettes. The rooms in `ship.bin` are left as they are |
 | `crew.py` | the six people: bodies, clothes, tools, poses |
 | `atlas.py` | their drawings: ink, light, and how far each pixel is from a line |
+| `letters/font.py` | the alphabet as two fonts you can type in, and `specimen.png`. The letters themselves are in the game, in `src/frontend/letters.txt` |
 
 **Keep the outlines apart.** Each person is one shape before they are anything else: wedge, bell, stick, barrel, lollipop, brick. If a change makes two of them alike as shadows, it is the wrong change.
 

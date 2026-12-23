@@ -18,6 +18,7 @@ use super::desk::Desk;
 use super::input::Input;
 use super::kit::{self, Align, Face, Kit, corners, fade, inset};
 use super::layout::{Shape, shape, unit};
+use super::letters;
 use super::palette::{PAPER, Palette};
 use super::printer::View;
 use super::scene;
@@ -297,7 +298,7 @@ fn boxed(at: Vec2, size: Vec2) -> Rect {
 /// What it sounds like, in runes.
 const fn bang(k: &Kind) -> Option<&'static str> {
     Some(match k {
-        Kind::Struck { .. } => "bumru",
+        Kind::Struck { .. } => "brum",
         Kind::Did { act, outcome } => match (act, outcome) {
             (_, Outcome::Dark(_) | Outcome::Wrecked(_) | Outcome::StrayWreck(_)) => "krac",
             (Act::Engage(_), Outcome::Pinned(_) | Outcome::Beaten(_) | Outcome::Caught(_)) => "dap",
@@ -583,9 +584,9 @@ impl Page {
             || free(vec2(across(0.75), 0.3), &[vec2(0.0, 0.0), vec2(1.0, 0.0)]).x < 0.5;
         if let Some(text) = noisy {
             // Behind everybody, so it can be as big as it is loud.
-            let n = text.len() as f32;
-            let high = (0.6 * aspect / (1.25 * n)).min(0.33);
-            let room = vec2(high * 1.25 * n / aspect, high * 1.5);
+            let long = letters::wide(text) / letters::DEEP * 1.25;
+            let high = (0.62 * aspect / long).min(0.42);
+            let room = vec2(high * long / aspect, high * 1.5);
             let at = free(
                 room,
                 &[
@@ -601,7 +602,7 @@ impl Page {
                 text,
                 at: (middle - 0.5) * vec2(2.0 * aspect, -2.0),
                 size: high * 2.0,
-                turn: if n as usize % 2 == 0 { 0.14 } else { -0.1 },
+                turn: if text.len() % 2 == 0 { 0.1 } else { -0.08 },
             });
         }
         Panel {

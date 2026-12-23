@@ -18,7 +18,7 @@ use wnrpg_heist::{Game, Health, Id};
 use super::camera::{Camera, LAMPS, floor, ground};
 use super::cast::{Clip, Look};
 use super::deep;
-use super::kit;
+use super::letters;
 use super::palette::{PAPER, Palette};
 use super::printer::Corner;
 use super::scene::{self, Pose, facing, resting};
@@ -132,7 +132,7 @@ pub struct Bang {
     /// Its middle, in half-pictures from the middle and up, with both ways
     /// measured by how tall the picture is.
     pub at: Vec2,
-    /// How big a rune is, in half-pictures.
+    /// How deep a letter is, in half-pictures.
     pub size: f32,
     /// Radians.
     pub turn: f32,
@@ -1538,34 +1538,32 @@ impl Shot {
             1 => 1.16,
             _ => 1.0,
         };
-        let s = b.size * grow;
-        let gap = s * 1.25;
-        let n = b.text.chars().count() as f32;
+        let s = b.size * grow / letters::DEEP;
+        let all = letters::wide(b.text);
         let along = Vec2::from_angle(b.turn);
         let over = along.perp();
-        for (wide, near, colour) in [(0.42_f32, 0.0, ink.ink), (0.21, 0.01, ink.pick)] {
-            for (i, r) in b.text.chars().enumerate() {
-                let i = i as f32;
-                let at = b.at + along * ((i - n * 0.5 + 0.5) * gap);
-                // Each a bit bigger than the last, and none of them level.
-                let s = s * 0.09f32.mul_add(i, 0.86);
-                let hop = if i as usize % 2 == 0 { 0.08 } else { -0.08 } * s;
-                let point = |p: Vec2| {
-                    at + along * ((p.x - 0.35) * s) + over * ((0.5 - p.y).mul_add(s * 1.4, hop))
-                };
-                let points = kit::rune(r).map(point);
-                let last = points.len() - 1;
-                for (k, w) in points.windows(2).enumerate() {
-                    let way = (w[1] - w[0]).normalize_or_zero();
+        // It gets bigger as it goes, and bends up at the end.
+        let point = |p: Vec2| {
+            let t = p.x / all;
+            let size = s * 0.42f32.mul_add(t, 1.0);
+            b.at + along * (p.x * s * 0.42f32.mul_add(t * 0.5, 1.0))
+                + over * ((t * t).mul_add(all * 0.09 * s, -p.y * size))
+        };
+        for (edge, near, colour) in [(1.9_f32, 0.0, ink.ink), (0.0, 0.01, ink.pick)] {
+            for line in letters::strokes(b.text) {
+                let long: f32 = line.windows(2).map(|w| w[0].distance(w[1])).sum();
+                let mut so_far = 0.0;
+                for w in line.windows(2) {
                     // A brush: it goes on heavy and comes off light.
-                    let edge = (wide - 0.21).max(0.0) * 0.5;
-                    let brush = |j: usize| {
-                        let thin = 0.55f32.mul_add(-(j as f32 / last as f32), 1.0);
-                        s * 0.105f32.mul_add(thin, edge)
+                    let mut brush = |d: f32| {
+                        so_far += d;
+                        s * (1.35f32.mul_add(-(so_far / long), 2.5) + edge)
                     };
-                    let (a, z) = (brush(k), brush(k + 1));
+                    let (a, z) = (brush(0.0), brush(w[0].distance(w[1])));
+                    let (from, to) = (point(w[0]), point(w[1]));
+                    let way = (to - from).normalize_or_zero();
                     let side = way.perp();
-                    let (from, to) = (w[0] - way * a * 0.8, w[1] + way * z * 0.8);
+                    let (from, to) = (from - way * a * 0.7, to + way * z * 0.7);
                     let quad = [
                         from - side * a,
                         to - side * z,

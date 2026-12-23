@@ -21,6 +21,7 @@ mod input;
 mod kit;
 mod last;
 mod layout;
+mod letters;
 mod page;
 mod palette;
 mod plan;

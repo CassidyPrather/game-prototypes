@@ -12,10 +12,11 @@ use macroquad::text::{Font, TextParams, draw_text_ex, measure_text};
 use macroquad::texture::Texture2D;
 
 use super::assets::Fonts;
+use super::letters;
 use super::palette::{PAPER, Palette};
 
-/// How far apart runes are, for their size.
-const RUNE: f32 = 1.3;
+/// How big a unit of a letter is, for the size of the runes.
+const RUNE: f32 = 1.5 / letters::DEEP;
 
 /// Where words hang from.
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -336,19 +337,13 @@ impl Kit<'_> {
         }
     }
 
-    /// A line of runes, `size` to a glyph, with its middle at `at`.
+    /// A line of runes, with its middle at `at`. They are half as tall again
+    /// as `size`.
     pub fn runes(&self, text: &str, at: Vec2, size: f32, colour: Color, weight: f32, turn: f32) {
-        let s = size * self.u;
-        let gap = s * RUNE;
-        let wide = gap * text.chars().count() as f32;
+        let s = size * self.u * RUNE;
         let x = Vec2::from_angle(turn);
-        let y = x.perp();
-        for (i, c) in text.chars().enumerate().filter(|c| c.1 != ' ') {
-            let left = (i as f32).mul_add(gap, -wide * 0.5) + s * 0.2;
-            let points: Vec<Vec2> = rune(c)
-                .iter()
-                .map(|p| at + x * p.x.mul_add(s, left) + y * ((p.y - 0.5) * s * 1.4))
-                .collect();
+        for line in letters::strokes(text) {
+            let points: Vec<Vec2> = line.iter().map(|p| at + x.rotate(*p * s)).collect();
             stroke(&points, weight * self.u, colour);
         }
     }
@@ -356,7 +351,7 @@ impl Kit<'_> {
     /// How wide a line of runes is.
     #[must_use]
     pub fn runes_wide(&self, text: &str, size: f32) -> f32 {
-        text.chars().count() as f32 * size * RUNE * self.u
+        letters::wide(text) * size * self.u * RUNE
     }
 
     /// The odds, as a bar split at the chance of success. Without any it
@@ -435,24 +430,6 @@ pub fn balloon(k: &Kit, at: Vec2, half: Vec2, tip: Vec2) {
     fill(&tail(e), k.ink.ink);
     fill(&round(0.0), PAPER);
     fill(&tail(0.0), PAPER);
-}
-
-/// Space Trucking's alphabet: four points on a 4 by 5 grid for each letter,
-/// from a hash of it, in a glyph one wide and one tall.
-#[must_use]
-pub fn rune(c: char) -> [Vec2; 4] {
-    let mut z = 0x00AD_5111_u64
-        .wrapping_add(0x9E37_79B9_7F4A_7C15)
-        .wrapping_add(u64::from(u32::from(c)).wrapping_mul(0xBF58_476D_1CE4_E5B9));
-    z = (z ^ (z >> 30)).wrapping_mul(0xBF58_476D_1CE4_E5B9);
-    z = (z ^ (z >> 27)).wrapping_mul(0x94D0_49BB_1331_11EB);
-    z ^= z >> 31;
-    [0, 16, 32, 48].map(|n| {
-        vec2(
-            ((z >> n) % 4) as f32 / 3.0,
-            ((z >> (n + 8)) % 5) as f32 / 4.0,
-        )
-    })
 }
 
 /// An SVG path, as lines. Every command the icons use.

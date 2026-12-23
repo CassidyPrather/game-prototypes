@@ -16,6 +16,7 @@ use super::desk::{Desk, show};
 use super::input::Input;
 use super::kit::{self, corners, inset};
 use super::layout::{Shape, shape, unit};
+use super::letters;
 use super::printer::View;
 use super::scene;
 use super::shots::{self, Shot};
@@ -134,9 +135,8 @@ pub struct Talk {
     pub cues: Vec<&'static str>,
 }
 
-/// One for every vowel.
 fn syllables(line: &str) -> usize {
-    line.chars().filter(|c| "aeiou".contains(*c)).count()
+    letters::syllables(line).len()
 }
 
 impl Talk {
@@ -307,10 +307,9 @@ impl Talk {
         let at = vec2(x, r.h.mul_add(if tall { 0.8 } else { 0.84 }, r.y));
         let tip = at + vec2(half.x * if line == 0 { 0.3 } else { -0.3 }, half.y * -1.8);
         kit::balloon(&k, at, half, tip);
-        // As much of it as has been said.
-        let letters = text.chars().count();
-        let share = into / (syllables(text) as f32 * BEAT);
-        let shown = ((share * letters as f32).ceil() as usize).clamp(1, letters);
+        // As much of it as has been said, a syllable at a time.
+        let ends = letters::syllables(text);
+        let shown = ends[((into / BEAT) as usize).min(ends.len() - 1)];
         let part: String = text.chars().take(shown).collect();
         let x = all.mul_add(-0.5, at.x) + k.runes_wide(&part, size) * 0.5;
         k.runes(&part, vec2(x, at.y), size, p.ink, size * 0.13, 0.0);

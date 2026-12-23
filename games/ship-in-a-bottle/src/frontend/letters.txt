@@ -1,0 +1,37 @@
+# The alphabet: one letter to a line, and how wide it is, and its strokes as
+# an SVG path. 0 is the surface, 20 is as deep as anything goes, and up is
+# less than 0. `~t` is `t` with a wave over it.
+#
+# A word is a stretch of sea. Its line is the surface, and every letter brings
+# its own piece of it. Consonants hang from the surface. Vowels are bubbles,
+# and never touch it. What is on the end of a consonant is where the tongue
+# is: a weight for the lips (p f m), a flat foot for the teeth (t s n), a ring
+# or a hook for the back of the mouth (k x), an anchor for between (c). Closed
+# at the bottom if the mouth is (p t k), open if air gets out (f s x c), and
+# on two lines if it goes out through the nose (m n). A wave is a voice.
+p 12 M6 0V10L12 20H0L6 10
+b ~p
+f 12 M6 0V10L12 20M6 10L0 20
+v ~f
+m 13 M0 0L6.5 20L13 0
+t 12 M6 0V20M0 20H12
+d ~t
+s 8 M8 0V20H0
+z ~s
+n 11 M0 0V20H11V0
+k 11 M5.5 0V9.6A5.2 5.2 0 1 1 5.49 9.6
+g ~k
+x 10 M1 0V15A4.5 4.9 0 0 0 10 15V13
+c 13 M6.5 0V20M0 13A6.5 7 0 0 0 13 13
+j ~c
+l 2 M1 0V20
+r 8 M7 0L0.5 6.5L7.5 12.5L1.5 20
+# The mouth, wide open; nearly; hardly; round; pursed; and at rest.
+a 12 M0 6.5H12A6 9.5 0 0 1 0 6.5
+e 9 M0 8H9M0 14H9
+i 8 M0 11H8
+o 9 M4.5 6.6A4.4 4.4 0 1 0 4.51 6.6
+u 4 M2 9.9A1.2 1.2 0 1 0 2.01 9.9
+y 12 M0 14.5C2 5 4.5 6.5 6 11S10 17 12 7.5
+# A breath goes up from the surface.
+' 3 M1.5 -7V-4
