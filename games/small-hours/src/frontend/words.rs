@@ -79,6 +79,12 @@ pub fn line(night: usize, watch: &Watch, moment: Moment, stepped: bool, touch: b
         Moment::Cold { .. } => return "The fire went out. Again, with one more of you.".into(),
         Moment::Playing => {}
     }
+    if !world.lit() && night > 0 {
+        // Later nights are planned from what this one shows, so say why the
+        // shades are leaving the board.
+        return "The fire is out, and shades that reach it are gone. Walk on: your steps are remembered."
+            .into();
+    }
     if !world.lit() {
         return "The fire is out, but dawn is still to come. Walk on: your steps are remembered."
             .into();
@@ -89,7 +95,7 @@ pub fn line(night: usize, watch: &Watch, moment: Moment, stepped: bool, touch: b
     }
     if world.hour == 0 && watch.keepers() > par && !last {
         return format!(
-            "{} of you can keep this night. Restart to try it, or go on with {}.",
+            "{} of you can keep this night. Undo goes back into your last try, or go on with {}.",
             COUNTS[par],
             COUNTS[watch.keepers()].to_lowercase()
         );

@@ -469,7 +469,8 @@ fn beds(pen: &Pen, game: &Game, ground: &Ground, side: f32) {
         // Opaque on purpose: a rounded box is overlapping pieces, and a
         // see-through one shows its seams.
         let awake = i < game.watch.keepers();
-        let depth = if awake { 0.62 } else { 0.74 };
+        // The ones still empty show where the next of you will start.
+        let depth = if awake { 0.66 } else { 0.5 };
         pen.round(
             centre,
             vec2(side * 0.6, side * 0.2),
@@ -1019,7 +1020,7 @@ fn caps(pen: &Pen, game: &Game, dawn: f32, kept: bool) {
         let colour = if cap != Cap::Enter {
             quiet
         } else if wanted {
-            alpha(if kept { ink } else { BANANA }, pulse.mul_add(0.4, 0.6))
+            alpha(if kept { ink } else { BANANA }, pulse.mul_add(0.25, 0.75))
         } else if game.sleeping {
             alpha(BANANA, 0.9)
         } else {
@@ -1027,6 +1028,10 @@ fn caps(pen: &Pen, game: &Game, dawn: f32, kept: bool) {
         };
         let frame = pen.frame;
         if pen.view.upright {
+            if !kept {
+                // A cold dawn turns the sky pale under pale writing.
+                pen.rect(at, size, alpha(INK, 0.6 * dawn));
+            }
             frame.key_cap(None, pen.px(at), size, colour);
             frame.label(Some(&game.font), word, pen.px(at), 40.0, colour);
             continue;
@@ -1065,14 +1070,24 @@ fn names(pen: &Pen, game: &Game, world: &World, ground: &Ground, side: f32) {
         return;
     }
     let em = if pen.view.upright { 30.0 } else { 16.0 };
+    let mut placed: Vec<(Vec2, Vec2)> = Vec::new();
     for (i, keeper) in world.keepers.iter().enumerate() {
         let text = if i == me { "you" } else { "you, before" };
         let below = keeper.at.y > ground.hearth.y
             || (keeper.at.y == ground.hearth.y && keeper.at.x > ground.hearth.x);
         let off = if below { 0.6 } else { -0.6 };
-        let p = pen.view.centre(ground, keeper.at) + vec2(0.0, side * off);
+        let mut p = pen.view.centre(ground, keeper.at) + vec2(0.0, side * off);
         let width = pen.frame.label_width(Some(&game.font), text, em);
-        pen.round(p, vec2(em.mul_add(0.7, width), em * 1.25), em * 0.4, INK);
+        let plate = vec2(em.mul_add(0.7, width), em * 1.25);
+        // Two beds side by side: the later label moves out of the way.
+        while placed.iter().any(|&(q, other)| {
+            let (gap, room) = ((p - q).abs(), (plate + other) * 0.5);
+            gap.x < room.x && gap.y < room.y
+        }) {
+            p.y = (off.signum() * em).mul_add(1.35, p.y);
+        }
+        placed.push((p, plate));
+        pen.round(p, plate, em * 0.4, INK);
         pen.frame
             .label(Some(&game.font), text, pen.px(p), em, keeper_colour(i));
     }
