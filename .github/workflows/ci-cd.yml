@@ -49,6 +49,11 @@ jobs:
       - name: Run tests
         run: cargo test --workspace --all-features
 
+      - name: Play the games with bots
+        # Fails on a problem a game does not already own up to, in the KNOWN
+        # list of its examples/*_bots.rs.
+        run: ./scripts/bots.sh
+
       - name: Audio headroom
         # The mix tests render the whole song through the same cue-to-voice
         # policy the frontend uses and fail if the sum ever nears full scale.
