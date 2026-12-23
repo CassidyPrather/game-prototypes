@@ -63,12 +63,12 @@ const COLLAPSE_RANGE: i32 = 12;
 /// the web, so it is a title-screen choice instead.
 #[derive(Clone, Copy, PartialEq, Eq, Debug, Default, Hash)]
 pub enum Difficulty {
-    /// Twelve gates, eight of which you must break.
+    /// Eight gates, four of which you must break.
     #[default]
     Normal,
     /// Fewer gates and slower waves.
     Easy,
-    /// A wider cavern, sixteen gates, and every one of them must fall.
+    /// A wider cavern, eight gates, and every one of them must fall.
     Gj,
 }
 
@@ -87,7 +87,7 @@ impl Difficulty {
                 // What a gate costs.
                 city_armor_step: 10,
                 // How many there are.
-                num_cities: 12,
+                num_cities: 8,
                 grace_cities: 4,
             },
             Self::Easy => Rules {
@@ -100,7 +100,7 @@ impl Difficulty {
                 // What a gate costs.
                 city_armor_step: 10,
                 // How many there are.
-                num_cities: 10,
+                num_cities: 7,
                 grace_cities: 4,
             },
             Self::Gj => Rules {
@@ -113,7 +113,7 @@ impl Difficulty {
                 // What a gate costs.
                 city_armor_step: 32,
                 // How many there are.
-                num_cities: 16,
+                num_cities: 8,
                 grace_cities: 0,
             },
         }
@@ -171,6 +171,11 @@ pub struct Rules {
     /// from becoming the same problem at the other end of the run.
     pub city_armor_step: i32,
     /// Gates the map is generated with.
+    ///
+    /// DELIBERATE CHANGE from C# (§1), which had 12, 10 and 16 of them and
+    /// wanted 8, 6 and 16 broken. The fourth gate asked nothing the first three
+    /// had not, and the eighth asked it for the eighth time. Half the gates to
+    /// break is half the run, and half the gates standing is half the humans.
     pub num_cities: i32,
     /// Gates you may leave standing and still escape.
     pub grace_cities: i32,
@@ -1324,19 +1329,19 @@ mod tests {
         let normal = Difficulty::Normal.rules();
         assert_eq!((normal.map_width, normal.map_height), (48, 48));
 
-        assert_eq!(normal.cities_required(), 8);
+        assert_eq!(normal.cities_required(), 4);
         let easy = Difficulty::Easy.rules();
         assert_eq!((easy.map_width, easy.map_height), (48, 48));
 
         assert_eq!(easy.spawn_rate, 75);
 
-        assert_eq!(easy.cities_required(), 6);
+        assert_eq!(easy.cities_required(), 3);
         let gj = Difficulty::Gj.rules();
         assert_eq!((gj.map_width, gj.map_height), (64, 48));
 
         assert_eq!(gj.city_armor(0), 32);
 
-        assert_eq!(gj.cities_required(), 16);
+        assert_eq!(gj.cities_required(), 8);
     }
 
     #[test]
@@ -1726,8 +1731,8 @@ mod tests {
                 _ => None,
             })
             .sum();
-        assert_eq!(waves, 12, "one wave out of each of the twelve gates");
-        assert!(humans + queued >= 12, "and at least one human each");
+        assert_eq!(waves, 8, "one wave out of each of the eight gates");
+        assert!(humans + queued >= 8, "and at least one human each");
     }
 
     /// How close a human has to be before the bot stops collecting and pulls
@@ -2013,7 +2018,7 @@ mod tests {
 
     #[test]
     fn what_happens_in_the_dark_is_marked_as_such() {
-        // Twelve gates queue a wave every fifty turns, almost always out in the
+        // Eight gates queue a wave every fifty turns, almost always out in the
         // dark. They are still reported — a frontend may want to say something
         // about them — but nothing may draw them onto cells you have not seen.
         let mut sim = sandbox(8);

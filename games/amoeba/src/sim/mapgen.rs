@@ -1042,8 +1042,8 @@ mod tests {
     #[test]
     fn every_gate_has_exactly_one_doorway() {
         let runs = (0..20)
-            .map(|seed| (seed, playing(seed), 12))
-            .chain((0..8).map(|seed| (seed, played_as(seed, Difficulty::Gj), 16)));
+            .map(|seed| (seed, playing(seed), 8))
+            .chain((0..8).map(|seed| (seed, played_as(seed, Difficulty::Gj), 8)));
         for (seed, sim, gates) in runs {
             assert_eq!(sim.cities().len(), gates, "seed {seed}");
             for id in sim.cities() {
@@ -1059,7 +1059,7 @@ mod tests {
 
     #[test]
     fn gates_are_spread_around_the_map() {
-        // Twelve gates all opening onto one chamber would be one fight and a
+        // Eight gates all opening onto one chamber would be one fight and a
         // long walk, which is the shape the spread is there to break up.
         for seed in 0..12 {
             let sim = playing(seed);
@@ -1084,7 +1084,7 @@ mod tests {
     #[test]
     fn gate_armour_comes_from_the_difficulty() {
         let sim = played_as(3, Difficulty::Gj);
-        assert_eq!(sim.cities().len(), 16);
+        assert_eq!(sim.cities().len(), 8);
         assert_eq!(sim.grid().width(), 64);
         for id in sim.cities() {
             assert_eq!(sim.actors()[*id].armor, 32);

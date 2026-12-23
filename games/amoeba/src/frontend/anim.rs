@@ -1060,8 +1060,8 @@ mod tests {
 
     #[test]
     fn nothing_out_in_the_dark_is_drawn() {
-        // Twelve gates queueing waves across an unexplored map would otherwise
-        // paint twelve bursts on black and give away where every one of them
+        // Eight gates queueing waves across an unexplored map would otherwise
+        // paint eight bursts on black and give away where every one of them
         // is — the map itself does not draw actors out of sight, and neither
         // may anything drawn over it.
         let hidden: Vec<Effect> = (0..12).map(|_| effect(EffectKind::Wave).unseen()).collect();
