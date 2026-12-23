@@ -13,8 +13,17 @@ them, and where it differs.
 ## The rules, where they differ from RULES.md
 
 The rules are `crates/wnrpg-heist`, pure and tested, with a bot that plays
-whole games. Over 300 bot games the hijackers win 64%, in a median of 11
-rounds. One game in ten runs past 21.
+whole games. A voyage starts one of five ways. Over 300 bot games of each, the
+hijackers win 58% to 63%, in a median of 9 to 15 rounds. One game in ten runs
+past 23 to 26.
+
+| Start | What is different | Wins | Median rounds |
+| --- | --- | --- | --- |
+| Aboard | Two on the top deck, one below | 61% | 13 |
+| Cargo | All three in the cargo hold, which leaks. The thing outside comes 2 rounds later | 61% | 13 |
+| Cells | All three below, behind locked hatches. The Captain is in bed. It comes 3 rounds later | 63% | 14 |
+| Apart | One in the engine room, one in the mess hall, one in weapons | 58% | 15 |
+| Holed | A ballast tank is already flooding and two rooms are dark. It comes a round later | 63% | 9 |
 
 **Filled in**, where the page left a gap:
 
@@ -32,6 +41,18 @@ rounds. One game in ten runs past 21.
 - Somebody grabbed on their way through a tile you aimed Engage at is pinned
   without a roll. The roll was for the ambush.
 
+**Added**: the lure. Nobody had a reason to go to weapons, so there is a lever
+there now that lights the lantern on the end of the ship's lure.
+
+- It is a 50% roll, +20 for an engineer and −30 for somebody who is held.
+- Whatever is outside takes the lantern instead of striking a room, and then
+  leaves the ship alone for 4 rounds, or 2 if the roll failed.
+- There is one lantern. Shooting the lever puts it out for good.
+
+It does not change how often the bot wins, but it is another way to: with the
+lure, the time spent in weapons goes from 11 person-rounds in 300 games to
+about 650, and in the cargo start to over 2,000.
+
 **Changed**, because it played badly otherwise:
 
 - Crew can only undo the course at the helm or at the engine, never from
@@ -46,6 +67,9 @@ rounds. One game in ten runs past 21.
   get heavier, so that nobody can hold out for ever.
 - Patch and Treat share a button called Mend, because seven buttons in fixed
   places did not leave room for nine actions.
+- You cannot engage somebody you are already holding, and patching a leak that has
+  been half patched holds it whatever the roll. Both could end in nothing
+  happening.
 - There is no cutting through walls. The ship's mesh has no holes to show for
   it.
 
@@ -94,18 +118,57 @@ of lines, so the same drawing is sharp in a map and across half a screen.
 `art/submarine/` makes them and the hull, with no image models.
 
 The hull is an anglerfish. Every porthole is lit by its own room's lamp, its
-eyes by the weapon room's and its lantern by the engine room's, so the ship
-shows from outside what is going on inside. Pictures taken in a room leave the
+eyes by the weapon room's. Its lantern lights when somebody lights the lure,
+and is gone once it has been taken. So the ship shows from outside what is going
+on inside. Pictures taken in a room leave the
 fins and teeth out, or they would show through a wall that is not drawn.
 `deep.rs` draws what is out there with it, and `last.rs` the endings.
 
-The planner pins the helm and the beacon. When one is out of the picture its
+The planner pins the helm, the beacon, and the lure once there is something to
+feed. When one is out of the picture its
 pin sits on the edge and points at it. Tapping a pin goes there.
+
+In the view of the whole ship, room names keep off people. On a phone held
+upright, only rooms with something going on in them are named. All of them can
+still be tapped.
 
 In the planner, somebody behind a wall shows through it, hatched. On the page
 they do not, so a panel has only the people it is about.
 
 The mesh has no lamps, so the game draws its own where the rules have them.
+
+### How much to make of it
+
+`stakes.rs` gives every moment a size: aside, plain, big or splash. What it
+weighs is what was riding on it: whether it can win or lose the voyage, whether
+somebody goes down, and how unlikely it was. A lamp switched off on an 85% roll
+is a small panel with a small caption. The last step of the course is a splash.
+Size decides how much of the page a panel gets, how it is lettered, how far the
+camera pulls in, how big the gauge is and how loud it lands.
+
+Words follow from it. An aside says nothing. A plain moment has a caption in a
+corner. Only big ones and splashes are shouted, in letters set one by one, and
+a splash gets a burst behind it. `words.rs` has the lines.
+
+A roll is a pressure gauge (`dial.rs`). The coloured part of the face is the
+chance, the needle lands on what was rolled, and the number under it is the
+same one the card showed. A ribbon marks a near miss, a long shot that came off
+and bad luck.
+
+### Before a voyage
+
+The cover is a magazine cover, with drawings of its own for the three on it.
+The first time, `brief.rs` then shows how it goes in four panels. After that,
+each voyage opens on the three of them, what they are for, and a line about how
+they got aboard.
+
+### The alphabet
+
+`letters.txt` is the alphabet, drawn as strokes. The same strokes are the runes
+in balloons, the ones behind a crash and the ones round the cover. The comment
+at the top of it says how the shapes were chosen.
+`art/submarine/letters/font.py` makes two installable fonts of them, and
+`art/submarine/letters/specimen.png`, which shows them all.
 
 Sounds are cut from CC0 recordings (see [CREDITS.md](../CREDITS.md)) by
 `crates/wnrpg-sfx/src/recipes/submarine.rs`. A sound lands when its panel
@@ -126,6 +189,9 @@ cargo run -p wnrpg-sfx submarine
 To look at a screen without playing up to it, build with the `script` feature.
 `SHIP_SEED` picks the voyage, `SHIP_ROUNDS` has the bot play that many rounds
 of it first, and `SHIP_SCRIPT` is what to press (see `script.rs`):
+
+`SHIP_OPENING`, 0 to 4, picks the start from the table above. Without it the
+ship starts as Aboard.
 
 `SHIP_END` set to `arrived`, `overrun` or `sunk` goes straight to that ending.
 

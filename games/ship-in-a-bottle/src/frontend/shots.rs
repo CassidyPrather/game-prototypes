@@ -546,17 +546,10 @@ pub fn shot(m: &Moment, tall: &Heights, aspect: f32, n: usize) -> Shot {
     if m.kind == Kind::Bitten {
         return bitten(m, aspect);
     }
-    if let Kind::Did {
-        act: Act::Use(Job::Lure),
-        ..
-    } = m.kind
+    if let Kind::Did { act, .. } = m.kind
+        && act == Act::Use(Job::Lure)
     {
-        // Over the top of the torpedo tube.
-        let on = draft.subject + vec3(0.4, 0.0, 1.2);
-        camera.eye = on + vec3(1.1, -2.7, 1.25);
-        camera.look = on;
-        camera.with = on;
-        camera.fov = 38.0;
+        over(&mut camera, draft.subject);
     }
     let eye = matches!(m.kind, Kind::Loomed(_));
     let key = if eye {
@@ -577,8 +570,29 @@ pub fn shot(m: &Moment, tall: &Heights, aspect: f32, n: usize) -> Shot {
             .collect();
         frame(&mut camera, &people, tall, most, aspect);
     }
-    // Leaks nobody is at still spray.
     let mut fx = draft.fx;
+    drip(m, &camera, &mut fx);
+    Shot {
+        camera,
+        before: m.before.clone(),
+        after: m.after.clone(),
+        turn: draft.turn,
+        key,
+        kick: draft.kick,
+        tracks: draft.tracks,
+        fx,
+        alone: false,
+        eye,
+        jaws: false,
+        sea: Sea::Open,
+        flat: false,
+        bang: None,
+    }
+}
+
+/// Leaks nobody is at still spray.
+fn drip(m: &Moment, camera: &Camera, fx: &mut Vec<Fx>) {
+    let g = &m.before;
     for r in g.leaks() {
         let struck = matches!(m.kind, Kind::Struck { room, .. } if room == r);
         let seen = fx
@@ -596,22 +610,15 @@ pub fn shot(m: &Moment, tall: &Heights, aspect: f32, n: usize) -> Shot {
             });
         }
     }
-    Shot {
-        camera,
-        before: m.before.clone(),
-        after: m.after.clone(),
-        turn: draft.turn,
-        key,
-        kick: draft.kick,
-        tracks: draft.tracks,
-        fx,
-        alone: false,
-        eye,
-        jaws: false,
-        sea: Sea::Open,
-        flat: false,
-        bang: None,
-    }
+}
+
+/// Look at whoever is at the lever over the top of the torpedo tube.
+fn over(camera: &mut Camera, who: Vec3) {
+    let on = who + vec3(0.4, 0.0, 1.2);
+    camera.eye = on + vec3(1.1, -2.7, 1.25);
+    camera.look = on;
+    camera.with = on;
+    camera.fov = 38.0;
 }
 
 /// How high the top of somebody's head is, doing this.
@@ -1272,10 +1279,11 @@ pub fn outward(g: &Game, aspect: f32) -> Shot {
 /// the middle and up, and how much of its height a metre of them is.
 type Star = (Id, Vec2, f32);
 
-/// The cover: the three of them, in front of what they are after.
+/// The cover: the three of them, in front of what they are after. It is the
+/// same whatever state the ship inside is in.
 #[must_use]
-pub fn cover(g: &Game, aspect: f32) -> Shot {
-    let mut s = outward(g, aspect);
+pub fn cover(aspect: f32) -> Shot {
+    let mut s = outward(&Game::new(0), aspect);
     let c = &mut s.camera;
     let wide = aspect > 1.2;
     let cast: [Star; 3] = if wide {

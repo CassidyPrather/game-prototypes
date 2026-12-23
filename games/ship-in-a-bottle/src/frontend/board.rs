@@ -528,7 +528,7 @@ impl Planning {
         let lens = self.lens();
         if self.verb.is_none() {
             if self.whole {
-                for (r, at) in self.plates(&lens) {
+                for (r, at) in self.plates(&lens, false) {
                     self.plate(k, r, at);
                 }
             } else {

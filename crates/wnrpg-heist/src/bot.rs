@@ -199,12 +199,12 @@ fn ideas(g: &Game, id: Id, plans: &[(Id, Plan)]) -> Vec<Idea> {
         }
     }
     // A shut hatch is in somebody's way.
-    for d in 0..DOORS.len() {
+    for (d, door) in DOORS.iter().enumerate() {
         if g.hatches[d] == Hatch::Open || !role.engineer {
             continue;
         }
         let act = Act::Breach(d);
-        let beside = |t: Tile| t.beside().contains(&DOORS[d].at);
+        let beside = |t: Tile| t.beside().contains(&door.at);
         if let Some((act, far)) = go_and(g, id, act, beside) {
             let sealed = i32::from(g.hatches[d] == Hatch::Sealed) * 25;
             add(38 - sealed - dist(far), act);

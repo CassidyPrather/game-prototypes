@@ -16,11 +16,12 @@ cd art/submarine
 | the hull, an anglerfish round the same rooms | `python3 vessel.py` | 5 s |
 | everybody's sheets and faces | `xvfb-run -a python3 atlas.py` | 4 min |
 | one person's | `xvfb-run -a python3 atlas.py medic` | 1 min |
+| the three drawings on the cover | `xvfb-run -a python3 atlas.py --cover` | 1 min |
 | a look at some poses and faces, without writing assets | `xvfb-run -a python3 atlas.py --look /tmp/look 'medic:idle,grab' 'medic!glad'` | seconds |
 
 | File | Holds |
 | --- | --- |
-| `vessel.py` | the outside of the ship, and its paints in all seven palettes. The rooms in `ship.bin` are left as they are |
+| `vessel.py` | the outside of the ship, and its paints in all seven palettes. The rooms in `ship.bin` are left as they are, but for the lever in weapons that lights the lure. The lantern on the end of it is a chunk of its own, so the game can take it away |
 | `crew.py` | the six people: bodies, clothes, tools, poses |
 | `atlas.py` | their drawings: ink, light, and how far each pixel is from a line |
 | `letters/font.py` | the alphabet as two fonts you can type in, and `specimen.png`. The letters themselves are in the game, in `src/frontend/letters.txt` |

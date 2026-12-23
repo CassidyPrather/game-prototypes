@@ -40,7 +40,7 @@ Don't reopen these.
 - **Being interrupted offers context-sensitive reactions**. It can be lopsided: enemies who get interrupted can just stagger.
 - **A breach floods a room, slowly.** There is no hull meter.
 - **Action buttons look different from each other**, and stay in the same place.
-- **The runes stay.** Lojban in the Space Trucking alphabet, with voice pips.
+- **The runes stay.** Lojban, with voice pips. It was in the Space Trucking alphabet until Cassidy asked for a better one: see [SHIP_IN_A_BOTTLE.md](../SHIP_IN_A_BOTTLE.md).
 - **Interface detail at the dollhouse's level**: who is doing what, with both actions visible per person.
 - **No half, normal and double speed control.**
 - **No Meshy, Tripo or similar.**

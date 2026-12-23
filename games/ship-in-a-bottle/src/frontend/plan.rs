@@ -10,7 +10,7 @@ use macroquad::input::KeyCode;
 use macroquad::math::{Rect, Vec2, Vec3, vec2, vec3};
 use wnrpg_heist::act::{self, Act, Job, Mark, Mend, Plan, Turn};
 use wnrpg_heist::deck::{self, DOORS, ROOMS, RoomId, Tile};
-use wnrpg_heist::game::{PEOPLE, ROLES, Wear};
+use wnrpg_heist::game::{Lamp, PEOPLE, ROLES, Wear};
 use wnrpg_heist::{Game, Hatch, Id, Machine, Side, bot, brain, words};
 
 use super::board::Card;
@@ -695,9 +695,23 @@ impl Planning {
             .collect()
     }
 
-    /// Rooms, when the whole ship is on show.
-    pub(super) fn plates(&self, lens: &Lens) -> Vec<(RoomId, Vec2)> {
+    /// Whether there is anything to say about a room besides its name.
+    fn telling(&self, r: RoomId) -> bool {
+        let place = &self.then.places[r];
+        place.water > 0
+            || place.breach > 0
+            || place.lamp != Lamp::On
+            || self.then.omen == Some(r)
+            || self.wanted().any(|m| m.room() == r)
+    }
+
+    /// Rooms, when the whole ship is on show. Held upright, a phone has only
+    /// the room for the names of those with something the matter, and `all`
+    /// is every room just the same.
+    pub(super) fn plates(&self, lens: &Lens, all: bool) -> Vec<(RoomId, Vec2)> {
+        let tight = self.layout.shape == Shape::Tall && !all;
         let mut out: Vec<(RoomId, Vec2)> = (0..ROOMS.len())
+            .filter(|&r| !tight || self.telling(r))
             .filter_map(|r| {
                 let p = ground(ROOMS[r].middle()) + vec3(0.0, 0.0, 0.2);
                 Some((r, self.put(lens, p)?))
@@ -709,7 +723,28 @@ impl Planning {
         let small = self.layout.shape != Shape::Wide;
         let (letter, high): (f32, f32) = if small { (6.6, 25.0) } else { (8.4, 30.0) };
         let half = |r: RoomId| (ROOMS[r].name.len() as f32).mul_add(letter, 30.0) * u * 0.5;
+        // Nor are they over anybody.
+        let people: Vec<(Vec2, Vec2)> = self
+            .then
+            .people
+            .iter()
+            .filter(|p| !p.dead)
+            .filter_map(|p| {
+                let foot = self.put(lens, ground(p.at))?;
+                let head = self.put(lens, ground(p.at) + vec3(0.0, 0.0, 1.9))?;
+                Some((head.lerp(foot, 0.5), (foot - head).abs()))
+            })
+            .collect();
         for _ in 0..24 {
+            for (r, at) in &mut out {
+                for (middle, size) in &people {
+                    let d = *at - *middle;
+                    let over = (size.y + high * u) * 0.5 - d.y.abs();
+                    if over > 0.0 && d.x.abs() < half(*r) + size.y * 0.15 {
+                        at.y += over * if d.y < 0.0 { -0.5 } else { 0.5 };
+                    }
+                }
+            }
             for i in 0..out.len() {
                 for j in 0..i {
                     let d = out[i].1 - out[j].1;
@@ -1039,7 +1074,7 @@ impl Planning {
         }
         if self.whole {
             let near = self
-                .plates(lens)
+                .plates(lens, true)
                 .into_iter()
                 .min_by(|a, b| a.1.distance(tap).total_cmp(&b.1.distance(tap)));
             if let Some((r, _)) = near {

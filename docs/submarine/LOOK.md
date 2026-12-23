@@ -136,8 +136,8 @@ Before using a shot, check that the subject isn't hidden and the camera isn't in
 
 - Sound effects are runes, big and tilted, one or two per page. They go behind the people, so they can be as big as the noise.
 - Speech is runes in balloons, at most one per panel.
-- The roll bar goes in a corner of its panel.
-- Outcomes are stamped in plain words only when the picture can't say it: "Pinned", "Lights out".
+- The roll goes in a corner of its panel. It is a gauge now, not a bar.
+- Outcomes are stamped in plain words only when the picture can't say it: "Going nowhere", "Lights out!". How loudly depends on what was at stake: see [SHIP_IN_A_BOTTLE.md](../SHIP_IN_A_BOTTLE.md).
 
 ## Between rounds
 

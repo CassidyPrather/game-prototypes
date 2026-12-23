@@ -1,5 +1,7 @@
 # Submarine heist: rules
 
+This is the design. [SHIP_IN_A_BOTTLE.md](../SHIP_IN_A_BOTTLE.md) lists what the game does differently, including the lure and the five starts.
+
 Numbers are starting points. Everything that decides something is shown to the player before they commit, with one exception at the end of this page.
 
 ## A round

@@ -85,7 +85,7 @@ impl Front {
         if paused {
             shots::outward(g, aspect)
         } else {
-            shots::cover(g, aspect)
+            shots::cover(aspect)
         }
     }
 
