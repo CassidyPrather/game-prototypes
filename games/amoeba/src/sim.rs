@@ -80,30 +80,39 @@ impl Difficulty {
             Self::Normal => Rules {
                 map_width: 48,
                 map_height: 48,
+                // Waves.
                 spawn_rate: 50,
                 evolution_rate: 6,
                 max_budget: 5,
+                // What a gate costs.
                 city_armor_step: 10,
+                // How many there are.
                 num_cities: 12,
                 grace_cities: 4,
             },
             Self::Easy => Rules {
                 map_width: 38,
                 map_height: 38,
+                // Waves.
                 spawn_rate: 75,
                 evolution_rate: 7,
                 max_budget: 5,
+                // What a gate costs.
                 city_armor_step: 10,
+                // How many there are.
                 num_cities: 10,
                 grace_cities: 4,
             },
             Self::Gj => Rules {
                 map_width: 64,
                 map_height: 48,
+                // Waves.
                 spawn_rate: 50,
                 evolution_rate: 5,
                 max_budget: 6,
+                // What a gate costs.
                 city_armor_step: 32,
+                // How many there are.
                 num_cities: 16,
                 grace_cities: 0,
             },
@@ -1329,9 +1338,12 @@ mod tests {
     fn difficulty_tables_match_the_spec() {
         let normal = Difficulty::Normal.rules();
         assert_eq!((normal.map_width, normal.map_height), (48, 48));
+
         assert_eq!(normal.cities_required(), 8);
         let easy = Difficulty::Easy.rules();
+
         assert_eq!(easy.spawn_rate, 75);
+
         assert_eq!(easy.cities_required(), 6);
         let gj = Difficulty::Gj.rules();
         // GJ is played in the old cavern (see [`mapgen::CavernStyle`]), which
@@ -1339,7 +1351,9 @@ mod tests {
         // threshold worked out against a warren's cell count would be asking
         // for a tenth of the map instead of a third.
         assert_eq!((gj.map_width, gj.map_height), (64, 48));
+
         assert_eq!(gj.city_armor(0), 32);
+
         assert_eq!(gj.cities_required(), 16);
     }
 
@@ -1348,9 +1362,13 @@ mod tests {
         let normal = Difficulty::Normal.rules();
         assert_eq!(normal.city_armor(0), 10, "the first gate is cheap");
         assert_eq!(normal.city_armor(1), 20);
+
         // The dearest gate a Normal run can be asked for, before any relief the
         // rock gives back for the wrecks around it.
-        assert_eq!(normal.city_armor(normal.cities_required() - 1), 80);
+        assert_eq!(
+            normal.city_armor(normal.cities_required() - 1),
+            normal.cities_required() * normal.city_armor_step
+        );
     }
 
     #[test]

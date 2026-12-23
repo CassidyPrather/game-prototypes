@@ -880,12 +880,16 @@ impl Sim {
         }
         self.messages
             .add("The humans trigger a cave-in, blocking off this exit to the surface!");
+
+        // Then what that leaves them with.
+
         if relieved > 0 {
             let plural = if relieved == 1 { "" } else { "s" };
             self.messages.add(&format!(
                 "The rock shifts for a long time afterwards. {relieved} nearby gate{plural} will come down easier now."
             ));
         }
+
         let charges = remaining - self.rules.grace_cities - 1;
         if charges > 0 {
             let plural = if charges == 1 { "" } else { "s" };

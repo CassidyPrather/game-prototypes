@@ -1211,6 +1211,16 @@ pub const fn is_maw_family(kind: Kind) -> bool {
     matches!(kind, Kind::Maw | Kind::ReinforcedMaw | Kind::Tentacle)
 }
 
+/// "an Eye Core", "a Membrane", and plain "Calcium" for what comes in heaps.
+#[must_use]
+pub fn with_article(name: &str) -> String {
+    match name {
+        "Calcium" | "Electronics" | "Cytoplasm" => name.to_owned(),
+        _ if name.starts_with(['A', 'E', 'I', 'O', 'U']) => format!("an {name}"),
+        _ => format!("a {name}"),
+    }
+}
+
 /// `x is Chloroplast` — the whole plant line.
 #[must_use]
 pub const fn is_chloroplast_family(kind: Kind) -> bool {
