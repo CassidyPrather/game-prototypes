@@ -802,6 +802,38 @@ impl Kind {
         self.stats().name
     }
 
+    /// What having one of these does for you, in a few words: the part of a
+    /// description that decides whether to grow one. Empty for anything that is
+    /// not an organelle.
+    #[must_use]
+    pub const fn effect(self) -> &'static str {
+        match self {
+            Self::Nucleus => "you steer it",
+            Self::EyeCore => "sees 7 cells",
+            Self::SmartCore => "swaps at half cost",
+            Self::LaserCore => "eats armour",
+            Self::TerrorCore => "stuns neighbours",
+            Self::GravityCore => "pulls the mass along",
+            Self::QuantumCore => "two acts a turn",
+            Self::Cytoplasm => "other things grow in it",
+            Self::Membrane => "kills whoever hits it",
+            Self::ReinforcedMembrane => "kills armour too",
+            Self::Maw => "eats what comes near",
+            Self::ForceField => "shields all within 3",
+            Self::PhaseMembrane => "takes the blow",
+            Self::ReinforcedMaw => "eats armour too",
+            Self::Tentacle => "8 lashes a turn",
+            Self::Chloroplast => "makes cytoplasm",
+            Self::Bioreactor => "cytoplasm, sooner",
+            Self::Cultivator => "eaten yield more",
+            Self::BiometalForge => "makes materials",
+            Self::PrimordialSoup => "makes organs",
+            Self::Extractor => "hauls the eaten in",
+            Self::Butcher => "+1 from each eaten",
+            _ => "",
+        }
+    }
+
     /// What this organelle drops when it dies.
     ///
     /// A melee kill drops only the first entry; a hunter's shot drops the lot.

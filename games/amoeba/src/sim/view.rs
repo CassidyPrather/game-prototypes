@@ -11,7 +11,7 @@
 //! two sims fed the same commands and the same frame produce byte-identical
 //! views. Nothing here reads a clock either.
 
-use super::actors::{self, ActorId, Extra, IntentKind, ItemId, Kind, Rgb, palette};
+use super::actors::{self, ActorId, Extra, IntentKind, ItemId, Kind, Rgb, UpgradePath, palette};
 use super::grid::Coord;
 use super::log::VISIBLE_LINES;
 use super::{Phase, Sim, UiMode};
@@ -66,6 +66,9 @@ pub struct OrganelleEntry {
     pub count: usize,
     /// Flavour text, for whichever panel is showing descriptions.
     pub description: String,
+    /// What it is doing and what it can grow into, from whichever of them is
+    /// furthest along.
+    pub detail: Vec<String>,
     /// The colour this organelle draws in. The gravity core's dark green is
     /// remapped to ordinary slime here so the row stays readable.
     pub fg: Rgb,
@@ -208,12 +211,21 @@ impl Sim {
                 bg: palette::DARK_CURSOR,
             };
         }
+        let organelles = self.organelle_entries();
+        // The list points at the map: whatever row it is on, every one of
+        // those is lit in the cursor's colour.
+        for at in organelles.iter().filter(|o| o.selected).flat_map(|o| &o.at) {
+            if let Some(i) = self.cell_index(*at) {
+                cells[i].bg = palette::DARK_CURSOR;
+                cells[i].fg = palette::SUPER_BRIGHT;
+            }
+        }
         RenderView {
             width: w,
             height: h,
             cells,
             messages: self.messages.tail(VISIBLE_LINES).to_vec(),
-            organelles: self.organelle_entries(),
+            organelles,
             status: self.status(),
             examine: self.cursor.map(|pos| ExamineView {
                 pos,
@@ -451,21 +463,27 @@ impl Sim {
                         .find(|(n, _)| members.contains(&nuclei[*n]))
                         .map(|(_, mark)| mark)
                 });
+                // The one furthest along speaks for the row.
+                let bars = members.iter().map(|id| (*id, self.entry_bar(*id)));
+                let (foremost, bar) = bars
+                    .max_by(|a, b| {
+                        let along = |bar: &Option<Bar>| bar.map_or(-1.0, |b| b.fraction);
+                        along(&a.1).total_cmp(&along(&b.1))
+                    })
+                    .unwrap_or((members[0], None));
                 let at: Vec<Coord> = members.iter().map(|id| self.actors[*id].pos).collect();
                 OrganelleEntry {
                     name: actors::list_name(kind),
                     glyph: stats.glyph,
                     count: members.len(),
                     description: stats.description.to_owned(),
+                    detail: self.describe_actor(foremost).detail,
                     fg,
                     selected: self.mode == UiMode::Organelles && row == selected,
                     examined: self.cursor.is_some_and(|c| at.contains(&c)),
                     at,
                     nucleus_hint: hint,
-                    bar: members
-                        .iter()
-                        .filter_map(|id| self.entry_bar(*id))
-                        .max_by(|a, b| a.fraction.total_cmp(&b.fraction)),
+                    bar,
                 }
             })
             .collect()
@@ -591,34 +609,31 @@ impl Sim {
         }
     }
 
-    /// The "it can be upgraded with" lines, or the "it needs N more" line once
-    /// a path is locked in.
+    /// The branches this organelle can still take, one line to a branch: what it
+    /// costs, what it makes, and what that is good for. Once the first material
+    /// has gone in only the branch it chose is left, with how far along it is.
     fn upgrade_detail(&self, id: ActorId) -> Vec<String> {
         let actor = &self.actors[id];
         let paths = actor.kind.upgrade_paths();
         let Some(state) = actor.extra.upgrade() else {
             return Vec::new();
         };
+        let line = |cost: String, path: &UpgradePath| {
+            format!(
+                "{cost} {}: {} ({})",
+                path.resource.name(),
+                path.result.name(),
+                path.result.effect()
+            )
+        };
         state.path.and_then(|i| paths.get(i)).map_or_else(
             || {
                 paths
                     .iter()
-                    .map(|p| {
-                        format!(
-                            "It can be upgraded with {} {}.",
-                            p.amount,
-                            p.resource.name()
-                        )
-                    })
+                    .map(|p| line(p.amount.to_string(), p))
                     .collect()
             },
-            |path| {
-                vec![format!(
-                    "It needs {} more {}.",
-                    (path.amount - state.progress).max(0),
-                    path.resource.name()
-                )]
-            },
+            |path| vec![line(format!("{}/{}", state.progress, path.amount), path)],
         )
     }
 
@@ -819,6 +834,59 @@ mod tests {
         );
         assert!(rows[2].bar.expect("it produces").fraction > 0.9);
         assert_eq!(rows[1].at.len(), 2, "and it knows where both are");
+    }
+
+    #[test]
+    fn the_list_says_what_each_branch_makes_and_where_the_thing_is() {
+        let mut sim = crate::sim::tests::sandbox(4);
+        let at = Coord::new(3, 3);
+        let nucleus = sim.add_actor(Kind::Nucleus, at);
+        sim.update_player_fov();
+        sim.advance(Some(crate::sim::Command::ToggleOrganelles));
+        let view = sim.view(0);
+        assert_eq!(
+            view.organelles[0].detail,
+            [
+                "1 Calcium: Eye Core (sees 7 cells)",
+                "2 Electronics: Smart Core (swaps at half cost)"
+            ]
+        );
+        assert_eq!(view.cell(at.x, at.y).unwrap().bg, palette::DARK_CURSOR);
+        sim.upgrade(nucleus, super::actors::Resource::Electronics, at);
+        assert_eq!(
+            sim.view(0).organelles[0].detail,
+            ["1/2 Electronics: Smart Core (swaps at half cost)"],
+            "and only the branch it is on once it is on one"
+        );
+    }
+
+    #[test]
+    fn every_branch_says_what_it_is_good_for() {
+        for kind in [
+            Kind::Nucleus,
+            Kind::EyeCore,
+            Kind::SmartCore,
+            Kind::Membrane,
+            Kind::ReinforcedMembrane,
+            Kind::Maw,
+            Kind::Chloroplast,
+            Kind::Bioreactor,
+            Kind::Cultivator,
+        ] {
+            assert!(!kind.upgrade_paths().is_empty());
+            for path in kind.upgrade_paths() {
+                assert_ne!(path.result.effect(), "", "{:?}", path.result);
+                // One line of the panel to a branch, on a map 48 cells wide.
+                let line = format!(
+                    "{} {}: {} ({})",
+                    path.amount,
+                    path.resource.name(),
+                    path.result.name(),
+                    path.result.effect()
+                );
+                assert!(line.len() <= 46, "{line:?} is {}", line.len());
+            }
+        }
     }
 
     #[test]

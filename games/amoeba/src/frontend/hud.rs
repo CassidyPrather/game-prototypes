@@ -90,7 +90,7 @@ pub fn info(
                     content,
                     (&entry.name, palette::SLIME),
                     &entry.description,
-                    &[],
+                    &entry.detail,
                 );
             }
         }
@@ -413,6 +413,13 @@ fn describe(
     // collapsed one cannot.
     let first_row = if rows >= 9 { 3 } else { 2 };
     let width = (cols - 2).max(1);
+    // A phone's panel is four rows. What a thing can become is worth more of
+    // them than what it is like, so the prose goes first.
+    let body = if rows < 9 && !detail.is_empty() {
+        ""
+    } else {
+        body
+    };
     let lines = wrap(body, width)
         .into_iter()
         .chain(detail.iter().flat_map(|line| wrap(line, width)));

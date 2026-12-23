@@ -105,15 +105,18 @@ impl Sim {
         let pos = self.actors[id].pos;
         self.effect(EffectKind::Absorb, origin, pos);
         if progress < amount {
-            self.messages
-                .add(&format!("The {old_name} absorbs the {material}"));
+            self.messages.add(&format!(
+                "The {old_name} absorbs the {material}: {progress}/{amount} to {}.",
+                result.name()
+            ));
             return true;
         }
         self.remove_actor(id);
         let grown = self.add_actor(result, pos);
         self.messages.add(&format!(
-            "The {old_name} absorbs the {material} and transforms into a {}!",
-            result.name()
+            "The {old_name} becomes {}: {}.",
+            actors::with_article(result.name()),
+            result.effect()
         ));
         self.effect_at(EffectKind::Transform, pos);
         // Control follows the upgrade, so growing a new core out of the nucleus
